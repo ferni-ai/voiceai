@@ -13,12 +13,14 @@
  * chain that rejects after the verdict (crisis-gate-failure.ts): the crisis line goes out now,
  * never the held reply in its place. A verdict that never raised the read stands as none, and
  * the held reply goes out as it would have. The chain keeps running; its late answer is ignored.
+ * A stood decision also confirms the call's risk, as the gate's own stood path does, so a late
+ * easing step's release can't lift the after-call memory hold. It skips the who-read too: help
+ * that a late who-read would send to someone else (911 for them) goes out as the caller's own.
  *
  * @module CrisisEscalationDeadline
  */
 
 import { flagOn } from '../../config/env-flag.js';
-import { noteCrisisRisk, type CrisisVerdict } from '../../services/safety/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { applyClassifierVerdict } from '../safety/crisis-guard.js';
 import { raisedTo, type CrisisGateDecision, type PatternTurn } from './crisis-gate-decision.js';
@@ -33,6 +35,9 @@ const log = createLogger({ module: 'CrisisGate' }); // the gate's own log lines
 const ESCALATION_DEADLINE_MS = 2_500;
 
 type Decided = Promise<CrisisGateDecision | null>;
+type CrisisVerdict = Parameters<typeof applyClassifierVerdict>[1];
+/** Confirms the call's risk once a decision stands (crisis-gate-failure.ts confirmStood). */
+type ConfirmStood = (call: string | undefined) => void;
 
 /** A reply gate turn, as the deadline needs it. */
 interface DeadlineTurn extends PatternTurn {
@@ -44,13 +49,14 @@ interface DeadlineTurn extends PatternTurn {
 /** The turn's escalation, with the deadline when CRISIS_ESCALATION_DEADLINE is on. */
 export function withEscalationDeadline(
   turn: DeadlineTurn,
+  confirm: ConfirmStood,
   ms = ESCALATION_DEADLINE_MS
 ): DeadlineTurn['escalate'] {
   if (!flagOn('CRISIS_ESCALATION_DEADLINE', turn.env)) return turn.escalate;
   return async (verdict) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<CrisisGateDecision | null>((resolve) => {
-      timer = setTimeout(() => resolve(standing(turn, verdict, ms)), ms);
+      timer = setTimeout(() => resolve(standing(turn, verdict, ms, confirm)), ms);
     });
     try {
       return await Promise.race([turn.escalate(verdict), late]);
@@ -64,10 +70,11 @@ export function withEscalationDeadline(
 function standing(
   turn: DeadlineTurn,
   verdict: CrisisVerdict | null,
-  ms: number
+  ms: number,
+  confirm: ConfirmStood
 ): CrisisGateDecision | null {
   const stood = raisedTo(turn, applyClassifierVerdict(turn.detection, verdict, turn.env));
-  if (stood) noteCrisisRisk(turn.call);
+  if (stood) confirm(turn.call); // a late release is then ignored (crisis-memory-hold.ts)
   log.warn(
     { action: stood?.action ?? 'none', source: 'escalation_deadline', deadlineMs: ms },
     'CRISIS_GATE'

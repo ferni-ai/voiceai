@@ -67,6 +67,12 @@ function loggedEscalation<V, D>(
 }
 
 type Read = CrisisVerdict | null | undefined;
+
+/** A stood decision confirms the call's risk, so a later eased turn's release is ignored. */
+function confirmStood(call: string | undefined): void {
+  noteCrisisRisk(call);
+  markCrisisConfirmed(call);
+}
 type Decided = Promise<CrisisGateDecision | null>;
 
 /** A reply gate turn (crisis-gate.ts), as its escalation needs it. */
@@ -86,7 +92,7 @@ interface GateTurn extends PatternTurn {
  * CRISIS_TIMEOUT_CHECKIN off. After it, the classifier's own decision stands, with no easing step.
  */
 export function gateEscalation(read: Promise<Read>, turn: GateTurn): Decided {
-  const escalate = withEscalationDeadline(turn); // CRISIS_ESCALATION_DEADLINE (#3998)
+  const escalate = withEscalationDeadline(turn, confirmStood); // CRISIS_ESCALATION_DEADLINE (#3998)
   const escalation = (verdict: Promise<Read>): Decided =>
     checkin.escalation(verdict, turn.checkin, escalate);
   const settle = async (stage: EscalationStage, verdict: Promise<Read>): Decided => {
@@ -100,8 +106,7 @@ export function gateEscalation(read: Promise<Read>, turn: GateTurn): Decided {
     if (standing) {
       // A stood decision confirms the call's risk, as the gate's own stood path does
       // (noteCrisisReleased(call, stronger, true)): an earlier eased turn no longer frees it.
-      noteCrisisRisk(turn.call);
-      markCrisisConfirmed(turn.call);
+      confirmStood(turn.call);
       log.info({ action: standing.action, source: 'fail_closed' }, 'CRISIS_GATE');
     }
     return standing;
