@@ -44,10 +44,14 @@ function transcriptOf(turns: CallTurn[]): string {
   return out;
 }
 
+/** MIND_NOTE_PREDICTION: each observation also says what sets it off and what tends to follow. */
+const PREDICTION_FIELDS = `, "when": "<what sets it off, 2-8 words, e.g. 'a deadline gets close'>", "then": "<what they tend to do or need next, e.g. 'goes quiet, then wants one practical step'>"`;
+
 export function readingPrompt(
   turns: CallTurn[],
   summary: CallSummaryView | null,
-  model: MindModel
+  model: MindModel,
+  { predictions = false }: { predictions?: boolean } = {}
 ): string {
   const known = model.patterns.map((p) => `- ${p.key} (${p.kind}): ${p.statement}`).join('\n');
   const told = model.toldFerni.map((t) => t.topic).join('; ');
@@ -60,7 +64,7 @@ export function readingPrompt(
 
 Return JSON only:
 {"told": [<topics or facts the CALLER shared about their life, 3-10 words each, so the friend never asks about them as if new>],
- "observations": [{"key": "<kebab-case id; reuse a key below if this is the same pattern>", "kind": "coping" | "feeling" | "support" | "care", "statement": "<the pattern in plain words, e.g. 'jokes when anxious, then wants practical help'>", "cue": "<one short paraphrase of the moment that shows it; never a quote>"}],
+ "observations": [{"key": "<kebab-case id; reuse a key below if this is the same pattern>", "kind": "coping" | "feeling" | "support" | "care", "statement": "<the pattern in plain words, e.g. 'jokes when anxious, then wants practical help'>", "cue": "<one short paraphrase of the moment that shows it; never a quote>"${predictions ? PREDICTION_FIELDS : ''}}],
  "contradicted": [<keys below that this call clearly went against>],
  "current": {"state": "<how they are right now, e.g. 'anxious about a final-round interview'>", "days": <1-14, how long that likely lasts>} | null,
  "sensitivities": [{"topic": "<a topic the CALLER asked, or plainly signalled, not to discuss>", "how": "<what they said or showed, e.g. 'asked not to talk about it'>"}]}
@@ -104,14 +108,19 @@ export function parseReading(raw: string): CallReading | null {
     .filter((t): t is string => Boolean(t))
     .slice(0, 12);
   const observations = list(data.observations)
-    .map((o) => {
+    .map((o): CallReading['observations'][number] | null => {
       const r = (o ?? {}) as Record<string, unknown>;
       const key = typeof r.key === 'string' ? r.key.trim().toLowerCase() : '';
       const kind = r.kind as PatternKind;
       const statement = text(r.statement);
       const cue = text(r.cue);
       if (!KEY.test(key) || !PATTERN_KINDS.includes(kind) || !statement || !cue) return null;
-      return { key, kind, statement, cue };
+      // Both or neither: a trigger with nothing to expect predicts nothing.
+      const when = text(r.when, 60);
+      const then = text(r.then, 90);
+      return when && then
+        ? { key, kind, statement, cue, when, then }
+        : { key, kind, statement, cue };
     })
     .filter((o): o is CallReading['observations'][number] => o !== null)
     .slice(0, 10);

@@ -27,6 +27,13 @@ export function theoryOfMindMode(env: Record<string, string | undefined> = proce
   return env.THEORY_OF_MIND === 'on';
 }
 
+/** MIND_NOTE_PREDICTION: readings carry what sets a pattern off and what follows (prediction-note.ts). */
+export function mindNotePredictionMode(
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  return env.MIND_NOTE_PREDICTION === 'on';
+}
+
 /** Too little of the caller to read anything from. */
 const MIN_CALLER_TURNS = 2;
 const AFTER_CALL_TIMEOUT_MS = 15_000;
@@ -68,7 +75,9 @@ async function update(input: AfterCallInput, deps: AfterCallDeps): Promise<MindM
   }
   const stored = (await store.load(input.userId)) ?? emptyMindModel(input.userId, now);
   const model = withoutForgotten(stored, forgotten);
-  const raw = await (deps.llm ?? defaultLlm)(readingPrompt(input.turns, input.summary, model));
+  const predictions = mindNotePredictionMode(deps.env);
+  const prompt = readingPrompt(input.turns, input.summary, model, { predictions });
+  const raw = await (deps.llm ?? defaultLlm)(prompt);
   const reading = parseReading(raw);
   if (!reading) {
     log.warn({ sessionId: input.sessionId }, 'Theory of mind: no usable reading');

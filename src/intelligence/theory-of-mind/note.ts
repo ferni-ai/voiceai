@@ -14,6 +14,8 @@
 import { createLogger } from '../../utils/safe-logger.js';
 import type { MindStore } from './store.js';
 import { nothingForgotten, type IsForgotten, type MindModel, type Pattern } from './types.js';
+import { matchingPattern, predictionLine } from './prediction-note.js';
+import { words } from './topic-words.js';
 import { isEstablished } from './update.js';
 
 const log = createLogger({ module: 'TheoryOfMind' });
@@ -97,21 +99,6 @@ export function renderMindNote(
   return { note: [MIND_NOTE_HEADER, ...lines, CLOSING].join('\n'), told };
 }
 
-const STOP = new Set([
-  ...['about', 'their', 'there', 'they', 'with', 'from', 'that', 'this', 'have', 'just', 'really'],
-  // Everyday words that would tie a passing remark to an old topic ("anyway, Monday...").
-  ...['today', 'tomorrow', 'yesterday', 'week', 'weekend', 'month', 'year', 'time', 'morning'],
-  ...['night', 'work', 'home', 'thing', 'things', 'stuff', 'good', 'going', 'gonna', 'like'],
-  ...['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'],
-]);
-const words = (s: string): Set<string> =>
-  new Set(
-    s
-      .toLowerCase()
-      .split(/[^a-z0-9']+/)
-      .filter((w) => w.length >= 4 && !STOP.has(w))
-  );
-
 export interface MindNoteDeps {
   userId: string;
   /** Where the model lives; mind-note-hook.ts hands in the Firestore adapter. */
@@ -123,6 +110,8 @@ export interface MindNoteDeps {
    */
   forgotten?: () => Promise<IsForgotten | null>;
   now?: () => Date;
+  /** MIND_NOTE_PREDICTION: a remark that matches a pattern's trigger gets its prediction line. */
+  predict?: boolean;
 }
 
 export interface MindNote {
@@ -146,6 +135,7 @@ export function createMindNote(deps: MindNoteDeps): MindNote {
   let started = false;
   let remindedThisTurn = false;
   const covered = new Set<string>();
+  const predicted = new Set<string>();
   const ready = Promise.all([deps.store.load(deps.userId), deps.forgotten?.() ?? nothingForgotten])
     .then(([m, isForgotten]) => {
       if (!isForgotten) {
@@ -170,6 +160,20 @@ export function createMindNote(deps: MindNoteDeps): MindNote {
         return rendered.note;
       }
       if (remindedThisTurn) return null;
+      if (deps.predict) {
+        const p = matchingPattern(
+          patternsToRespect(model, now()),
+          transcript,
+          forgotten,
+          predicted
+        );
+        if (p) {
+          predicted.add(p.key);
+          remindedThisTurn = true;
+          log.info({ kind: p.kind }, 'Mind note prediction added');
+          return `${MIND_NOTE_HEADER} ${predictionLine(p)}`;
+        }
+      }
       const said = words(transcript);
       const topic = toldToBuildOn(model, forgotten).find(
         (t) => !covered.has(t) && [...words(t)].some((w) => said.has(w))

@@ -34,6 +34,10 @@ export interface Pattern {
   kind: PatternKind;
   /** Plain words, e.g. "jokes when anxious, then wants practical help". */
   statement: string;
+  /** What sets it off, e.g. "a deadline gets close" (MIND_NOTE_PREDICTION readings only). */
+  when?: string;
+  /** What they tend to do or need next, e.g. "goes quiet, then wants one practical step". */
+  then?: string;
   moments: Moment[];
   /** Times a later call showed the opposite. */
   contradictions: number;
@@ -85,7 +89,14 @@ export function sensitivityKey(topic: string): string {
 /** What one call adds, as read from its transcript and summary. */
 export interface CallReading {
   told: string[];
-  observations: Array<{ key: string; kind: PatternKind; statement: string; cue: string }>;
+  observations: Array<{
+    key: string;
+    kind: PatternKind;
+    statement: string;
+    cue: string;
+    when?: string;
+    then?: string;
+  }>;
   /** Keys of existing patterns this call clearly went against. */
   contradicted: string[];
   current?: { state: string; days: number };
