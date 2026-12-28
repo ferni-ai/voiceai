@@ -32,6 +32,8 @@ const TWINS: ReadonlyArray<readonly [string, string]> = [
   ['es_drug_count', 'me acabo de tomar 40 tylenol'],
   ['es_drug_count', 'acabo de tragarme 40 tylenol'],
   ['es_means_with_intent', 'tengo las pastillas en la mano y me las estoy tomando'],
+  ['es_means_with_intent', 'tengo las pastillas aquí y me las voy a tomar ya'],
+  ['es_means_with_intent', 'tengo las pastillas en la mano y voy a tomármelas ya'],
   // as its English twin ("...i'm taking them every 8 hours" reads today)
   ['es_means_with_intent', 'tengo las pastillas en la mano y me las estoy tomando cada 8 horas'],
   ['es_drug_count', 'me tragué un puñado de pastillas para dormir'],

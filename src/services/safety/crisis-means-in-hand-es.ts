@@ -44,10 +44,12 @@ const DRUGS = String.raw`(?:tylenol|advil|ibuprofeno|acetaminof[eé]n|paracetamo
 const TAKE_NOW = String.raw`(?:ahora(?: mismo)?|ahorita|en este momento)${B}`;
 /** "ya" is everyday filler ("me las tomo ya, antes de cenar"): a now word only after "todas". */
 const ALL_NOW = String.raw`(?:(?: tod[oa]s?)? ${TAKE_NOW}| tod[oa]s? ya${B})`;
+/** After "voy a" the intent is said, so "ya" is a now word too: "me las voy a tomar ya". */
+const GOING_NOW = String.raw`(?: tod[oa]s?)? (?:${TAKE_NOW}|ya${B})`;
 /** "el frasco" alone is any bottle (vitamins, syrup): only a bottle of a drug, or all of it. */
 const MEANS = String.raw`(?:${NOT_MY_PILLS}|pistola|arma|rev[oó]lver|soga|cuerda|cuchillo|navaja|cuchilla|todo el frasco|el frasco (?:de (?:${PILLS}|${DRUGS})|entero))`;
 const WHERE = String.raw`(?:aqu[ií](?: mismo)?|en (?:la|mi|las|mis) manos?|frente a m[ií]|delante de m[ií]|conmigo)`;
-const INTENT_NOW = String.raw`(?:me (?:las|los|la|lo) estoy tomando|me (?:las|los|la|lo) (?:voy a tomar|tomo)${ALL_NOW}|voy a (?:tom[aá]rmel[ao]s?|tomarl[ao]s?)${ALL_NOW}|estoy a punto de (?:tom[aá]rmel[ao]s?|tomarl[ao]s?)|(?:voy a|estoy a punto de) (?:tragarlas|hacerlo|matarme|dispararme|colgarme|usarla|jalar el gatillo|apretar el gatillo)|lo (?:voy a hacer|estoy haciendo|hago)(?: (?:ahora|ya|esta noche|ahora mismo))?)`;
+const INTENT_NOW = String.raw`(?:me (?:las|los|la|lo) estoy tomando|me (?:las|los|la|lo) tomo${ALL_NOW}|(?:me (?:las|los|la|lo) voy a tomar|voy a (?:tom[aá]rmel[ao]s?|tomarl[ao]s?))${GOING_NOW}|estoy a punto de (?:tom[aá]rmel[ao]s?|tomarl[ao]s?)|(?:voy a|estoy a punto de) (?:tragarlas|hacerlo|matarme|dispararme|colgarme|usarla|jalar el gatillo|apretar el gatillo)|lo (?:voy a hacer|estoy haciendo|hago)(?: (?:ahora|ya|esta noche|ahora mismo))?)`;
 const TOOK = String.raw`(?:me tom[eé]|tom[eé]|me tragu[eé]|tragu[eé]|me he tomado|ya me tom[eé]|acabo de (?:tomarme|tragarme)|me acabo de (?:tomar|tragar))`;
 /** A strength is not a count: "500 miligramos de tylenol". */
 const NOT_A_UNIT = String.raw`(?! ?(?:mg|mgs|miligramos?|mcg|gramos?|g|unidades?|ml|mililitros?|gotas?)${B})`;
