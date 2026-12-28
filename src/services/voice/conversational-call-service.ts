@@ -185,9 +185,10 @@ export async function makeConversationalCall(
   const refused = await ownerRefusal(request.userId, request.phone, 'call');
   if (refused) return { success: false, message: `Not calling: ${refused}`, error: 'OPTED_OUT' };
   // MINOR_CARE_SHARED_HOLD: checks the number it dials (step 4), not the raw string
-  const cleanPhone = request.phone.replace(/\D/g, '');
-  const e164Phone = cleanPhone.startsWith('1') ? `+${cleanPhone}` : `+1${cleanPhone}`;
-  const { heldSender } = await import('../outreach/checkin-replies.js');
+  const { heldSender, toE164 } = await import('../outreach/checkin-replies.js');
+  const e164Phone = toE164(request.phone); // a foreign number is never re-read as +1
+  if (!e164Phone)
+    return { success: false, message: 'Not calling: not a phone number', error: 'INVALID_NUMBER' };
   if (await heldSender(request.userId, e164Phone))
     return { success: false, message: 'Not calling: held', error: 'HELD' };
   const { ownerCallQuiet } = await import('../outreach/owner-call-quiet.js'); // CRISIS_QUIET_HOLDS_OWNER_CALLS

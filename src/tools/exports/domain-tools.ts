@@ -62,7 +62,6 @@ export { createCulturalCelebrationTools } from '../domains/life-planning/cultura
 export { createFirstTimePlanningTools } from '../domains/life-planning/first-time-planning.js';
 export { createGoalManagementTools } from '../domains/life-planning/goal-management.js';
 export { createLifeFirstsTools } from '../domains/life-planning/life-firsts-tracker.js';
-export { createMilestoneProactiveTools } from '../domains/life-planning/milestone-proactive.js';
 export { createRetirementPlanningTools } from '../domains/finance/retirement-planning.js';
 export { createTeamIntegrationTools } from '../team-integration.js';
 

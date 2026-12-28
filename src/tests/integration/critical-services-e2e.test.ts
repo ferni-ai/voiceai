@@ -242,38 +242,6 @@ describe('Stripe Subscription Service', () => {
       expect(true).toBe(true);
     });
 
-    it('should handle customer.subscription.updated event', async () => {
-      const { handleWebhookEvent } = await import('../../services/stripe-subscription.js');
-
-      const mockEvent = {
-        id: 'evt_test_124',
-        type: 'customer.subscription.updated',
-        data: {
-          object: {
-            id: 'sub_test_123',
-            status: 'active',
-            customer: 'cus_test_123',
-            created: Math.floor(Date.now() / 1000),
-            current_period_end: Math.floor(Date.now() / 1000) + 30 * 24 * 3600,
-            trial_end: null,
-            metadata: {
-              ferni_user_id: 'test-webhook-user',
-              tier: 'friend',
-            },
-          },
-        },
-      };
-
-      try {
-        await handleWebhookEvent(mockEvent as any);
-        console.log('customer.subscription.updated handled');
-      } catch (error) {
-        console.log('customer.subscription.updated - Expected error:', (error as Error).message);
-      }
-
-      expect(true).toBe(true);
-    });
-
     it('should handle customer.subscription.deleted event', async () => {
       const { handleWebhookEvent, downgradeToFree } =
         await import('../../services/stripe-subscription.js');

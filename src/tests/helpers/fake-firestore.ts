@@ -4,7 +4,8 @@
  *
  * Keep the state in the test file (vi.hoisted) and pass it in, so it survives
  * vi.resetModules. Covers what services/social/shared-records uses: doc
- * get/set/delete, collection queries (where '==' or '>', orderBy, limit,
+ * get/set/update/delete (update merges top-level fields and, like Firestore,
+ * fails with NOT_FOUND when the document is missing), collection queries (where '==' or '>', orderBy, limit,
  * count; each document found carries its ref, for batch deletes), and
  * runTransaction (get/set/delete) with
  * Firestore's optimistic concurrency: if a document a transaction read was
@@ -71,6 +72,14 @@ export function createFakeFirestore(state: FakeFirestoreState) {
     set: async (data: Json) => {
       await tick();
       write(path, data);
+    },
+    update: async (data: Json) => {
+      await tick();
+      const current = state.docs.get(path);
+      if (current === undefined) {
+        throw Object.assign(new Error(`fake firestore: no document ${path}`), { code: 5 });
+      }
+      write(path, { ...current, ...data });
     },
     delete: async () => {
       await tick();
