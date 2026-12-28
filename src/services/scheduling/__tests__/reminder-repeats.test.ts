@@ -59,13 +59,20 @@ function seed(rule: Record<string, unknown> = {}): void {
 const pendingReminders = () =>
   rows.filter((r) => r.collection === 'reminders' && r.data.status === 'pending');
 
+/** The seeded rule's row (seed() always writes it). */
+const ruleRow = (): (typeof rows)[number] => {
+  const row = rows.find((r) => r.id === 'rule-1');
+  if (!row) throw new Error('rule-1 was not seeded');
+  return row;
+};
+
 beforeEach(async () => {
   rows = [];
   db = fakeFirestore(rows);
   deliver.mockClear();
   process.env.REMINDER_REPEATS = 'on';
   seed();
-  await tagOccurrence(db as never, clean, UID, 'rem-1', 'rule-1', MON_9);
+  await tagOccurrence(db as never, clean, { owner: UID, reminderId: 'rem-1', recurringId: 'rule-1', scheduledFor: MON_9 }); // prettier-ignore
 });
 afterEach(() => {
   delete process.env.REMINDER_REPEATS;
@@ -106,13 +113,13 @@ describe('REMINDER_REPEATS=on', () => {
 
   it('a cancelled rule stops the chain, and its scheduled next one is cancelled', async () => {
     await deliverDueReminders({ now: new Date(MON_9 + 60_000) });
-    rows.find((r) => r.id === 'rule-1')!.data.active = false;
+    ruleRow().data.active = false;
     expect(await cancelPendingRepeats(db as never, clean, UID, 'rule-1')).toBe(1);
     expect(pendingReminders()).toHaveLength(0);
   });
 
   it('biweekly skips the week in between', async () => {
-    rows.find((r) => r.id === 'rule-1')!.data.pattern = { type: 'biweekly', dayOfWeek: 1 };
+    ruleRow().data.pattern = { type: 'biweekly', dayOfWeek: 1 };
     await deliverDueReminders({ now: new Date(MON_9 + 60_000) });
     expect(Date.parse(String(pendingReminders()[0]?.data.scheduledFor))).toBe(MON_9 + 2 * WEEK);
   });

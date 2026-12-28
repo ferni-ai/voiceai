@@ -238,6 +238,7 @@ export async function deliverDueReminders(
   const refusing = flagOn('REMINDER_SKIP_SYNTHETIC_OWNER') ? firestoreIdentity(db) : undefined;
   if (refusing !== undefined) result.syntheticOwner = 0;
 
+  const settledRepeats: SettledOccurrence[] = [];
   for (const doc of snapshot.docs) {
     // Owner from the document's path (bogle_users/{uid}/reminders/{id}), never
     // its userId field: that is data, and trusting it would let one user's
@@ -283,7 +284,7 @@ export async function deliverDueReminders(
         how: 'reminder found too late',
         now,
       });
-      await repeatAfter(db, { owner, reminderId: reminder.id, data: doc.data() }, now);
+      settledRepeats.push({ owner, reminderId: reminder.id, data: doc.data() });
       continue;
     }
 
@@ -300,7 +301,7 @@ export async function deliverDueReminders(
     if (outcome === 'in_app_unnotified') {
       result.inboxOnly++; // its promise stays open; the overdue check calls it missed
       logEnd('missed', reminder.id);
-      await repeatAfter(db, { owner, reminderId: reminder.id, data: doc.data() }, now);
+      settledRepeats.push({ owner, reminderId: reminder.id, data: doc.data() });
       continue;
     }
     tally(result, outcome === 'failed' ? 'failed' : 'delivered', reminder.id);
@@ -313,8 +314,10 @@ export async function deliverDueReminders(
         ? 'reminder delivered (in_app, with a push)'
         : `reminder delivered (${channel})`;
     await settlePromise(result, { owner, reminderId: reminder.id, kept, how, now });
-    await repeatAfter(db, { owner, reminderId: reminder.id, data: doc.data() }, now);
+    settledRepeats.push({ owner, reminderId: reminder.id, data: doc.data() });
   }
+  // Each next occurrence is its own rule's write, so they go on together after the loop.
+  await Promise.all(settledRepeats.map(async (settled) => repeatAfter(db, settled, now)));
 
   if (!dryRun) {
     await sweepPromises(result, now);

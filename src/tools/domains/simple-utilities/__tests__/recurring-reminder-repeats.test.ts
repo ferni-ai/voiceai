@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const tagged = vi.hoisted(() => [] as Array<unknown[]>);
+const tagged = vi.hoisted(() => [] as unknown[][]);
 let tagFails = false;
 vi.mock('../../../../services/scheduling/reminder-scheduler.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../services/scheduling/reminder-scheduler.js')>()), // prettier-ignore
@@ -23,9 +23,12 @@ vi.mock('../../../../memory/firestore-store.js', () => ({
 }));
 
 const { advancedReminderDefinitions } = await import('../advanced-reminders.js');
-type Exec = { execute: (args: Record<string, unknown>) => Promise<string> };
+interface Exec {
+  execute: (args: Record<string, unknown>) => Promise<string>;
+}
 const everyMonday = async (): Promise<string> => {
-  const def = advancedReminderDefinitions.find((d) => d.id === 'recurringReminder')!;
+  const def = advancedReminderDefinitions.find((d) => d.id === 'recurringReminder');
+  if (!def) throw new Error('recurringReminder is not registered');
   const tool = def.create({ agentId: 'ferni', agentDisplayName: 'Ferni', userId: 'u-1' } as never);
   return (tool as unknown as Exec).execute({ message: 'Water the plants', pattern: 'weekly', dayOfWeek: 1, time: '9am' }); // prettier-ignore
 };
@@ -43,7 +46,7 @@ describe('recurringReminder with REMINDER_REPEATS', () => {
   it("on: marks the first reminder as the rule's and says it repeats every Monday", async () => {
     const reply = await everyMonday();
     expect(tagged).toHaveLength(1);
-    expect(tagged[0]?.slice(2, 4)).toEqual(['u-1', 'rem-1']);
+    expect(tagged[0]?.[2]).toMatchObject({ owner: 'u-1', reminderId: 'rem-1' });
     expect(reply).toContain('every Monday');
     expect(reply).not.toMatch(/does not repeat|aren't supported/);
   });

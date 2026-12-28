@@ -23,21 +23,27 @@ import { nextOccurrence, type RecurrencePattern } from './recurrence.js';
 import { gatedRepeatReminderCreate } from '../actions/index.js';
 import type { ReminderDeliveryMethod } from './reminder-scheduler.js';
 
+/** The tool's side reads the rule maths through this module (one import there). */
+export { nextOccurrence, type RecurrencePattern } from './recurrence.js';
+
 const log = createLogger({ module: 'ReminderRepeats' });
 
 type RepeatsDb = FirebaseFirestore.Firestore;
 
 /** The few calls the tool's side needs, so any Firestore handle (the memory store's too) fits. */
 export interface RepeatsWriteDb {
-  collection(path: string): { doc(id: string): { collection(name: string): RepeatsCollection } };
+  collection: (path: string) => { doc: (id: string) => RepeatsUserDoc };
+}
+interface RepeatsUserDoc {
+  collection: (name: string) => RepeatsCollection;
 }
 interface RepeatsCollection {
-  doc(id: string): { set(data: unknown, options?: { merge?: boolean }): Promise<unknown> };
-  where(field: string, op: string, value: unknown): RepeatsQuery;
+  doc: (id: string) => { set: (data: unknown, options?: { merge?: boolean }) => Promise<unknown> };
+  where: (field: string, op: string, value: unknown) => RepeatsQuery;
 }
 interface RepeatsQuery {
-  where(field: string, op: string, value: unknown): RepeatsQuery;
-  get(): Promise<{ docs: Array<{ id: string }>; size: number }>;
+  where: (field: string, op: string, value: unknown) => RepeatsQuery;
+  get: () => Promise<{ docs: Array<{ id: string }>; size: number }>;
 }
 const MERGE = { merge: true };
 
@@ -64,17 +70,21 @@ interface RuleDoc {
   scheduledThrough?: number;
 }
 
-const rulesOf = (db: RepeatsDb, owner: string) =>
+const rulesOf = (db: RepeatsDb, owner: string): FirebaseFirestore.CollectionReference =>
   db.collection('bogle_users').doc(owner).collection('recurring_reminders');
+
+export interface Occurrence {
+  owner: string;
+  reminderId: string;
+  recurringId: string;
+  scheduledFor: number;
+}
 
 /** Mark a reminder as one occurrence of a rule, so the job can schedule the next. */
 export async function tagOccurrence(
   db: RepeatsWriteDb,
   cleanForFirestore: FirestoreCleaner,
-  owner: string,
-  reminderId: string,
-  recurringId: string,
-  scheduledFor: number
+  { owner, reminderId, recurringId, scheduledFor }: Occurrence
 ): Promise<void> {
   const user = db.collection('bogle_users').doc(owner);
   await user.collection('reminders').doc(reminderId).set(cleanForFirestore({ recurringId }), MERGE);
@@ -89,7 +99,7 @@ export async function scheduleNextRepeat(
   now: Date
 ): Promise<RepeatResult> {
   if (!repeatsOn()) return 'off';
-  const recurringId = settled.data.recurringId;
+  const { recurringId } = settled.data;
   if (typeof recurringId !== 'string' || !recurringId) return 'not_repeating';
   const { owner } = settled;
   const ruleRef = rulesOf(db, owner).doc(recurringId);
