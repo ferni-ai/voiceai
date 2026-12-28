@@ -31,7 +31,7 @@ const MAX_FACTS = 200;
 const MAX_CALLS = 20;
 const DAY_MS = 86_400_000;
 
-export interface AuditFact {
+interface AuditFact {
   readonly id: string;
   readonly entityName: string;
   readonly key: string;
@@ -40,7 +40,7 @@ export interface AuditFact {
 }
 
 /** A call as the audit needs it: when it started and who said what. */
-export interface AuditCall {
+interface AuditCall {
   readonly id: string;
   readonly at: string;
   readonly lines: ReadonlyArray<{ speaker: 'caller' | 'persona'; text: string }>;

@@ -7,7 +7,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { SaidStore } from '../../../memory/index.js';
 
-import { auditCallerFacts, type AuditCall, type AuditFact } from '../fact-audit.js';
+import { auditCallerFacts } from '../fact-audit.js';
+
+type Deps = Parameters<typeof auditCallerFacts>[2];
+type AuditFact = Awaited<ReturnType<NonNullable<Deps['readFacts']>>>[number];
+type AuditCall = Awaited<ReturnType<NonNullable<Deps['readCalls']>>>[number];
 
 const c = (text: string) => ({ speaker: 'caller' as const, text });
 const p = (text: string) => ({ speaker: 'persona' as const, text });
