@@ -94,7 +94,10 @@ const text = (v: unknown, max = MAX_FIELD): string | null => {
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /** Parse the model's reply, keeping only well-formed fields. Null when nothing usable came back. */
-export function parseReading(raw: string): CallReading | null {
+export function parseReading(
+  raw: string,
+  { predictions = false }: { predictions?: boolean } = {}
+): CallReading | null {
   const match = raw.match(/\{[\s\S]*\}/);
   if (!match) return null;
   let data: Record<string, unknown>;
@@ -118,7 +121,7 @@ export function parseReading(raw: string): CallReading | null {
       // Both or neither: a trigger with nothing to expect predicts nothing.
       const when = text(r.when, 60);
       const then = text(r.then, 90);
-      return when && then
+      return predictions && when && then
         ? { key, kind, statement, cue, when, then }
         : { key, kind, statement, cue };
     })

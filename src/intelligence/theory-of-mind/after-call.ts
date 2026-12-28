@@ -79,7 +79,7 @@ async function update(input: AfterCallInput, deps: AfterCallDeps): Promise<MindM
   const predictions = mindNotePredictionMode(deps.env);
   const prompt = readingPrompt(input.turns, input.summary, model, { predictions });
   const raw = await (deps.llm ?? defaultLlm)(prompt);
-  const reading = parseReading(raw);
+  const reading = parseReading(raw, { predictions });
   if (!reading) {
     log.warn({ sessionId: input.sessionId }, 'Theory of mind: no usable reading');
     return null;

@@ -28,7 +28,8 @@ function modelWithPrediction(): MindModel {
         observation('went quiet talking about the launch'),
         observation('asked for a single step once the deadline came up'),
       ],
-    })
+    }),
+    { predictions: true }
   );
   if (!reading) throw new Error('unparseable');
   return applyCallReading(emptyMindModel('u1', T0), reading, 's1', T0);
@@ -52,7 +53,12 @@ async function noteOn(model: MindModel, predict: boolean, forgotten?: (t: string
 
 describe('theory of mind: predictions from patterns', () => {
   it('reads when and then only together, and keeps them on the pattern', () => {
-    const half = parseReading(JSON.stringify({ observations: [observation('x', { when: WHEN })] }));
+    const half = parseReading(
+      JSON.stringify({ observations: [observation('x', { when: WHEN })] }),
+      {
+        predictions: true,
+      }
+    );
     expect(half?.observations[0]).not.toHaveProperty('when');
     const p = modelWithPrediction().patterns[0];
     expect([p.when, p.then]).toEqual([WHEN, THEN]);
@@ -101,7 +107,9 @@ describe('theory of mind: predictions from patterns', () => {
   });
 
   it('a pattern seen once is a hunch, not a prediction', async () => {
-    const reading = parseReading(JSON.stringify({ observations: [observation('once')] }));
+    const reading = parseReading(JSON.stringify({ observations: [observation('once')] }), {
+      predictions: true,
+    });
     const once = applyCallReading(emptyMindModel('u1', T0), reading!, 's1', T0);
     const mind = await noteOn(once, true);
     expect(mind.noteFor('the deadline for the launch is Friday')).toBeNull();
@@ -126,5 +134,28 @@ describe('theory of mind: predictions from patterns', () => {
     });
     const mind = await noteOn(model, true);
     expect(mind.noteFor('the deadline for the launch is Friday')).toBeNull();
+  });
+
+  it('off, a reply that carries when and then anyway stores neither, as on main', async () => {
+    const reply = JSON.stringify({
+      observations: [observation('went quiet'), observation('asked for one step')],
+    });
+    expect(parseReading(reply)?.observations[0]).not.toHaveProperty('when');
+    const store = memoryMindStore();
+    await updateTheoryOfMindAfterCall(
+      { userId: 'u1', sessionId: 's1', turns: CALL_1, summary: null },
+      { store, llm: async () => reply, env: { THEORY_OF_MIND: 'on' }, now: () => T0 }
+    );
+    const saved = JSON.stringify(store.models.get('u1'));
+    expect(saved).toContain('goes quiet before deadlines');
+    expect(saved).not.toContain(WHEN);
+    expect(saved).not.toContain(THEN);
+  });
+
+  it('mid-call, a forgotten word only in the trigger or only in what follows stops the line', async () => {
+    for (const word of [/work deadline/i, /practical next step/i]) {
+      const mind = await noteOn(modelWithPrediction(), true, (t) => word.test(t));
+      expect(mind.noteFor('the deadline for the launch is Friday')).toBeNull();
+    }
   });
 });
