@@ -5,8 +5,10 @@
  * the owner goes out once as an owner report (services/owner-reports). A
  * question the owner already answered on a call is not sent. A call goes out
  * through the concierge call path (errand-calls.ts) when the job gives a
- * `placeCall`, and only once errand-effects.ts's gates passed. Texts and
- * calendar effects are still refused as never sent.
+ * `placeCall`, and the booking goes on the owner's calendar
+ * (errand-calendar.ts) with `addEvent`, each only once errand-effects.ts's
+ * gates passed. Texts and reminders are still refused as never sent (the
+ * calendar event carries the reminders).
  *
  * @module execution/errand-dispatch
  */
@@ -22,6 +24,7 @@ import {
 } from '../services/errands/index.js';
 import type { OwnerReport } from '../services/owner-reports/index.js';
 import { createLogger } from '../utils/safe-logger.js';
+import { addErrandEvent, type BookingEvent } from './errand-calendar.js';
 import { placeErrandCall, type ErrandCallRequest, type PlacedCall } from './errand-calls.js';
 
 const log = createLogger({ module: 'errand-dispatch' });
@@ -33,6 +36,11 @@ export interface ErrandDispatchDeps {
   readonly report: (report: OwnerReport) => Promise<boolean>;
   /** The business call path; without it a call is refused as never sent. */
   readonly placeCall?: (req: ErrandCallRequest) => Promise<PlacedCall>;
+  /** Adds an event to the owner's calendar; without it a calendar effect is refused. */
+  readonly addEvent?: (
+    userId: string,
+    event: BookingEvent
+  ) => Promise<{ readonly id: string } | null>;
   readonly now?: () => Date;
 }
 
@@ -125,6 +133,8 @@ export function errandDispatcher(
       }
       case 'call':
         return deps.placeCall ? placeErrandCall(deps.placeCall, e, f) : notYet(f.kind);
+      case 'calendar':
+        return deps.addEvent ? addErrandEvent(deps.addEvent, e, f) : notYet(f.kind);
       default:
         return notYet(f.kind);
     }

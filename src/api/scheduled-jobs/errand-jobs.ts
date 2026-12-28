@@ -3,7 +3,7 @@
  * the results of calls that have reported (execution/errand-calls.ts), then
  * wakes due errands and drains their outbox (execution/errand-effects.ts)
  * with the errand dispatcher (execution/errand-dispatch.ts): line lookups,
- * owner notices and business calls. Every outward effect is still refused as
+ * owner notices, business calls and the booking on the owner's calendar. Every outward effect is still refused as
  * never sent until a safety resolver is wired. With ERRANDS off it reads nothing.
  *
  * POST /api/jobs/run-errands
@@ -16,6 +16,7 @@ import { errandsEnabled } from '../../config/errands-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { sendJson } from './helpers.js';
 import type { CallWatchDeps } from '../../execution/errand-calls.js';
+import type { ErrandDispatchDeps } from '../../execution/errand-dispatch.js';
 
 const log = createLogger({ module: 'ErrandJobs' });
 
@@ -24,12 +25,14 @@ async function errandCallPorts(): Promise<{
   readonly watch: typeof import('../../execution/errand-calls.js').watchErrandCalls;
   readonly placeCall: typeof import('../../services/concierge/index.js').placeConciergeBusinessCall;
   readonly readResult: CallWatchDeps['readResult'];
+  readonly addEvent: NonNullable<ErrandDispatchDeps['addEvent']>;
 }> {
-  const [{ watchErrandCalls }, concierge, results, orchestrator] = await Promise.all([
+  const [{ watchErrandCalls }, concierge, results, orchestrator, calendar] = await Promise.all([
     import('../../execution/errand-calls.js'),
     import('../../services/concierge/index.js'),
     import('../../services/outreach/call-result-capture.js'),
     import('../../services/outreach/on-behalf-call-orchestrator.js'),
+    import('../../services/calendar/index.js'),
   ]);
   // Binds the concierge call initiator to the on-behalf orchestrator on this process.
   orchestrator.getOnBehalfCallOrchestrator();
@@ -38,6 +41,8 @@ async function errandCallPorts(): Promise<{
     placeCall: concierge.placeConciergeBusinessCall,
     readResult: async (callId: string, userId: string) =>
       (await results.getCallResult(callId, userId))?.outcome ?? null,
+    addEvent: async (userId, event) =>
+      calendar.createEvent(userId, { ...event, reminders: [...event.reminders] }),
   };
 }
 
@@ -71,6 +76,7 @@ export async function handleRunErrands(res: ServerResponse): Promise<void> {
         lookupLine: lookupLineType,
         report: reportToOwner,
         placeCall: calls.placeCall,
+        addEvent: calls.addEvent,
       }),
       // No safety resolver yet, so every outward effect is refused (errand-effects.ts).
       resolveSafety: null,
