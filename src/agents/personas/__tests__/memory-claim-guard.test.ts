@@ -7,11 +7,13 @@
 import { ReadableStream } from 'node:stream/web';
 import { describe, expect, it } from 'vitest';
 
+import { TURN_CONTEXT_HEADER } from '../../multi-agent/turn-context-header.js';
 import { withMemoryClaimGuard } from '../memory-claim-guard.js';
 import {
   asksAboutSelf,
   claimGrounded,
   groundingOf,
+  honestMemoryLine,
   memoryClaimOf,
   specificsOf,
 } from '../memory-claims.js';
@@ -150,5 +152,90 @@ describe('withMemoryClaimGuard', () => {
     });
     const reply = ['You said your appointment with Okafor is on Friday.'];
     expect(await spoken(reply, ctx)).toBe(reply.join(''));
+  });
+
+  it('reads the caller ask past a turn-context note, and grounds on the note', async () => {
+    const note = (text: string): unknown => msg('user', `${TURN_CONTEXT_HEADER}\n${text}`);
+    const seattle: Ctx = {
+      items: [
+        msg('system', 'You are Ferni.'),
+        msg('user', 'How did my move to Seattle go?'),
+        note('Recalled: moving to Austin.'),
+      ],
+    };
+    const cut = await spoken(['Your move to Seattle went great.'], seattle);
+    expect(cut).toContain("I don't think you've told me that one yet.");
+    const austin: Ctx = {
+      items: [
+        msg('system', 'You are Ferni.'),
+        msg('user', 'When am I moving?'),
+        note('Recalled: moving to Austin in March.'),
+      ],
+    };
+    const reply = ['You are moving to Austin in March.'];
+    expect(await spoken(reply, austin)).toBe(reply.join(''));
+  });
+
+  it('never cuts general knowledge or advice', async () => {
+    const cases: Array<[string, string]> = [
+      ['Can you tell me about the Eiffel Tower?', "It's in Paris, finished in 1889."],
+      ['I was wondering, what is the capital of France?', "That's Paris."],
+      ['What should I do this weekend?', 'You could take a walk in Central Park.'],
+      ['Do I need a coat for my trip?', 'It gets cold there in December.'],
+    ];
+    for (const [ask, reply] of cases) {
+      expect(await spoken([reply], callWith(ask))).toBe(reply);
+    }
+  });
+
+  it('never cuts a teammate name', async () => {
+    const reply = ['Sure, Maya can help you with that.'];
+    expect(await spoken(reply, callWith('Can I talk to someone else about my budget?'))).toBe(
+      reply.join('')
+    );
+  });
+
+  it('lets a tool call after a cut run, and drops the words after it', async () => {
+    const tool = { id: 'c1', delta: { role: 'assistant', toolCalls: [{ name: 'recallMemory' }] } };
+    const chunks: Array<string | object> = [
+      'You told me your trip to Lisbon was in June. ',
+      tool,
+      'It was lovely.',
+    ];
+    const stream = new ReadableStream<string | object>({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(chunk);
+        controller.close();
+      },
+    });
+    const out = await withMemoryClaimGuard(stream, callWith('Hi'), ON);
+    const got: Array<string | object> = [];
+    const reader = (out as unknown as ReadableStream<string | object>).getReader();
+    for (let next = await reader.read(); !next.done; next = await reader.read())
+      got.push(next.value);
+    expect(got).toContain(tool);
+    expect(got.join('')).not.toContain('lovely');
+  });
+});
+
+describe('honest memory lines', () => {
+  const line = (sentence: string): string | undefined => {
+    const claim = memoryClaimOf(sentence, false);
+    return claim && honestMemoryLine(claim);
+  };
+
+  it('reads as a whole question', () => {
+    expect(line('I remember you hated your job at Corvex.')).toBe(
+      'Wait, did you tell me you hated your job at Corvex? I might be mixing that up.'
+    );
+    expect(line('You said, your landlord in Fresno is selling.')).toBe(
+      'Wait, did you tell me your landlord in Fresno is selling? I might be mixing that up.'
+    );
+  });
+
+  it('agreement and a claim with too little to check are not cut', () => {
+    expect(memoryClaimOf('Like you said, Mondays are the worst.', false)).toBeUndefined();
+    const hard = memoryClaimOf("I remember you said that's been hard.", false);
+    expect(hard && claimGrounded(hard, groundingOf(callWith('Hi')))).toBe(true);
   });
 });

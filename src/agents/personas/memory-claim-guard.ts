@@ -6,8 +6,8 @@
  * find those in what he was given on this request: the caller's turns, the recall
  * notes and instructions, tool results. His own earlier replies don't count. A
  * claim that can't be found becomes a question or an honest "you haven't told me
- * that yet", and the reply ends there, so nothing built on the invented memory
- * follows it. Move 2 of the Dec 28 frontier list; nightly invented-memory gate (#4580).
+ * that yet", and the reply's words end there, so nothing built on the invented memory
+ * follows it. A tool call later in the reply still runs (a look-up may ground it). Move 2 of the Dec 28 frontier list; nightly invented-memory gate (#4580).
  *
  * Modes, from MEMORY_SPEECH_GROUNDED:
  * - off (default): nothing.
@@ -143,33 +143,30 @@ export async function withMemoryClaimGuard<T>(
         }
         return false;
       };
+      let ended = false; // after a cut, no more words go out; tool calls still do
       try {
         for (let next = await reader.read(); !next.done; next = await reader.read()) {
           const chunk = next.value;
           const content = contentOf(chunk);
-          let cut = false;
           if (content === undefined) {
             // A tool call goes out after the words before it, checked like any sentence.
-            cut = hasToolCall(chunk) && pending !== '' && send([pending]);
+            // It runs even after a cut: a memory look-up may be what grounds the claim.
+            if (hasToolCall(chunk) && pending && !ended) ended = send([pending]);
             if (hasToolCall(chunk)) pending = '';
-            if (!cut) controller.enqueue(chunk);
-          } else {
-            if (!hold) controller.enqueue(chunk);
-            if (typeof chunk !== 'string') {
-              stringChunks = false;
-              id = (chunk as llm.ChatChunk).id ?? id;
-            }
-            const { sentences, rest } = takeSentences(pending + content);
-            pending = rest;
-            cut = send(sentences);
+            controller.enqueue(chunk);
+            continue;
           }
-          if (cut) {
-            await reader.cancel('memory claim cut');
-            controller.close();
-            return;
+          if (!hold) controller.enqueue(chunk);
+          if (typeof chunk !== 'string') {
+            stringChunks = false;
+            id = (chunk as llm.ChatChunk).id ?? id;
           }
+          if (ended) continue;
+          const { sentences, rest } = takeSentences(pending + content);
+          pending = rest;
+          ended = send(sentences);
         }
-        if (pending) send([pending]);
+        if (pending && !ended) send([pending]);
         controller.close();
       } catch (error) {
         log.debug({ error: String(error) }, 'memory claim guard read failed');

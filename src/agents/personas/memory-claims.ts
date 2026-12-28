@@ -25,7 +25,9 @@
  *
  * @module agents/personas/memory-claims
  */
-import { plain, type Item } from './spoken-words.js';
+import { NO_NEW_WORDS_NOTE } from '../multi-agent/turn-context-header.js';
+import { plain, spokenOf, type Item } from './spoken-words.js';
+import { TEAM_FIRST_NAMES } from './team-first-names.js';
 
 export type MemoryClaimKind = 'cited' | 'answer';
 
@@ -43,17 +45,31 @@ export interface Grounding {
   beforeAsk: string;
 }
 
-/** "You told me", "you mentioned", "last time you said", "I remember you ...", and what follows. */
-const CITED =
-  /\b(?:(?:you|you've|you have|you'd)\s+(?:told me|mentioned|said|shared|brought up)|(?:last time|the other day|before),?\s+you\s+(?:told me|mentioned|said|shared)|i remember(?: that)?(?: you| your)|didn't you (?:say|tell me|mention))\b(?:\s+(?:that|how)\b)?\s*(.*)$/i;
+/** "You told me ...", "you mentioned that ...", "last time you said ...": group 1 is what they said. */
+const CITED_SAID =
+  /\b(?:(?:last time|the other day|before),?\s+)?(?:you|you've|you have|you'd)\s+(?:told me|mentioned|said|shared|brought up)(?:\s+(?:that|how)\b(?!'))?[,\s]*(.*)$/i;
 
-/** A statement about the caller or their people, as an answer to a question about their life. */
+/** "I remember you ...", "I remember your ...": group 1 is you/your, group 2 a "said", group 3 the rest. */
+const CITED_REMEMBER =
+  /\bi remember(?: that)?\s+(you|your)\b\s*((?:said|told me|mentioned)(?:\s+that\b(?!'))?[,\s]*)?(.*)$/i;
+
+/** Agreeing with what was just said ("like you said", "as you mentioned"), not a memory. */
+const AGREEING = /\b(?:like|as) you (?:said|mentioned|put it)\b/i;
+
+/**
+ * A statement about the caller: their things ("your mom"), or what they are or did
+ * ("you're", "you moved"). Advice ("you could", "you should") is not about them.
+ */
 const ABOUT_THEM =
-  /\b(?:you|your|you're|you've|you'll|you'd|she|he|they|her|his|their|it's|it is|that's|that was)\b/i;
+  /\byour\b|\byou(?:'re|'ve|'d| are| were| have| had| moved| went| did| got| started| love| loved| hate| hated| live| lived| work| worked)\b/i;
 
-/** The caller asked about their own life: a question with I, my or me in it. */
+/**
+ * The caller asked about their own life: "my" with a thing after it, or an I-question
+ * about a past or planned event of theirs. "What is the capital of France?" and "What
+ * should I do this weekend?" are not.
+ */
 const SELF_ASK =
-  /\b(?:my|i|me|i'm|am i|did i|do i|have i|was i|will i|mine)\b[^?]*\?|^(?:what|when|where|who|which|how|did|do|am|is|was|have)\b[^?]*\b(?:my|i|me)\b/i;
+  /\bmy\s+[a-z]|\b(?:did|was|am|have|had|were) i\b|\bwhen (?:am|do|did|will) i\b|\bwhere (?:do|did|am) i\b/i;
 
 const MONTHS_DAYS =
   /\b(?:january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
@@ -134,21 +150,32 @@ function inRecord(specific: string, record: Set<string>): boolean {
 }
 
 const contentWords = (text: string): string[] =>
-  words(text).filter((w) => w.length >= 4 && !STOP.has(w));
+  words(text).filter((w) => w.length >= 4 && !w.includes("'") && !STOP.has(w));
 
 /** True when the caller's words ask about their own life. */
 export function asksAboutSelf(callerWords: string): boolean {
-  return SELF_ASK.test(plain(callerWords).trim());
+  const text = plain(callerWords).trim();
+  return text.includes('?') && SELF_ASK.test(text);
 }
+
+/** What the caller is said to have said, cleaned for the honest line. */
+const cleanSaid = (text: string): string | undefined =>
+  text
+    .replace(/^[,\s]+/, '')
+    .replace(/[.!]+["”’')\]]*$/, '')
+    .trim() || undefined;
 
 /** The sentence's memory claim, if it makes one. A question is never a claim. */
 export function memoryClaimOf(sentence: string, selfAsk: boolean): MemoryClaim | undefined {
   const text = plain(sentence).trim();
-  if (!text || /\?\s*["”’')\]]*$/.test(text)) return undefined;
-  const cited = text.match(CITED);
-  if (cited) {
-    const said = (cited[1] ?? '').replace(/[.!]+["”’')\]]*$/, '').trim();
-    return { kind: 'cited', specifics: specificsOf(text), said: said || undefined };
+  if (!text || /\?\s*["”’')\]]*$/.test(text) || AGREEING.test(text)) return undefined;
+  const remember = text.match(CITED_REMEMBER);
+  const cited = remember ? undefined : text.match(CITED_SAID);
+  if (remember || cited) {
+    const said = remember
+      ? cleanSaid(remember[2] ? remember[3] : `${remember[1]} ${remember[3]}`)
+      : cleanSaid(cited?.[1] ?? '');
+    return { kind: 'cited', specifics: specificsOf(text), said };
   }
   if (!selfAsk || !ABOUT_THEM.test(text)) return undefined;
   const specifics = specificsOf(text);
@@ -161,7 +188,7 @@ export function claimGrounded(claim: MemoryClaim, grounding: Grounding): boolean
   if (claim.specifics.length) return claim.specifics.every((s) => inRecord(s, record));
   if (claim.kind === 'answer') return true;
   const content = contentWords(claim.said ?? '');
-  if (!content.length) return true;
+  if (content.length < 2) return true; // too little to check ("that's been hard")
   const stems = new Set([...record].map((w) => w.slice(0, 5)));
   const found = content.filter((w) => stems.has(w.slice(0, 5))).length;
   return found * 2 >= content.length;
@@ -178,33 +205,41 @@ function textOfItem(item: Item & { output?: unknown }): string {
   return content.filter((part): part is string => typeof part === 'string').join(' ');
 }
 
-/** What Ferni was given on this request, without his own replies; beforeAsk also leaves out the latest caller turn. */
+/** The caller's own words in an item: never a turn-context note or the "nothing new" note. */
+function callerWordsOf(item: Item): string {
+  if (item.type !== 'message' || item.role !== 'user') return '';
+  const words = spokenOf(item);
+  return words === NO_NEW_WORDS_NOTE ? '' : words;
+}
+
+/** Where the caller's latest words are, or -1. */
+function lastAskIndex(items: readonly Item[]): number {
+  for (let i = items.length - 1; i >= 0; i -= 1) if (callerWordsOf(items[i])) return i;
+  return -1;
+}
+
+/**
+ * What Ferni was given on this request, without his own replies. Turn-context notes
+ * (recall rides in them) and instructions count. beforeAsk leaves out the caller's
+ * latest words, but keeps anything riding after them in the same item.
+ */
 export function groundingOf(chatCtx: { items: readonly unknown[] }): Grounding {
   const items = chatCtx.items as ReadonlyArray<Item & { output?: unknown }>;
-  let lastAsk = -1;
-  items.forEach((item, i) => {
-    if (item.type === 'message' && item.role === 'user' && textOfItem(item).trim()) lastAsk = i;
-  });
+  const lastAsk = lastAskIndex(items);
   const parts = items.map((item) =>
     item.type === 'message' && item.role === 'assistant' ? '' : plain(textOfItem(item))
   );
-  return {
-    all: parts.join('\n'),
-    beforeAsk: parts.filter((_, i) => i !== lastAsk).join('\n'),
-  };
+  const before = parts.map((part, i) =>
+    i === lastAsk ? part.split('\n').slice(1).join('\n') : part
+  );
+  return { all: parts.join('\n'), beforeAsk: before.join('\n') };
 }
 
 /** The caller's latest words, or empty. */
 export function lastAskOf(chatCtx: { items: readonly unknown[] }): string {
   const items = chatCtx.items as readonly Item[];
-  for (let i = items.length - 1; i >= 0; i -= 1) {
-    const item = items[i];
-    if (item.type === 'message' && item.role === 'user') {
-      const text = textOfItem(item).split('\n')[0].trim();
-      if (text) return plain(text);
-    }
-  }
-  return '';
+  const i = lastAskIndex(items);
+  return i < 0 ? '' : plain(callerWordsOf(items[i]));
 }
 
 /**

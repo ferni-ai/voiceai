@@ -22,6 +22,7 @@ import {
   SECOND_STORY,
   type TurnShape,
 } from './turn-shape.js';
+import { TEAM_FIRST_NAMES } from './team-first-names.js';
 
 type Env = Record<string, string | undefined>;
 type Handler = (...args: unknown[]) => void;
@@ -83,7 +84,7 @@ export function callerTurn(text: string): CallerTurn {
   };
 }
 
-const NOT_TOPICS = new Set(['ferni', 'maya', 'jordan', 'alex', 'peter', 'nayan', 'joel']);
+const NOT_TOPICS = TEAM_FIRST_NAMES;
 
 /** Capitalised words not opening a sentence: names, places, things. */
 export function namesIn(text: string): Set<string> {
