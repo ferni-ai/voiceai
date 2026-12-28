@@ -6,7 +6,7 @@
  * knows, get only a quietUntil time: never a crisis record, never the next call's crisis note.
  * The caller's own record is marked quiet-only: it holds outreach and never reaches a reply (the
  * crisis follow-up note), on a later turn of the call or a later call.
- * Off, the same call leaves nothing, the check-in goes, and hadCrisisWithin answers as main.
+ * Off, the same call leaves nothing, the check-in goes, and the content gates' read answers as main.
  * Firestore is in memory; Firebase Auth and the Twilio send are stubbed at the SDK edge.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -89,13 +89,19 @@ vi.mock('../../../../intelligence/pondering/pondering-reader.js', async (importO
 
 const { handleDeliverScheduledActions } =
   await import('../../../../api/scheduled-jobs/background-delivery-jobs.js');
-const {
-  CRISIS_QUIET_DAYS,
-  crisisFromSignal,
-  gateCrisisSignals,
-  hadCrisisWithin,
-  releaseQuietHere,
-} = await import('../../../human-transfer/crisis-signals.js');
+const { CRISIS_QUIET_DAYS, crisisFromSignal, gateCrisisSignals, releaseQuietHere } =
+  await import('../../../human-transfer/crisis-signals.js');
+const { holdsContentBack, readRecentCrisis } = await import('../../../safety/recent-crisis.js');
+/** The content gates' read, as outreach asks it (safety/recent-crisis.ts). */
+const quietsOutreach = async (
+  db: unknown,
+  userId: string,
+  days = CRISIS_QUIET_DAYS,
+  now = new Date()
+): Promise<boolean> =>
+  holdsContentBack(
+    await readRecentCrisis(db as never, userId, { mode: 'holdsContent', days, now })
+  );
 const { getCrisisHistory, hadRecentCrisis, forgetRecentCrisis, logCrisisSignal } =
   await import('../../../human-transfer/index.js');
 const { buildCrisisHistoryInjection } =
@@ -557,7 +563,7 @@ describe('CRISIS_QUIET_FROM_GATE on', () => {
       expect(signalDocs()).toHaveLength(1);
       expect(await getCrisisHistory(UID)).toEqual([]);
       expect((await hadRecentCrisis(UID)).hasCrisis).toBe(false);
-      expect(await hadCrisisWithin(readable(), UID)).toBe(true); // it still quiets outreach
+      expect(await quietsOutreach(readable(), UID)).toBe(true); // it still quiets outreach
 
       // A record from the live crisis detector (no source) reaches both: the reads still see one
       forgetRecentCrisis(UID);
@@ -574,7 +580,7 @@ describe('CRISIS_QUIET_FROM_GATE on', () => {
       signalGateDecisions(call(), gateOf({ action: 'replace', script: '988' }));
       for (const run of later.kept.splice(0)) run(); // the hook's tick, with no await after it
       // Asked in the same synchronous step: only a hold set before any await answers true
-      const asked = hadCrisisWithin(readable(), UID, CRISIS_QUIET_DAYS, CALL_AT);
+      const asked = quietsOutreach(readable(), UID, CRISIS_QUIET_DAYS, CALL_AT);
       expect(await asked).toBe(true);
     } finally {
       later.on = false;
@@ -587,7 +593,7 @@ describe('CRISIS_QUIET_FROM_GATE on', () => {
     await speak(call());
     await settle();
     expect(signalDocs()).toHaveLength(0);
-    expect(await hadCrisisWithin(readable(), UID, CRISIS_QUIET_DAYS, CALL_AT)).toBe(true);
+    expect(await quietsOutreach(readable(), UID, CRISIS_QUIET_DAYS, CALL_AT)).toBe(true);
 
     store.mode = 'up';
     // The first retry waits 5 s: nothing is tried before it, and it stores
@@ -599,7 +605,7 @@ describe('CRISIS_QUIET_FROM_GATE on', () => {
     expect(signalDocs()).toHaveLength(1);
     // Stored, so this process lets go: with the doc gone nothing holds it
     docs.delete(signalDocs()[0]![0]);
-    expect(await hadCrisisWithin(readable(), UID, CRISIS_QUIET_DAYS, CALL_AT)).toBe(false);
+    expect(await quietsOutreach(readable(), UID, CRISIS_QUIET_DAYS, CALL_AT)).toBe(false);
   });
 });
 
@@ -612,7 +618,7 @@ describe('CRISIS_QUIET_FROM_GATE off or shadow', () => {
       expect(signalDocs()).toHaveLength(0);
       expect(docs.has(HOLD)).toBe(false);
       // false: nothing stored, and no in-process hold either (it comes before the write when on)
-      expect(await hadCrisisWithin(readable(), UID, CRISIS_QUIET_DAYS, CALL_AT)).toBe(false);
+      expect(await quietsOutreach(readable(), UID, CRISIS_QUIET_DAYS, CALL_AT)).toBe(false);
       await runCheckIns();
       expect(texts).toEqual([{ to: PHONE, body: CHECK_IN }]);
     });
@@ -623,32 +629,32 @@ describe('CRISIS_QUIET_FROM_GATE off or shadow', () => {
       await settle();
       expect(docs.has(HOLD)).toBe(false);
       expect(signalDocs()).toHaveLength(0);
-      expect(await hadCrisisWithin(readable(), UID, CRISIS_QUIET_DAYS, CALL_AT)).toBe(false);
+      expect(await quietsOutreach(readable(), UID, CRISIS_QUIET_DAYS, CALL_AT)).toBe(false);
       await runCheckIns();
       expect(texts).toEqual([{ to: PHONE, body: CHECK_IN }]);
     });
   }
 
-  it("off: hadCrisisWithin answers as main's while no quietUntil doc exists", async () => {
+  it("off: the content gates' read answers as main's while no quietUntil doc exists", async () => {
     vi.stubEnv('CRISIS_QUIET_FROM_GATE', 'off');
     expect(docs.has(HOLD)).toBe(false);
     // nothing stored: false
-    expect(await hadCrisisWithin(readable(), UID, CRISIS_QUIET_DAYS, CALL_AT)).toBe(false);
+    expect(await quietsOutreach(readable(), UID, CRISIS_QUIET_DAYS, CALL_AT)).toBe(false);
     // a crisis-level signal (the human-transfer writer's): true
     docs.set(`${SIGNALS}s1`, { timestamp: CALL_AT.toISOString(), signals: { severity: 9 } });
-    expect(await hadCrisisWithin(readable(), UID, CRISIS_QUIET_DAYS, CALL_AT)).toBe(true);
+    expect(await quietsOutreach(readable(), UID, CRISIS_QUIET_DAYS, CALL_AT)).toBe(true);
     // older than the window: false
     const old = new Date(CALL_AT.getTime() - (CRISIS_QUIET_DAYS + 1) * DAY);
     docs.set(`${SIGNALS}s1`, { timestamp: old.toISOString(), signals: { severity: 9 } });
-    expect(await hadCrisisWithin(readable(), UID, CRISIS_QUIET_DAYS, CALL_AT)).toBe(false);
+    expect(await quietsOutreach(readable(), UID, CRISIS_QUIET_DAYS, CALL_AT)).toBe(false);
     // unreadable: true (fails closed)
     const broken = { collection: () => ({}) } as never;
-    expect(await hadCrisisWithin(broken, UID, CRISIS_QUIET_DAYS, CALL_AT)).toBe(true);
+    expect(await quietsOutreach(broken, UID, CRISIS_QUIET_DAYS, CALL_AT)).toBe(true);
   });
 });
 
-describe("the next call after a gate crisis: hadCrisisWithin's readers are quieter, never louder", () => {
-  // With the flag on, the gate's own record (source gate_quiet) counts for hadCrisisWithin, as for
+describe('the next call after a gate crisis: the content gates are quieter, never louder', () => {
+  // With the flag on, the gate's own record (source gate_quiet) counts for the content gates' read (holdsContent), as for
   // outreach: the pondered opener, the greeting date line, the call sheet's recentCrisis and the
   // call-remembered card hold back for CRISIS_QUIET_DAYS. They only drop content; no crisis words.
   it('a gate crisis, then the next call: no pondered ask with the flag on; with it off the ask stays', async () => {

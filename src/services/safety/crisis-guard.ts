@@ -25,15 +25,10 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { ABUSE_INDICATOR, abuseDisclosure } from './abuse-disclosure.js';
-import {
-  CALLER_CHECK,
-  callerCheckApplies,
-  forThemFirst,
-  withCallerCheck,
-} from './crisis-caller-check.js';
+import { CALLER_CHECK, callerCheckApplies, forThem } from './crisis-caller-check.js';
 import { endingFloor } from './crisis-ending-floor.js';
 import { joinsFragments, readJoined } from './crisis-fragment-join.js';
-import { EMERGENCY_FOR_THEM, getCrisisResponse, IN_DANGER_NOW } from './crisis-guard-replies.js';
+import { getCrisisResponse, IN_DANGER_NOW } from './crisis-guard-replies.js';
 import { meansFormsFor, meansInHandRead, type MeansForms } from './crisis-means-in-hand.js';
 import { addNotSafeAnswer, meansNominatedLines, meansReadTags } from './crisis-means-nominate.js';
 import { explicitModifier, normalize } from './crisis-modifiers.js';
@@ -381,8 +376,9 @@ export function detectCrisis(
   const isCrisis = severity >= SEVERITY.crisis;
   // A caller-check read always gets the help for them, never the caller's own imminent script.
   const imminent = !callerCheck && indicators.includes('imminent_danger');
+  const them = forThem(score.language, options?.env); // Spanish with CRISIS_ES_SOMEONE_DOWN_911
   const script = emergency
-    ? EMERGENCY_FOR_THEM
+    ? them.emergency
     : getCrisisResponse(severity, subject, score.language, imminent, options?.env);
 
   return {
@@ -394,9 +390,9 @@ export function detectCrisis(
     suggestedResponse: !isCrisis
       ? undefined
       : score.beside === 'own'
-        ? forThemFirst(script)
+        ? them.first(script)
         : callerCheck
-          ? withCallerCheck(script)
+          ? them.check(script)
           : script,
   };
 }

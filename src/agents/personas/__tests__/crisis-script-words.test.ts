@@ -12,7 +12,10 @@ import { ReadableStream } from 'node:stream/web';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { CRISIS_SCRIPT_IMMINENT_READ } from '../../../config/flags/CRISIS_SCRIPT_IMMINENT_READ.js';
-import { forThemFirst, withCallerCheck } from '../../../services/safety/crisis-caller-check.js';
+import { forThem, forThemFirst } from '../../../services/safety/crisis-caller-check.js';
+
+/** The caller check after a reply, in English: main's words. */
+const withCallerCheck = forThem('en').check;
 import {
   resetCrisisClassifierCache,
   type CrisisGenerateFn,

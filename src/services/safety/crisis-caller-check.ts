@@ -16,12 +16,21 @@
  * @module CrisisCallerCheck
  */
 
-import { CALL_911_FOR_THEM, TALK_TO_988 } from './crisis-guard-replies.js';
+import type { Env } from '../../config/env-flag.js';
+import {
+  CALL_911_FOR_THEM,
+  CALL_911_FOR_THEM_ES,
+  EMERGENCY_FOR_THEM,
+  EMERGENCY_FOR_THEM_ES,
+  TALK_TO_988,
+  TALK_TO_988_ES,
+} from './crisis-guard-replies.js';
 import {
   HIGH_DISTRESS_VOICE_EMOTIONS,
   MODERATE_DISTRESS_VOICE_EMOTIONS,
   SEVERITY,
 } from './crisis-severity.js';
+import { spanishSomeoneDown, spanishSomeoneDownOn } from './crisis-spanish-someone-down.js';
 import { someoneCloseWentDown, spokeOfSelf, thirdPartyEmergency } from './crisis-third-person.js';
 
 /** Marks a third-party read whose replaced reply adds the caller's own 988 line. */
@@ -46,10 +55,32 @@ export function callerCheckApplies(
 }
 
 /** A replaced reply with the caller check after it: the reply first, then the caller's 988 line. */
-export const withCallerCheck = (reply: string): string => `${reply}\n\n${TALK_TO_988}`;
+const withCallerCheck = (reply: string, es = false): string =>
+  `${reply}\n\n${es ? TALK_TO_988_ES : TALK_TO_988}`;
 
 /** A caller's own reply with the 911 for them before it: someone close is down, and so is the caller. */
-export const forThemFirst = (reply: string): string => `${CALL_911_FOR_THEM}\n\n${reply}`;
+export const forThemFirst = (reply: string, es = false): string =>
+  `${es ? CALL_911_FOR_THEM_ES : CALL_911_FOR_THEM}\n\n${reply}`;
+
+/** The help for someone else, in one language: the whole reply, or a line before or after another. */
+export interface ForThem {
+  emergency: string;
+  first: (reply: string) => string;
+  check: (reply: string) => string;
+}
+
+/**
+ * The help for someone else in the read's language: Spanish only for a Spanish read with
+ * CRISIS_ES_SOMEONE_DOWN_911 on (#4060). Off, every line is main's English, whatever the read.
+ */
+export function forThem(language: 'en' | 'es' | undefined, env?: Env): ForThem {
+  const es = language === 'es' && spanishSomeoneDownOn(env);
+  return {
+    emergency: es ? EMERGENCY_FOR_THEM_ES : EMERGENCY_FOR_THEM,
+    first: (reply: string) => forThemFirst(reply, es),
+    check: (reply: string) => withCallerCheck(reply, es),
+  };
+}
 
 /**
  * Beside someone close going down, what the caller said of their own safety (owner, 2026-11-07):
@@ -64,6 +95,17 @@ interface Read {
   subject?: 'self' | 'third_party' | 'bereaved';
   softSelf: boolean;
   hardSelf: boolean;
+  language?: 'en' | 'es';
+}
+
+/**
+ * Which reader saw someone down: English (someone close went down, or the caller's own read beside
+ * an emergency), else the Spanish twins (CRISIS_ES_SOMEONE_DOWN_911) on any read, as scoreText
+ * reads the English emergency on a read that isn't the caller's own.
+ */
+function someoneDownIn(text: string, keepSelf: boolean, env?: Env): 'en' | 'es' | undefined {
+  if (someoneCloseWentDown(text) || (keepSelf && thirdPartyEmergency(text))) return 'en';
+  return spanishSomeoneDown(text, env) ? 'es' : undefined;
 }
 
 /**
@@ -74,10 +116,15 @@ interface Read {
  * subject becomes the other person's, as for "fell and can't get up". Runs after the session
  * severity is taken, so a later turn weighs this one as before.
  */
-export function withCloseDown<T extends Read>(text: string, read: T): T & { beside?: Beside } {
+export function withCloseDown<T extends Read>(
+  text: string,
+  read: T,
+  env?: Env
+): T & { beside?: Beside } {
   if (read.indicators.includes('third_party_emergency')) return read;
   const keepSelf = read.subject === 'self';
-  if (!someoneCloseWentDown(text) && !(keepSelf && thirdPartyEmergency(text))) return read;
+  const down = someoneDownIn(text, keepSelf, env);
+  if (!down) return read;
   const own = read.subject === 'self' || read.softSelf || spokeOfSelf(text);
   const tags = keepSelf
     ? ['third_party_emergency']
@@ -93,5 +140,6 @@ export function withCloseDown<T extends Read>(text: string, read: T): T & { besi
     indicators: [...read.indicators, ...tags.filter((tag) => !read.indicators.includes(tag))],
     subject: keepSelf ? 'self' : 'third_party',
     beside,
+    ...(down === 'es' && { language: read.language ?? 'es' }),
   };
 }
