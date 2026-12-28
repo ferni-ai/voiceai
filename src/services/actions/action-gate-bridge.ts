@@ -89,12 +89,11 @@ function inferChannel(toolOrType: string): ActionChannel {
 }
 
 const REASON_MESSAGES: Readonly<Partial<Record<ActionReasonCode, string>>> = {
-  BLOCKED_NO_OWNER:
-    "Nothing was sent: I can only reach out to people for you once I know it's you.",
+  BLOCKED_NO_OWNER: "Nothing was sent: I can only reach out once I know it's you.",
   BLOCKED_ERASING: 'Nothing was sent: your account is currently being erased.',
   BLOCKED_MINOR_HELD: 'Nothing was sent: outbound actions are held for account safety.',
-  BLOCKED_ACTIVE_CRISIS:
-    'Nothing was sent: outbound actions are paused while we focus on your safety.',
+  BLOCKED_ACTIVE_CRISIS: 'Nothing was sent: outbound actions are paused to focus on your safety.',
+  BLOCKED_DELUSIONAL_SPIRAL: 'Nothing was sent: outbound actions are paused right now.',
   BLOCKED_CALLEE_SPEAKER: 'Nothing was sent: only the account owner can authorize actions.',
   BLOCKED_UNVERIFIED_SPEAKER: 'Nothing was sent: I need to verify it is you before reaching out.',
   BLOCKED_CADV_INJECTION: 'Nothing was sent: background or concurrent audio could not be trusted.',

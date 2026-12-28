@@ -6,8 +6,9 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import type { Env } from '../../config/env-flag.js';
+import { flagOn, type Env } from '../../config/env-flag.js';
 import { evaluateVoiceShield } from '../../security/voice-shield/index.js';
+import { crisisRiskThisCall } from '../safety/index.js';
 import { ActionGateLedger, type PendingDraft } from './action-gate-store.js';
 import type {
   ActionConfirmInput,
@@ -68,14 +69,21 @@ export class UnifiedActionGate {
     safetyState: ActionSafetyState,
     nowMs: number
   ): { actorKind: ActorKind; blockReason?: ActionReasonCode } {
-    const safety = evaluateSafetyBlocks(tier, userId, safetyState);
+    const synced =
+      flagOn('ACTION_GATE_SAFETY_SYNC', this.env) &&
+      safetyState.activeCrisis !== true &&
+      safetyState.sessionId !== undefined &&
+      crisisRiskThisCall(safetyState.sessionId)
+        ? { ...safetyState, activeCrisis: true }
+        : safetyState;
+    const safety = evaluateSafetyBlocks(tier, userId, synced);
     if (safety.blocked) {
       return {
         actorKind: safety.actorKind,
         blockReason: safety.reasonCode ?? 'BLOCKED_UNVERIFIED_SPEAKER',
       };
     }
-    const shieldErr = evaluateVoiceShield({ tier, ...safetyState, nowMs, env: this.env });
+    const shieldErr = evaluateVoiceShield({ tier, ...synced, nowMs, env: this.env });
     return { actorKind: safety.actorKind, blockReason: shieldErr ?? undefined };
   }
 

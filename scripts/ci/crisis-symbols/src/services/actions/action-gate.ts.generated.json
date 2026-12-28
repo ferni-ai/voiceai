@@ -1,0 +1,5 @@
+{
+  "exported": ["UnifiedActionGate", "getUnifiedActionGate"],
+  "screened": ["UnifiedActionGate", "getUnifiedActionGate"],
+  "previouslyScreened": ["UnifiedActionGate", "getUnifiedActionGate"]
+}
