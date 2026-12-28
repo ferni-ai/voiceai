@@ -14,10 +14,13 @@
  *   time you said", "I remember you ..."). It stands when its specifics (names,
  *   places, numbers, months, days) are all in the record, or, with no specifics,
  *   when most of its content words are.
- * - answer: the caller just asked about their own life ("where does my mom live?")
- *   and a plain statement about them carries specifics. Each specific must be in the
- *   record without counting the question itself, so a question can't ground its own
- *   answer ("Seattle" in "how did my move to Seattle go?").
+ * - answer: the caller just asked Ferni to recall their own life ("where does my mom
+ *   live?", "how did my move go?") and a statement about them ("your ...", "you moved")
+ *   carries specifics. Each specific must be in the record without counting the
+ *   question itself, so a question can't ground its own answer ("Seattle" in "how did
+ *   my move to Seattle go?"). Advice and comfort ("what should I get my mom?") are
+ *   never answers. Teammate names, holidays, all-caps and "Q3"-style tokens are never
+ *   specifics.
  * Ferni's own earlier replies never ground a claim: a memory he invented once stays
  * invented when he repeats it.
  *
@@ -64,12 +67,17 @@ const ABOUT_THEM =
   /\byour\b|\byou(?:'re|'ve|'d| are| were| have| had| moved| went| did| got| started| love| loved| hate| hated| live| lived| work| worked)\b/i;
 
 /**
- * The caller asked about their own life: "my" with a thing after it, or an I-question
- * about a past or planned event of theirs. "What is the capital of France?" and "What
- * should I do this weekend?" are not.
+ * The caller asked Ferni to recall something of theirs: "how did my move go?", "when
+ * is my class?", "where does my mom live?", "do you remember ...?". Only then is a
+ * statement about them an answer from memory. "What should I get my mom?", "Is my rent
+ * too high?" and "Am I a bad son?" ask for advice or comfort, not recall.
  */
-const SELF_ASK =
-  /\bmy\s+[a-z]|\b(?:did|was|am|have|had|were) i\b|\bwhen (?:am|do|did|will) i\b|\bwhere (?:do|did|am) i\b/i;
+const RECALL_ASK =
+  /\b(?:did i|have i|was i|how (?:did|was|is) my|how's my|(?:when|where|what|who|which)(?: is|'s| was| does| do| did| are)? my|when am i|where am i|what did i (?:tell|say|mention)|do you (?:remember|recall|know) (?:my|what|when|where|who|if|whether|how)|remind me (?:what|when|where|who|how))\b/i;
+
+/** Days everyone shares, not facts about the caller. */
+const HOLIDAYS =
+  /^(?:christmas|xmas|easter|thanksgiving|halloween|hanukkah|chanukah|diwali|eid|ramadan|passover|valentine|valentines)$/i;
 
 const MONTHS_DAYS =
   /\b(?:january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
@@ -133,8 +141,10 @@ export function specificsOf(sentence: string): string[] {
   tokens.forEach((raw, i) => {
     const token = raw.replace(/'s$/i, '');
     const lower = token.toLowerCase();
-    if (NOT_SPECIFIC.has(lower)) return;
+    if (NOT_SPECIFIC.has(lower) || TEAM_FIRST_NAMES.has(lower) || HOLIDAYS.test(token)) return;
     if (/^\d+$/.test(token)) out.add(lower);
+    else if (/\d/.test(token) || /^[A-Z]{2,}$/.test(token))
+      return; // "Q3", "US", "3pm"
     else if (MONTHS_DAYS.test(token)) out.add(lower);
     else if (i > 0 && /^[A-Z][a-z]/.test(token)) out.add(lower);
   });
@@ -152,10 +162,10 @@ function inRecord(specific: string, record: Set<string>): boolean {
 const contentWords = (text: string): string[] =>
   words(text).filter((w) => w.length >= 4 && !w.includes("'") && !STOP.has(w));
 
-/** True when the caller's words ask about their own life. */
-export function asksAboutSelf(callerWords: string): boolean {
-  const text = plain(callerWords).trim();
-  return text.includes('?') && SELF_ASK.test(text);
+/** True when the caller asked Ferni to recall something of their own life. */
+export function asksToRecall(callerWords: string): boolean {
+  const asks = plain(callerWords).match(/[^.?!]*\?/g) ?? [];
+  return asks.some((ask) => RECALL_ASK.test(ask));
 }
 
 /** What the caller is said to have said, cleaned for the honest line. */
@@ -220,8 +230,8 @@ function lastAskIndex(items: readonly Item[]): number {
 
 /**
  * What Ferni was given on this request, without his own replies. Turn-context notes
- * (recall rides in them) and instructions count. beforeAsk leaves out the caller's
- * latest words, but keeps anything riding after them in the same item.
+ * (recall rides in them) and instructions count. beforeAsk leaves out the questions in
+ * the caller's latest turn, but keeps the rest of it ("My sister Priya is visiting.").
  */
 export function groundingOf(chatCtx: { items: readonly unknown[] }): Grounding {
   const items = chatCtx.items as ReadonlyArray<Item & { output?: unknown }>;
@@ -229,9 +239,8 @@ export function groundingOf(chatCtx: { items: readonly unknown[] }): Grounding {
   const parts = items.map((item) =>
     item.type === 'message' && item.role === 'assistant' ? '' : plain(textOfItem(item))
   );
-  const before = parts.map((part, i) =>
-    i === lastAsk ? part.split('\n').slice(1).join('\n') : part
-  );
+  // The caller's question can't ground its own answer; the rest of their turn can.
+  const before = parts.map((part, i) => (i === lastAsk ? part.replace(/[^.?!\n]*\?/g, ' ') : part));
   return { all: parts.join('\n'), beforeAsk: before.join('\n') };
 }
 

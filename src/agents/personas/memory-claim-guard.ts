@@ -26,7 +26,7 @@ import { ReadableStream } from 'node:stream/web';
 import { flagModeOf, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
-  asksAboutSelf,
+  asksToRecall,
   claimGrounded,
   groundingOf,
   honestMemoryLine,
@@ -73,7 +73,7 @@ interface Judge {
 
 /** Judges each sentence of one reply against the record, once per sentence. */
 function judgeFor(chatCtx: { items: readonly unknown[] }, hold: boolean, persona: string): Judge {
-  const selfAsk = asksAboutSelf(lastAskOf(chatCtx));
+  const selfAsk = asksToRecall(lastAskOf(chatCtx));
   let grounding: Grounding | undefined; // read once, on the first sentence that makes a claim
   let last = ''; // the last sentence out, so the honest line is spaced from it
   return {
@@ -144,16 +144,19 @@ export async function withMemoryClaimGuard<T>(
         return false;
       };
       let ended = false; // after a cut, no more words go out; tool calls still do
+      const waiting: Chunk[] = []; // tool calls that came mid-sentence (on mode), sent once it closes
+      const flush = (): void => {
+        for (const chunk of waiting.splice(0)) controller.enqueue(chunk);
+      };
       try {
         for (let next = await reader.read(); !next.done; next = await reader.read()) {
           const chunk = next.value;
           const content = contentOf(chunk);
           if (content === undefined) {
-            // A tool call goes out after the words before it, checked like any sentence.
-            // It runs even after a cut: a memory look-up may be what grounds the claim.
-            if (hasToolCall(chunk) && pending && !ended) ended = send([pending]);
-            if (hasToolCall(chunk)) pending = '';
-            controller.enqueue(chunk);
+            // A tool call goes out after the sentence before it is judged whole. It runs
+            // even after a cut: a memory look-up may be what grounds the claim.
+            if (hold && hasToolCall(chunk) && pending && !ended) waiting.push(chunk);
+            else controller.enqueue(chunk);
             continue;
           }
           if (!hold) controller.enqueue(chunk);
@@ -165,8 +168,10 @@ export async function withMemoryClaimGuard<T>(
           const { sentences, rest } = takeSentences(pending + content);
           pending = rest;
           ended = send(sentences);
+          if (ended || sentences.length) flush();
         }
         if (pending && !ended) send([pending]);
+        flush();
         controller.close();
       } catch (error) {
         log.debug({ error: String(error) }, 'memory claim guard read failed');

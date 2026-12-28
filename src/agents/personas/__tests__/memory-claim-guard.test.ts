@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { TURN_CONTEXT_HEADER } from '../../multi-agent/turn-context-header.js';
 import { withMemoryClaimGuard } from '../memory-claim-guard.js';
 import {
-  asksAboutSelf,
+  asksToRecall,
   claimGrounded,
   groundingOf,
   honestMemoryLine,
@@ -72,9 +72,9 @@ describe('memory claims', () => {
   });
 
   it('knows a question about the caller own life', () => {
-    expect(asksAboutSelf('Where does my mom live?')).toBe(true);
-    expect(asksAboutSelf('When am I moving to Austin?')).toBe(true);
-    expect(asksAboutSelf('What is the capital of France?')).toBe(false);
+    expect(asksToRecall('Where does my mom live?')).toBe(true);
+    expect(asksToRecall('When am I moving to Austin?')).toBe(true);
+    expect(asksToRecall('What is the capital of France?')).toBe(false);
   });
 
   it('a question is never a claim', () => {
@@ -215,6 +215,68 @@ describe('withMemoryClaimGuard', () => {
       got.push(next.value);
     expect(got).toContain(tool);
     expect(got.join('')).not.toContain('lovely');
+  });
+});
+
+describe('withMemoryClaimGuard, replies a friend gives (second review)', () => {
+  const keeps: Array<[string, string]> = [
+    [
+      'My sister Priya is visiting next Tuesday, what should I cook for her?',
+      'Your sister Priya would love a big lasagna.',
+    ],
+    [
+      'My interview with Corvex is on the 14th at 3pm, how should I prep?',
+      'For your Corvex interview, start with their mission page.',
+    ],
+    ['Is my rent too high at 2400 a month?', 'At 2400 a month, your rent is on the high side.'],
+    [
+      'My mom is sick. Am I a bad son for not visiting her in Tucson?',
+      'You are not a bad son. Your mom knows you care.',
+    ],
+    [
+      'What should I get my mom for Christmas?',
+      'Your mom might love a cozy blanket for Christmas.',
+    ],
+    ['How do I convince my boss to give me a raise?', 'Bring your Q3 results to a Friday meeting.'],
+    [
+      'Should I talk to Maya about my budget?',
+      'Yes, your budget is exactly what Maya is great at.',
+    ],
+  ];
+  it.each(keeps)('keeps the reply to "%s"', async (ask, reply) => {
+    expect(await spoken([reply], callWith(ask, 'Recalled: nothing yet.'))).toBe(reply);
+  });
+
+  it('still cuts an invented answer to a recall question', async () => {
+    const text = await spoken(
+      ['Your dog Biscuit loved the beach.'],
+      callWith('How did my weekend go?')
+    );
+    expect(text).toContain("I don't think you've told me that one yet.");
+  });
+
+  it('judges a sentence a tool call splits as one sentence, words first', async () => {
+    const tool = { id: 'c2', delta: { role: 'assistant', toolCalls: [{ name: 'recallMemory' }] } };
+    const chunks: Array<string | object> = [
+      'You told me your trip to Lisbon',
+      tool,
+      ' was in June.',
+    ];
+    const stream = new ReadableStream<string | object>({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(chunk);
+        controller.close();
+      },
+    });
+    const out = await withMemoryClaimGuard(stream, callWith('Hi'), ON);
+    const got: Array<string | object> = [];
+    const reader = (out as unknown as ReadableStream<string | object>).getReader();
+    for (let next = await reader.read(); !next.done; next = await reader.read())
+      got.push(next.value);
+    expect(got[0]).toBe(
+      'Wait, did you tell me your trip to Lisbon was in June? I might be mixing that up.'
+    );
+    expect(got[1]).toBe(tool);
   });
 });
 
