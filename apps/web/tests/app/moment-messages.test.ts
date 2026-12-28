@@ -12,11 +12,12 @@ vi.mock('../../src/ui/moments/index.js', () => ({
       void whispers.push({ text, type: options?.type }),
   },
 }));
-const chimes = vi.hoisted(() => ({ asked: 0 }));
+const chimes = vi.hoisted(() => ({ asked: 0, held: [] as boolean[] }));
 vi.mock('../../src/services/sound-director.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/services/sound-director.js')>()),
-  requestMemoryChime: async () => {
+  requestMemoryChime: async (held?: () => boolean) => {
     chimes.asked += 1;
+    chimes.held.push(held?.() ?? false);
     return false;
   },
 }));
@@ -27,6 +28,7 @@ import { handleMomentMessage } from '../../src/app/moment-messages.js';
 afterEach(() => {
   whispers.length = 0;
   chimes.asked = 0;
+  chimes.held = [];
 });
 
 describe('ferni_moment data message', () => {
@@ -38,6 +40,15 @@ describe('ferni_moment data message', () => {
   it('asks the sound director for the memory chime when the pill shows', () => {
     handleMomentMessage({ type: 'ferni_moment', kind: 'remembered', summary: 'has two kids' });
     expect(chimes.asked).toBe(1);
+  });
+
+  it("hands the chime the app's crisis hold, so a crisis call stays silent", async () => {
+    const hold = await import('../../src/ui/face/crisis-face-hold.js');
+    hold.holdCrisisFace();
+    handleMomentMessage({ type: 'ferni_moment', kind: 'remembered', summary: 'has two kids' });
+    hold.releaseCrisisFace();
+    handleMomentMessage({ type: 'ferni_moment', kind: 'remembered', summary: 'has two kids' });
+    expect(chimes.held).toEqual([true, false]);
   });
 
   it.each([

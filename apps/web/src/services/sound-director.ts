@@ -21,8 +21,9 @@
  * a quiet moment, at most MEMORY_CHIME_WAIT_MS, and plays at most
  * MAX_MEMORY_CHIMES_PER_CALL times. It is an earcon like the others (decision
  * D5: four a call, 20 s apart, never over talking), and it never takes the
- * last one, which stays for the goodbye. It never plays during a crisis hold
- * (ui/face/crisis-face-hold.ts), checked when asked and again when it plays.
+ * last one, which stays for the goodbye. The caller passes `held`, for what
+ * must keep it silent (the crisis hold): it is read when asked and again when
+ * it plays.
  *
  * Off by default: the soundDirector switch in config/motion-flags.ts (a
  * browser override or a build value). Off, every request passes and nothing
@@ -32,7 +33,6 @@
  */
 
 import { isMotionFlagOn } from '../config/motion-flags.js';
-import { isCrisisFaceHeld } from '../ui/face/crisis-face-hold.js';
 import { createLogger } from '../utils/logger.js';
 import { installEarconUnlock, playEarcon, playMemoryChime, type Earcon } from './earcon-player.js';
 
@@ -235,10 +235,10 @@ export function isMemoryChimeOn(): boolean {
  * or not at all. Does nothing unless both the sound director and the
  * memoryChime switch are on and Sound is on. Resolves true when it played.
  */
-export function requestMemoryChime(): Promise<boolean> {
+export function requestMemoryChime(held: () => boolean = () => false): Promise<boolean> {
   if (!isMemoryChimeOn() || !isSoundOn()) return Promise.resolve(false);
-  if (isCrisisFaceHeld()) {
-    log.debug('Sound held back', { engine: 'ui', name: 'memory-chime', reason: 'crisis-hold' });
+  if (held()) {
+    log.debug('Sound held back', { engine: 'ui', name: 'memory-chime', reason: 'held' });
     return Promise.resolve(false);
   }
   const startedAt = Date.now();
@@ -256,8 +256,8 @@ export function requestMemoryChime(): Promise<boolean> {
       if (roomHasSpeech(room)) quietSince = null;
       else quietSince ??= now;
       if (quietSince !== null && now - quietSince >= MEMORY_CHIME_QUIET_MS) {
-        // A crisis hold can start while the chime waits: it never plays then.
-        const allowed = isSoundOn() && !isCrisisFaceHeld() && director.allowMemoryChime();
+        // A hold can start while the chime waits: it never plays then.
+        const allowed = isSoundOn() && !held() && director.allowMemoryChime();
         if (allowed) {
           playMemoryChime().catch((error: unknown) =>
             log.warn('Memory chime did not play', { error: String(error) })

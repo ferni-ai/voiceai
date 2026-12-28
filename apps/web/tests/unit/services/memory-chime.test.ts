@@ -194,26 +194,29 @@ describe('memory chime, switches on', () => {
     expect(heard).toEqual([]);
   });
 
-  it('never plays during a crisis hold, whether it began before or while the chime waited', async () => {
+  it('never plays while held, whether the hold began before or while the chime waited', async () => {
     both();
-    let director = await freshDirector();
-    let hold = await import('../../../src/ui/face/crisis-face-hold.js');
-    hold.holdCrisisFace();
-    expect(await chime(director)).toBe(false);
-
-    director = await freshDirector();
-    hold = await import('../../../src/ui/face/crisis-face-hold.js');
-    room.agent = 'speaking';
-    const waiting = director.requestMemoryChime();
+    const director = await freshDirector();
+    const hold = { on: true };
+    const held = () => hold.on;
+    let result = director.requestMemoryChime(held);
     await vi.advanceTimersByTimeAsync(S);
-    hold.holdCrisisFace(); // the hold starts while the chime waits
+    expect(await result).toBe(false);
+
+    hold.on = false;
+    room.agent = 'speaking';
+    result = director.requestMemoryChime(held);
+    await vi.advanceTimersByTimeAsync(S);
+    hold.on = true; // the hold starts while the chime waits
     room.agent = 'listening';
     await vi.advanceTimersByTimeAsync(2 * S);
-    expect(await waiting).toBe(false);
+    expect(await result).toBe(false);
     expect(heard).toEqual([]);
 
-    hold.releaseCrisisFace(); // the call ended: the next call may chime again
-    expect(await chime(director)).toBe(true);
+    hold.on = false;
+    result = director.requestMemoryChime(held);
+    await vi.advanceTimersByTimeAsync(S);
+    expect(await result).toBe(true);
     expect(heard).toEqual(['memory-chime']);
   });
 
