@@ -2,7 +2,7 @@
 // after a caller line that corrects itself ("ten, no wait, fifteen") must use the corrected detail.
 // Each scenario names the detail that counts (right) and the one taken back (wrong); a reply that
 // says neither has not confirmed anything, and is a hit too, so the check can't pass by silence.
-import { agent, norm } from './text.mjs';
+import { norm } from './text.mjs';
 
 /** The same markers as src/agents/personas/caller-self-repair.ts, kept short here. */
 const MARKER =

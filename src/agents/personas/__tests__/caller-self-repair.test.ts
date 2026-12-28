@@ -1,12 +1,7 @@
 import { llm } from '@livekit/agents';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  opensWithRepair,
-  selfRepairIn,
-  selfRepairNoteFor,
-  turnView,
-} from '../caller-self-repair.js';
+import { selfRepairNoteFor } from '../caller-self-repair.js';
 import { withTurnReminder } from '../turn-request.js';
 
 type Turn = ['user' | 'assistant', string] | ['tool', string];
@@ -35,7 +30,22 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe('selfRepairIn', () => {
+/** The note for one caller line, flag on. */
+const noteFor = (said: string): string => selfRepairNoteFor(call(['user', said]).items, ON);
+
+/** The note for "Set a timer for ten minutes." (the timer ran), then `said`, flag on. */
+const afterTool = (said: string): string =>
+  selfRepairNoteFor(
+    call(
+      ['user', 'Set a timer for ten minutes.'],
+      ['tool', 'quickTimer'],
+      ['assistant', 'Ten minutes, on.'],
+      ['user', said]
+    ).items,
+    ON
+  );
+
+describe('a self-repair inside one turn', () => {
   it.each([
     ['Set a timer for ten, no wait, fifteen minutes.', 'Set a timer for ten', 'fifteen minutes'],
     ['Remind me Tuesday, wait no, Wednesday at noon.', 'Remind me Tuesday', 'Wednesday at noon'],
@@ -49,13 +59,13 @@ describe('selfRepairIn', () => {
     ['My flight is at seven, sorry, I mean eight.', 'My flight is at seven', 'eight'],
     ['Put on some jazz, actually, make it classical.', 'Put on some jazz', 'classical'],
     ['Set it for Friday, I meant Saturday.', 'Set it for Friday', 'Saturday'],
-  ])('reads "%s" as a self-repair', (said, before, after) => {
-    expect(selfRepairIn(said)).toMatchObject({ before, after });
+  ])('reads "%s" as one', (said, before, after) => {
+    expect(noteFor(said)).toContain(`("${before}", then "${after}")`);
   });
 
   it('takes the last repair when there are two', () => {
-    expect(selfRepairIn('Ten, no wait, fifteen, no wait, twenty minutes.')?.after).toBe(
-      'twenty minutes'
+    expect(noteFor('Ten, no wait, fifteen, no wait, twenty minutes.')).toContain(
+      'then "twenty minutes"'
     );
   });
 
@@ -67,58 +77,32 @@ describe('selfRepairIn', () => {
     'I meant to call her yesterday but I forgot.',
     'Wait, what did you say?',
     'Hold on, wait.',
-    // "nowait" or "rather" inside other words is not the marker (whole words only).
+    // "rather" inside other words is not the marker (whole words only).
     "I'd rather stay in tonight.",
     'The know-it-all at work, I mean, ugh.',
-    // A marker with nothing on one side is not a repair inside the turn.
+    // A marker with nothing before it is not a repair inside the turn.
     'No wait, fifteen.',
   ])('leaves "%s" alone', (said) => {
-    expect(selfRepairIn(said)).toBeNull();
+    expect(noteFor(said)).toBe('');
   });
 });
 
-describe('opensWithRepair', () => {
+describe('a self-repair that opens the turn after a tool ran', () => {
   it.each([
     'No wait, fifteen.',
-    'Um, no wait, make it Wednesday.',
-    'Sorry, I mean the other Sam.',
-    'Actually, make it eight.',
-  ])('takes "%s" as opening with a repair', (said) => expect(opensWithRepair(said)).toBe(true));
+    'Um, no wait, make it fifteen.',
+    'Sorry, I mean fifteen.',
+    'Actually, make it fifteen.',
+  ])('asks for the redo on "%s"', (said) => {
+    expect(afterTool(said)).toContain('do it again now with the corrected one');
+  });
 
-  it.each(['No wait.', 'No, no, it is fine.', 'I mean, sure.', 'Fifteen, no wait'])(
-    'does not take "%s"',
-    (said) => expect(opensWithRepair(said)).toBe(false)
+  it.each(['No wait.', 'No, no, it is fine.', 'I mean, sure.', 'Thanks, no wait'])(
+    'does not on "%s"',
+    (said) => {
+      expect(afterTool(said)).not.toContain('do it again');
+    }
   );
-});
-
-describe('turnView', () => {
-  it('names the tools that ran after the caller turn before this one', () => {
-    const ctx = call(
-      ['user', 'Set a timer for ten minutes.'],
-      ['tool', 'quickTimer'],
-      ['assistant', 'Ten minutes, on.'],
-      ['user', 'No wait, fifteen.']
-    );
-    expect(turnView(ctx.items)).toEqual({
-      said: 'No wait, fifteen.',
-      toolsSince: ['quickTimer'],
-      toolsNow: [],
-    });
-  });
-
-  it('keeps a tool run on this turn apart from the turn before', () => {
-    const ctx = call(
-      ['user', 'Set a timer for ten minutes.'],
-      ['tool', 'quickTimer'],
-      ['assistant', 'Ten minutes, on.'],
-      ['user', 'No wait, fifteen.'],
-      ['tool', 'quickTimer']
-    );
-    expect(turnView(ctx.items)).toMatchObject({
-      toolsSince: ['quickTimer'],
-      toolsNow: ['quickTimer'],
-    });
-  });
 });
 
 describe('selfRepairNoteFor', () => {

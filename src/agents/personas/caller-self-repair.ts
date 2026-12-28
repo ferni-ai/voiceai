@@ -29,9 +29,7 @@ import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-context-header.js';
 
 const log = createLogger({ module: 'CallerSelfRepair' });
 
-export function callerSelfRepairEnabled(
-  env: Record<string, string | undefined> = process.env
-): boolean {
+function callerSelfRepairEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return flagOn('CALLER_SELF_REPAIR', env);
 }
 
@@ -49,7 +47,7 @@ const FILLER = /^(?:(?:um+|uh+|er+|like|so|oh)\b[\s,]*)+/i;
 const wordsIn = (text: string): number => text.match(/[a-z0-9']+/gi)?.length ?? 0;
 const tidy = (text: string): string => text.replace(EDGE, '').replace(FILLER, '').trim();
 
-export interface SelfRepair {
+interface SelfRepair {
   /** What they said before the marker (the part they took back). */
   before: string;
   /** What they said after it (the version that counts). */
@@ -62,7 +60,7 @@ export interface SelfRepair {
  * The last self-repair inside one turn's words, or null. Both sides need words, so a marker that
  * opens or ends the turn is not one (see opensWithRepair for a turn that opens with it).
  */
-export function selfRepairIn(said: string): SelfRepair | null {
+function selfRepairIn(said: string): SelfRepair | null {
   let found: SelfRepair | null = null;
   let rest = said;
   let offset = 0;
@@ -80,7 +78,7 @@ export function selfRepairIn(said: string): SelfRepair | null {
 }
 
 /** True when the turn opens with a marker and has words after it ("No wait, fifteen."). */
-export function opensWithRepair(said: string): boolean {
+function opensWithRepair(said: string): boolean {
   const m = MARKER.exec(tidy(said));
   if (!m || m.index !== 0) return false;
   return wordsIn(tidy(said).slice(m[0].length)) >= 1;
@@ -90,11 +88,11 @@ const MAX_CHARS = 120;
 const clip = (text: string): string =>
   text.length > MAX_CHARS ? `${text.slice(0, MAX_CHARS - 3)}...` : text;
 
-export function inTurnNote(repair: SelfRepair): string {
+function inTurnNote(repair: SelfRepair): string {
   return `They changed what they said partway through ("${clip(repair.before)}", then "${clip(repair.after)}"). Go by the second version for anything you do or say, and use its details exactly. No need to point out the change.`;
 }
 
-export function afterToolNote(said: string, tools: string[]): string {
+function afterToolNote(said: string, tools: string[]): string {
   const ran = tools.length ? ` (${tools.slice(0, 3).join(', ')})` : '';
   return `They just corrected what they asked for a moment ago ("${clip(said)}"). If what you already did${ran} used the old detail, do it again now with the corrected one, or undo it if they no longer want it, then say it's fixed in one short line. Never say it's done unless the tool ran again.`;
 }
@@ -110,7 +108,7 @@ interface ItemView {
  * This turn's caller words, the tools that ran after the caller's turn before it (the turn this
  * one may correct), and the tools already run on this turn. Turn notes aside.
  */
-export function turnView(items: readonly ItemView[]): {
+function turnView(items: readonly ItemView[]): {
   said: string;
   toolsSince: string[];
   toolsNow: string[];
