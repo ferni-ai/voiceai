@@ -95,7 +95,7 @@ export async function ensureActivityLogInitialized(): Promise<void> {
 /** Initialize once if needed and record an activity event, logging any error. */
 export function recordActivitySafely(event: Omit<ActivityEvent, 'id' | 'timestamp'>): void {
   ensureActivityLogInitialized()
-    .then(() => recordActivity(event))
+    .then(async () => recordActivity(event))
     .catch((error) => log.error({ error }, 'Failed to record activity'));
 }
 
