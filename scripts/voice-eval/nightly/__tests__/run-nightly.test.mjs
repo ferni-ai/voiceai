@@ -35,6 +35,7 @@ function sandbox(lanes, { claimErr = '', runSh = '', cleanupCount = 0 } = {}) {
     'arm.sh',
     'arm-report.mjs',
     'scorecard.mjs',
+    'judged-scenarios.mjs',
     'capabilities.json',
     'analyze.py',
     'superhuman.mjs',

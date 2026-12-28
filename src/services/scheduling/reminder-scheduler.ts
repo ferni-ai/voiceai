@@ -760,9 +760,9 @@ export async function sendVoiceMessage(voiceMessageId: string, toPhone: string):
     return 'I had trouble generating that voice message. Let me try again.';
   }
   // MINOR_CARE_SHARED_HOLD: the MMS below skips sendSMS, so it checks the number it dials
-  const cleanPhone = toPhone.replace(/\D/g, '');
-  const e164Phone = cleanPhone.startsWith('1') ? `+${cleanPhone}` : `+1${cleanPhone}`;
-  if (await textHeld(e164Phone, { userId: voiceMessage.userId })) return 'Not sent: held';
+  const dial = (await import('../../utils/dialable-number.js')).checkDialableNumber(toPhone);
+  if (!dial.ok) return `Not sent: ${dial.reason}`;
+  if (await textHeld(dial.e164, { userId: voiceMessage.userId })) return 'Not sent: held';
 
   // If we have an audio URL, send via MMS
   if (voiceMessage.audioUrl) {
@@ -783,7 +783,7 @@ export async function sendVoiceMessage(voiceMessageId: string, toPhone: string):
               'Content-Type': 'application/x-www-form-urlencoded',
             },
             body: new URLSearchParams({
-              To: e164Phone,
+              To: dial.e164,
               From: fromNumber,
               Body: `🎤 Voice message from Alex`,
               MediaUrl: voiceMessage.audioUrl,

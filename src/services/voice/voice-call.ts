@@ -14,6 +14,7 @@ import { enhanceOutboundMessage, type OutboundSsmlOptions } from '../outreach/ou
 import { getPersonaDisplayName, getVoiceId } from '../../personas/voice-registry.js';
 import { CARTESIA_MODEL, CARTESIA_API_VERSION } from '../../config/voice-ids.js';
 import { personaCallRefusal, personaE164, type PersonaCallParty } from './persona-call-refusal.js';
+import { ringOwnerLive } from '../outreach/owner-message-call.js';
 
 export { PAUSED_CALL } from './persona-call-refusal.js';
 
@@ -265,6 +266,8 @@ export interface PersonaCallOptions extends PersonaCallParty {
   customGreeting?: string;
   /** SSML options for natural speech. Set to false to disable SSML enhancement. */
   ssml?: OutboundSsmlOptions | false;
+  /** false: play the recorded message even to the owner (owner-message-call.ts's fallback). */
+  live?: false;
 }
 /**
  * Make an outbound call using any persona's Cartesia voice. This works by:
@@ -283,6 +286,11 @@ export async function callWithPersonaVoice(
   const logger = getLogger();
   const refusal = await personaCallRefusal(toPhone, options);
   if (refusal) return { success: false, message: refusal };
+  const ownerUid = options?.ownerUid || options?.userId; // OWNER_MESSAGE_CALLS_LIVE: the owner hears him live
+  const replay = () =>
+    callWithPersonaVoice(toPhone, message, personaId, { ...options, live: false });
+  const live = options?.live === false ? null : await ringOwnerLive({ toPhone, message, personaId, userId: ownerUid }, replay); // prettier-ignore
+  if (live) return live;
   const e164Phone = personaE164(toPhone);
 
   const displayName = getPersonaDisplayName(personaId);
@@ -393,20 +401,6 @@ export async function callWithPersonaVoice(
     logger.error({ error, personaId }, 'Call error');
     return { success: false, message: 'Failed to initiate call' };
   }
-}
-
-/**
- * Make an outbound call using Alex's Cartesia voice
- * @deprecated Use callWithPersonaVoice(phone, message, 'alex-chen', options) instead
- */
-export async function callWithAlexVoice(
-  toPhone: string,
-  message: string,
-  options?: {
-    fallbackToTwilioVoice?: boolean;
-  }
-): Promise<{ success: boolean; message: string; callSid?: string }> {
-  return callWithPersonaVoice(toPhone, message, 'alex-chen', options);
 }
 
 // ============================================================================
@@ -544,7 +538,6 @@ export default {
   generatePersonaVoice,
   generateAlexVoice, // deprecated
   callWithPersonaVoice,
-  callWithAlexVoice, // deprecated
   generateIncomingCallTwiml,
   configureIncomingCallWebhook,
   enhanceOutboundMessage, // NEW: SSML enhancement

@@ -49,6 +49,11 @@ export function emergencyDialRefusal(raw: string): string | null {
 export function checkDialableNumber(raw: string): DialCheck {
   const emergency = emergencyDialRefusal(raw);
   if (emergency) return { ok: false, reason: emergency, emergency: true };
+  // A "+" with another country code is never re-read as +1: "+46 8 123 4567" is
+  // Stockholm, not the US number +1 468-123-4567 (call-retry.ts toE164 holds the same rule).
+  if (/^[\s([{]*\+(?![\s().-]*1)/.test(raw.replace(/\p{Cf}/gu, ''))) {
+    return { ok: false, reason: "that isn't a US phone number", emergency: false };
+  }
   const digits = raw.replace(/\D/g, '');
   const national = digits.length === 11 && digits.startsWith('1') ? digits.slice(1) : digits;
   if (national.length !== 10 || !/^[2-9]\d{2}/.test(national) || /^[2-9]11/.test(national)) {
