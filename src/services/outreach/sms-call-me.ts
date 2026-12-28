@@ -26,11 +26,11 @@ import { CALL_OFFER, isYesToCall, openCallOffer, takeCallOffer } from './sms-cal
 
 const log = createLogger({ module: 'SmsCallMe' });
 
-export const CALLING = 'Calling you now.';
+const CALLING = 'Calling you now.';
 /** Calling hours or quiet hours deferred it (scheduleProactiveCall status 'scheduled'). */
-export const CALL_SCHEDULED = "It's outside your calling hours, so I'll call when they start.";
+const CALL_SCHEDULED = "It's outside your calling hours, so I'll call when they start.";
 /** No call is placed: an invitation, not a promise. */
-export const NO_CALL = "I'd love to talk. Open Ferni whenever you're ready.";
+const NO_CALL = "I'd love to talk. Open Ferni whenever you're ready.";
 
 type Caller = Pick<typeof callUserAdapter, 'verifiedPhone' | 'call'>;
 

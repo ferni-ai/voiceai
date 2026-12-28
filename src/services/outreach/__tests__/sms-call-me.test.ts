@@ -55,9 +55,14 @@ vi.mock('../../contacts/optimal-timing.js', () => ({
   markContactResponded: vi.fn(),
 }));
 
-const { callMeReply, CALLING, CALL_SCHEDULED, NO_CALL } = await import('../sms-call-me.js');
+const { callMeReply } = await import('../sms-call-me.js');
 const { CALL_OFFER, isYesToCall } = await import('../sms-call-offer.js');
 const { handleInboundSMSWebhook } = await import('../webhooks/twilio-webhooks.js');
+
+// The exact words that reach the phone.
+const CALLING = 'Calling you now.';
+const CALL_SCHEDULED = "It's outside your calling hours, so I'll call when they start.";
+const NO_CALL = "I'd love to talk. Open Ferni whenever you're ready.";
 
 beforeEach(() => {
   vi.stubEnv('CALL_HOURS_GUARD', 'on'); // prod's setting; SMS_CALL_ME acts only with it
