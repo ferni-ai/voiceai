@@ -62,6 +62,14 @@ describe('OWNER_MESSAGE_CALLS_LIVE=on', () => {
     expect(replay).toHaveBeenCalledTimes(1);
   });
 
+  it('plays the recording instead when the live dial throws', async () => {
+    placeSelfCall.mockRejectedValueOnce(new Error('LiveKit unreachable'));
+    const replay = vi.fn(async () => undefined);
+    await ringOwnerLive(call, replay);
+    await settle();
+    expect(replay).toHaveBeenCalledTimes(1);
+  });
+
   it('does not replay on no answer (the recording would ring them twice)', async () => {
     outcome = 'no_answer';
     const replay = vi.fn(async () => undefined);

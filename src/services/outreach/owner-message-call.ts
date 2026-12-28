@@ -61,12 +61,17 @@ export async function ringOwnerLive(
     reason: liveCallReason(call.message, false),
     sourceId,
   };
-  runBackground(
-    placeSelfCall(userId, phone, trigger, undefined, personaId).then(async (outcome) => {
-      log.info({ userId, sourceId, personaId, outcome }, 'Owner message call rang live');
-      if (outcome === 'failed') await playInstead();
-    }),
-    { task: 'ringOwnerLive', userId }
-  );
+  const ring = async (): Promise<void> => {
+    let outcome: string;
+    try {
+      outcome = await placeSelfCall(userId, phone, trigger, undefined, personaId);
+    } catch (error) {
+      log.warn({ userId, sourceId, error: String(error) }, 'Owner message call: live dial threw');
+      outcome = 'failed';
+    }
+    log.info({ userId, sourceId, personaId, outcome }, 'Owner message call rang live');
+    if (outcome === 'failed') await playInstead();
+  };
+  runBackground(ring(), { task: 'ringOwnerLive', userId });
   return { success: true, message: 'Calling you now, live.', usedCartesiaVoice: true, live: true };
 }
