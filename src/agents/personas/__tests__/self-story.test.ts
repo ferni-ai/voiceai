@@ -58,9 +58,9 @@ const HIS_STORIES = [
   'One time we sold lemonade on the corner.',
   "One time I'd driven all night.",
   "Years ago I'd never seen snow.",
-  "Years ago I've been to Osaka.",
   "One time we'd gone camping.",
   "One time I'd been working all night.",
+  "Years ago I'd loved that diner.",
 ];
 
 /** Lines that are not his stories with the flag on. */
@@ -113,6 +113,14 @@ const NOT_HIS = [
   "Years ago I've decided to quit.",
   "One time I'd realized you were right.",
   "Last winter I've noticed you were tired.",
+  "I'd been hoping to see you since last winter.",
+  // The present perfect is about now, not a story, even beside a time marker.
+  "Years ago I've been to Osaka.",
+  "I've missed you since last winter.",
+  "We've talked a lot since last winter.",
+  "I've had a cold since last winter.",
+  "I've been here for you since last winter.",
+  "One time, I've been told, you sang.",
 ];
 
 describe('with SELF_STORY_PAST_NARRATION on', () => {
@@ -152,7 +160,7 @@ const MAIN_SELF_STORY =
 describe("flag off is main's SELF_STORY", () => {
   it('reads every line above exactly as main did', () => {
     const PROBE_LINES = [...HIS_STORIES, ...NOT_HIS];
-    expect(PROBE_LINES).toHaveLength(92);
+    expect(PROBE_LINES).toHaveLength(99);
     for (const env of [{}, { SELF_STORY_PAST_NARRATION: 'off' }]) {
       const got = PROBE_LINES.map((line) => tellsOwnStory(line, env));
       expect(got).toEqual(PROBE_LINES.map((line) => MAIN_SELF_STORY.test(line)));

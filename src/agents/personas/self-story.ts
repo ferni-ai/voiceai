@@ -46,13 +46,10 @@ const PARTICIPLE = `(?:${[
 /** "Been" before a thought: "I'd been thinking", "I'd been told". */
 const BEEN_THOUGHT = '(?:thinking|wondering|hoping|meaning|guessing|told|asked)';
 /**
- * "I'd driven", "we'd never seen", "I'd been working", "I've been to": not "I'd come",
- * "I'd need" or "I've been wondering".
+ * "I'd driven", "we'd never seen", "I'd been working": not "I'd come" or "I'd need". No
+ * "I've" form: the present perfect ("I've missed you since last winter") is about now.
  */
-const PERFECT = [
-  `(?:'d| had)(?: (?:never|once|just|already))? (?:been(?! ${BEEN_THOUGHT}\\b)|${PARTICIPLE})\\b`,
-  `(?:'ve| have)(?: (?:never|once|just|already))? (?:been(?! \\w+ing\\b)|${PARTICIPLE})\\b`,
-].join('|');
+const PAST_PERFECT = `(?:'d| had)(?: (?:never|once|just|already))? (?:been(?! ${BEEN_THOUGHT}\\b)|${PARTICIPLE})\\b`;
 
 /** First-person past narration beyond SELF_STORY. */
 const PAST_NARRATION = new RegExp(
@@ -83,7 +80,7 @@ const TIME_MARKER = new RegExp(
  * or "I hope".
  */
 const FIRST_PERSON_PAST = new RegExp(
-  `\\b(?:I|we|my (?:\\w+ )?${PEOPLE}(?: and I)?)(?:\\s+(?:${PAST_VERB}|was|were|used to)\\b|${PERFECT})`,
+  `\\b(?:I|we|my (?:\\w+ )?${PEOPLE}(?: and I)?)(?:\\s+(?:${PAST_VERB}|was|were|used to)\\b|${PAST_PERFECT})`,
   'i'
 );
 
