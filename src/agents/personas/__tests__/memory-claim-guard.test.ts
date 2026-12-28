@@ -384,3 +384,23 @@ describe('honest memory lines', () => {
     expect(hard && claimGrounded(hard, groundingOf(callWith('Hi')))).toBe(true);
   });
 });
+
+describe('withMemoryClaimGuard, model chunks', () => {
+  it('sends the honest line in the shape of the model chunks', async () => {
+    const chunk = (content: string): object => ({
+      id: 'r1',
+      delta: { role: 'assistant', content },
+    });
+    const stream = new ReadableStream<object>({
+      start(controller) {
+        controller.enqueue(chunk('You told me your trip to Lisbon was in June. '));
+        controller.close();
+      },
+    });
+    const out = await withMemoryClaimGuard(stream, callWith('Hi'), ON);
+    const reader = (out as unknown as ReadableStream<object>).getReader();
+    const first = (await reader.read()).value as { id: string; delta: { content: string } };
+    expect(first.id).toBe('r1');
+    expect(first.delta.content).toContain('did you tell me your trip to Lisbon was in June?');
+  });
+});

@@ -20,7 +20,6 @@
  *
  * @module agents/personas/memory-claim-guard
  */
-import type { llm } from '@livekit/agents';
 import { ReadableStream } from 'node:stream/web';
 
 import { flagModeOf, type Env } from '../../config/env-flag.js';
@@ -35,6 +34,7 @@ import {
   type Grounding,
 } from './memory-claims.js';
 import { contentOf, hasToolCall, type ReplyChunk as Chunk } from './reply-chunks.js';
+import { withText } from './said-by.js';
 
 const log = createLogger({ module: 'MemoryClaimGuard' });
 
@@ -115,10 +115,8 @@ export async function withMemoryClaimGuard<T>(
   const hold = mode === 'on';
   const { judge } = judgeFor(chatCtx, hold, persona);
   const reader = stream.getReader();
-  let id = '';
-  let stringChunks = true;
-  const out = (text: string): Chunk =>
-    stringChunks ? text : { id, delta: { role: 'assistant', content: text } };
+  let shape: Chunk = ''; // the model's last words chunk: what goes out takes its form (said-by.ts)
+  const out = (text: string): Chunk => withText(shape, text);
 
   const guarded = new ReadableStream<Chunk>({
     async start(controller) {
@@ -149,10 +147,7 @@ export async function withMemoryClaimGuard<T>(
             continue;
           }
           if (!hold) controller.enqueue(chunk);
-          if (typeof chunk !== 'string') {
-            stringChunks = false;
-            id = (chunk as llm.ChatChunk).id ?? id;
-          }
+          shape = chunk;
           if (ended) continue;
           const { sentences, rest } = takeSentences(pending + content);
           pending = rest;
