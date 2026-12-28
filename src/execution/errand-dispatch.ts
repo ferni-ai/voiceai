@@ -3,9 +3,10 @@
  * docs/plans/2026-12-28-errands-end-to-end.md). A line lookup asks the lookup
  * port and puts the answer back into the errand. A question or a notice for
  * the owner goes out once as an owner report (services/owner-reports). A
- * question the owner already answered on a call is not sent. Every outward
- * effect (call, text, calendar) is still refused as never sent: they come in
- * the next PRs, under errand-effects.ts's own gates.
+ * question the owner already answered on a call is not sent. A call goes out
+ * through the concierge call path (errand-calls.ts) when the job gives a
+ * `placeCall`, and only once errand-effects.ts's gates passed. Texts and
+ * calendar effects are still refused as never sent.
  *
  * @module execution/errand-dispatch
  */
@@ -21,6 +22,7 @@ import {
 } from '../services/errands/index.js';
 import type { OwnerReport } from '../services/owner-reports/index.js';
 import { createLogger } from '../utils/safe-logger.js';
+import { placeErrandCall, type ErrandCallRequest, type PlacedCall } from './errand-calls.js';
 
 const log = createLogger({ module: 'errand-dispatch' });
 
@@ -29,6 +31,8 @@ export interface ErrandDispatchDeps {
   readonly lookupLine: (phone: string) => Promise<LineType>;
   /** Tells the owner once per effect; false when no channel took it. */
   readonly report: (report: OwnerReport) => Promise<boolean>;
+  /** The business call path; without it a call is refused as never sent. */
+  readonly placeCall?: (req: ErrandCallRequest) => Promise<PlacedCall>;
   readonly now?: () => Date;
 }
 
@@ -91,7 +95,7 @@ async function tell(
 /** The worker's dispatch for runDurableErrandTick (errand-effects.ts). */
 export function errandDispatcher(
   deps: ErrandDispatchDeps
-): (errand: Errand, effect: Effect) => Promise<void> {
+): (errand: Errand, effect: Effect) => Promise<{ readonly providerRef: string } | void> {
   return async (e, f) => {
     switch (f.kind) {
       case 'lookup_line_type': {
@@ -119,6 +123,8 @@ export function errandDispatcher(
         const { headline, needsYou } = noticeLine(e, f);
         return tell(deps, e, f, headline, needsYou);
       }
+      case 'call':
+        return deps.placeCall ? placeErrandCall(deps.placeCall, e, f) : notYet(f.kind);
       default:
         return notYet(f.kind);
     }
