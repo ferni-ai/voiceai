@@ -38,7 +38,12 @@ import { goodbyeReadGate } from './goodbye-read.js';
 import { isSessionClosing } from './session-closing-tracker.js';
 import { farewellRisk } from './farewell-risk.js';
 import { goodbyeWatchTally, type GoodbyeWatchTallyOptions } from './goodbye-watch-summary.js';
-import { callerAsksToHangUp, callerSaysGoodbye, ferniSaysGoodbye } from './goodbye-phrases.js';
+import {
+  callerAsksToHangUp,
+  callerSaysGoodbye,
+  ferniGoodbyeThenQuestion,
+  ferniSaysGoodbye,
+} from './goodbye-phrases.js';
 
 export {
   callerSaysGoodbye,
@@ -245,7 +250,8 @@ export function watchFarewell(
     cancel();
   };
   const onFerni = (text: string): void => {
-    ferniSaidBye = ferniSaysGoodbye(text);
+    // After the caller's goodbye, "Bye! Want a reminder tomorrow?" is his goodbye too
+    ferniSaidBye = ferniSaysGoodbye(text) || (callerSaidBye && ferniGoodbyeThenQuestion(text));
     tally.sawFerniBye(ferniSaidBye);
     if (callerSaidBye && ferniSaidBye) {
       markFarewell(sessionId, 'goodbyes');

@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { callerSaysGoodbye, callerSignsOff, ferniSaysGoodbye } from '../goodbye-phrases.js';
+import { EventEmitter } from 'node:events';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { clearFarewell, farewellSaid, watchFarewell } from '../call-farewell.js';
+import {
+  callerSaysGoodbye,
+  callerSignsOff,
+  ferniGoodbyeThenQuestion,
+  ferniSaysGoodbye,
+} from '../goodbye-phrases.js';
 
 const ON = { GOODBYE_WORDS_WIDE: 'on' };
 const OFF = {};
@@ -70,5 +77,67 @@ describe('GOODBYE_WORDS_WIDE', () => {
       expect(callerSaysGoodbye('Alright, I gotta go.', env)).toBe(true);
       expect(ferniSaysGoodbye('Bye Mara! Talk soon.', env)).toBe(true);
     }
+  });
+});
+
+describe('GOODBYE_WORDS_WIDE: a goodbye with a question tacked on', () => {
+  it.each([
+    'Talk soon! Want me to remind you tomorrow?',
+    'Okay, bye Mara. Should I check in on Friday?',
+    'Take care. Text me how it goes?',
+  ])('"%s" is a goodbye then a question only with the flag on', (line) => {
+    expect(ferniGoodbyeThenQuestion(line, OFF)).toBe(false);
+    expect(ferniGoodbyeThenQuestion(line, ON)).toBe(true);
+  });
+
+  it.each([
+    'Before you go, did you call your mom?',
+    'Bye?',
+    'What do you want to talk about tomorrow?',
+    'Talk soon!',
+    'That sounds hard. How are you holding up?',
+  ])('"%s" is not', (line) => {
+    expect(ferniGoodbyeThenQuestion(line, ON)).toBe(false);
+  });
+
+  const ids: string[] = [];
+  afterEach(() => {
+    ids.splice(0).forEach(clearFarewell);
+    vi.unstubAllEnvs();
+  });
+  /** A fake call with these two lines: whether they were read as the two goodbyes. */
+  function goodbyes(caller: string, ferni: string): boolean {
+    const session = new EventEmitter();
+    const sessionId = `wide-${ids.length + 1}`;
+    ids.push(sessionId);
+    const timers: Array<() => void> = [];
+    let ended = false;
+    watchFarewell(session, {
+      sessionId,
+      onIdle: () => void (ended = true),
+      setTimer: (fn) => timers.push(fn),
+      clearTimer: () => void timers.splice(0),
+      crisis: () => false,
+      readsExpected: () => false,
+    });
+    const say = (role: string, textContent: string) =>
+      session.emit('conversation_item_added', { item: { type: 'message', role, textContent } });
+    say('user', caller);
+    say('assistant', ferni);
+    session.emit('agent_state_changed', { newState: 'listening' });
+    timers.splice(0).forEach((fn) => fn());
+    return farewellSaid(sessionId) || ended;
+  }
+
+  it("after the caller's goodbye, it ends the call only with the flag on", () => {
+    expect(goodbyes('okay bye', 'Talk soon! Want a reminder tomorrow?')).toBe(false);
+    vi.stubEnv('GOODBYE_WORDS_WIDE', 'on');
+    expect(goodbyes('okay bye', 'Talk soon! Want a reminder tomorrow?')).toBe(true);
+  });
+
+  it('with the flag on, it is never a goodbye before the caller has said theirs', () => {
+    vi.stubEnv('GOODBYE_WORDS_WIDE', 'on');
+    expect(goodbyes('I had a long day', 'Talk soon! Want a reminder tomorrow?')).toBe(false);
+    expect(goodbyes('okay bye', 'Before you go, did you call your mom?')).toBe(false);
   });
 });

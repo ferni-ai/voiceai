@@ -271,3 +271,17 @@ export function ferniSaysGoodbye(text: string, env: Env = process.env): boolean 
     FERNI_GOODBYE.test(tail) || (flagOn('GOODBYE_WORDS_WIDE', env) && FERNI_GOODBYE_WIDE.test(tail))
   );
 }
+
+/**
+ * GOODBYE_WORDS_WIDE: Ferni said goodbye, then tacked a question on ("Talk soon!
+ * Want a reminder tomorrow?"). Only a reply whose earlier sentences hold the goodbye
+ * and whose last sentence is the question. The farewell watcher takes it only after
+ * the caller's own goodbye: their answer, if they give one, carries the call on.
+ */
+export function ferniGoodbyeThenQuestion(text: string, env: Env = process.env): boolean {
+  const t = text.trim();
+  if (!flagOn('GOODBYE_WORDS_WIDE', env) || !t.endsWith('?')) return false;
+  const cut = t.slice(0, -1).search(/[.!?][^.!?]*$/);
+  if (cut < 0) return false;
+  return ferniSaysGoodbye(t.slice(0, cut + 1), env);
+}
