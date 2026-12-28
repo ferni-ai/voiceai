@@ -37,6 +37,7 @@
  * With GROUNDED_CLAIMS=on (off by default), a held call or message claim, "I checked" and "let
  * me look" stand only on a tool's run (flags/GROUNDED_CLAIMS.ts; #3003, #3005, #3006).
  * With CALL_CLAIM_NEEDS_DIAL=on (off by default), a call claim needs a call run (call-claim-truth.ts).
+ * With CLAIM_KEEPS_HELP_CLAUSE=on (off), a dropped claim keeps its 911 or 988 clause (#6466).
  * Holding a sentence delays the first audio (dev A/B: about 0.2-0.5 s, a whole model chunk).
  * With ACTION_CLAIM_STREAM=on (off by default, so every turn holds as before), sentences are
  * held only when an action is in play: the caller asked for one in their last few turns, or a
@@ -60,6 +61,7 @@ import type { HouseFactsWho } from './grounded-addresses.js';
 import { withHouseFactsGuard } from './house-facts.js';
 import { withPauseReplyCap } from './pause-request.js';
 import { CRISIS_TALK } from './emergency-claim.js';
+import { claimKeepsHelp } from './claim-keeps-help.js';
 import { honestLine, inPlace, type ClaimKind, type MissReason } from './honest-line.js';
 import type { Kinds, SeenActions } from './honest-line.js';
 import { emergencyCheck, emergencyCorrection } from './emergency-correction.js';
@@ -76,7 +78,7 @@ import {
 import { kindsRunThisTurn, offerFor, promisedAction, reportsBack } from './action-promises.js';
 import { firestoreCallRecords, type CallRecords } from '../../services/outreach/call-status.js';
 import { sessionIdIn, turnHoldTimer } from '../../speech/output-control/turn-timing.js';
-import { contentOf, type ReplyChunk as Chunk } from './reply-chunks.js';
+import { contentOf, toolNamesOf, type ReplyChunk as Chunk } from './reply-chunks.js';
 import { canSkipActionHoldOnFastBanter } from './fast-lane-compact-reminder.js';
 
 const log = createLogger({ module: 'ActionClaimGuard' });
@@ -97,12 +99,6 @@ export function actionClaimPastEnabled(env: Env = process.env): boolean {
 /** Stream turns with no action in play (off: every turn holds, as before). */
 export function actionClaimStreamEnabled(env: Env = process.env): boolean {
   return flagOn('ACTION_CLAIM_STREAM', env);
-}
-
-function toolNamesOf(chunk: Chunk): string[] {
-  if (typeof chunk !== 'object' || chunk === null) return [];
-  const calls = (chunk as { delta?: { toolCalls?: Array<{ name?: string }> } }).delta?.toolCalls;
-  return (calls ?? []).map((call) => call.name ?? '');
 }
 
 /** Length of the first whole sentence in the text, with its trailing space; 0 if none yet. */
@@ -378,6 +374,10 @@ async function checkActionClaims<T>(
           if (hold) release(text);
           return;
         }
+        // CLAIM_KEEPS_HELP_CLAUSE: only the claim's clause drops; a 911 or 988 clause goes out after.
+        const reasonOf = (clause: string): string | null => judge(clause, calling).reason;
+        const split = claimKeepsHelp(whole, reason, reasonOf, env, hold && !firstClause.sent);
+        if (split) return void (flush(split.claim), release(split.help));
         log.warn({ kind, reason, held: hold }, 'ACTION_CLAIM_DROPPED');
         if (reason === 'emergency') {
           const { line, rest } = correctEmergency(text, hold);

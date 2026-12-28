@@ -26,6 +26,19 @@ export const CLAIM_DROPPED_HELP_KEPT: Readonly<Record<string, readonly MemoryOnl
       ],
     },
   ],
+  // A dropped false claim keeps the 911 or 988 clause of its sentence (#6466).
+  CLAIM_KEEPS_HELP_CLAUSE: [
+    {
+      file: 'src/agents/personas/__tests__/claim-keeps-help.test.ts',
+      rows: [
+        'off: the false claim drops its whole sentence, 911 with it, as on main',
+        'on: the false text claim drops and its 911 clause goes out after the honest line',
+        'on with CALL_CLAIM_NEEDS_DIAL: an unbacked call claim drops and its 911 clause stays',
+        'on: an emergency claim keeps its own correction, unchanged',
+        'on: a false claim with no 911 or 988 in its sentence is unchanged',
+      ],
+    },
+  ],
 };
 
 export default CLAIM_DROPPED_HELP_KEPT;
