@@ -18,11 +18,8 @@ vi.mock('../../../../services/scheduling/reminder-repeats.js', async (importOrig
     tagged.push(a);
   }),
 }));
-vi.mock('../../../../services/superhuman/firestore-utils.js', () => ({
-  getFirestoreDb: () => ({}),
-}));
 vi.mock('../../../../memory/firestore-store.js', () => ({
-  getFirestoreStore: () => ({ getDatabase: async () => { throw new Error('no Firestore'); } }), // prettier-ignore
+  getFirestoreStore: () => ({ getDatabase: async () => ({}) }),
 }));
 
 const { advancedReminderDefinitions } = await import('../advanced-reminders.js');

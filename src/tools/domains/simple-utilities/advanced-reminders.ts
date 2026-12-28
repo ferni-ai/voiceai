@@ -381,7 +381,10 @@ const recurringReminderDef: ToolDefinition = ownerMessageTool({
           createdBy: ctx.agentId || 'ferni',
         });
         const when = formatStoredLocalTime(new Date(firstAt), userTimezone);
-        if (repeats.repeatsOn() && (await tagRepeat(userId, first.id, reminder.id, firstAt))) {
+        if (
+          repeats.repeatsOn() &&
+          (await markFirstRepeat(userId, first.id, reminder.id, firstAt))
+        ) {
           return `Saved: "${message}" ${describePattern(recurrencePattern)} at ${formatTime(parsedTime)}, as a message in the Ferni app. The first one is ${when}.`;
         }
         return `Saved: ${when}, one reminder to "${message}", sent as a message in the Ferni app. It does not repeat ${describePattern(recurrencePattern)}: repeating reminders aren't supported yet. Tell them plainly you'll remind them this once but can't do it ${describePattern(recurrencePattern)} yet.`;
@@ -481,7 +484,7 @@ const cancelReminderDef: ToolDefinition = {
 
           match.active = false;
           await saveRecurringReminder(userId, match);
-          if (repeats.repeatsOn()) await untagRepeats(userId, match.id);
+          if (repeats.repeatsOn()) await stopRepeats(userId, match.id);
           return `Cancelled: "${match.message}" (${describePattern(match.pattern)})`;
         }
       },
@@ -561,16 +564,15 @@ function ordinal(n: number): string {
 }
 
 /** REMINDER_REPEATS: mark the first occurrence so the job schedules the next; false if it can't. */
-async function tagRepeat(
+async function markFirstRepeat(
   userId: string,
   reminderId: string,
   ruleId: string,
   at: number
 ): Promise<boolean> {
   try {
-    const { getFirestoreDb } = await import('../../../services/superhuman/firestore-utils.js');
-    const db = getFirestoreDb();
-    if (!db) return false;
+    const { getFirestoreStore } = await import('../../../memory/firestore-store.js');
+    const db = await getFirestoreStore().getDatabase();
     await repeats.tagOccurrence(db, userId, reminderId, ruleId, at);
     return true;
   } catch (error) {
@@ -580,11 +582,10 @@ async function tagRepeat(
 }
 
 /** A cancelled rule's next occurrence, already scheduled, is cancelled too. */
-async function untagRepeats(userId: string, ruleId: string): Promise<void> {
+async function stopRepeats(userId: string, ruleId: string): Promise<void> {
   try {
-    const { getFirestoreDb } = await import('../../../services/superhuman/firestore-utils.js');
-    const db = getFirestoreDb();
-    if (db) await repeats.cancelPendingRepeats(db, userId, ruleId);
+    const { getFirestoreStore } = await import('../../../memory/firestore-store.js');
+    await repeats.cancelPendingRepeats(await getFirestoreStore().getDatabase(), userId, ruleId);
   } catch (error) {
     log.warn({ error: String(error), userId }, "Could not cancel a repeating reminder's next one");
   }

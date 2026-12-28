@@ -6,7 +6,8 @@
  * rules after that, so "every Monday" fired once. With the flag on, each
  * reminder carries its rule's id (`recurringId`), and once the delivery job has
  * settled one (sent, failed or missed; never a text held to a later time) the
- * next occurrence goes on the schedule through createReminder, on the same
+ * next occurrence goes on the schedule through the action gate
+ * (gatedRepeatReminderCreate), on the same
  * channel and address the person chose.
  *
  * The rule's `scheduledThrough` is claimed in a transaction first, so two
@@ -16,13 +17,29 @@
  * @module services/scheduling/reminder-repeats
  */
 
-import type { Firestore } from 'firebase-admin/firestore';
 import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { nextOccurrence, type RecurrencePattern } from './recurrence.js';
-import { createReminder, type ReminderDeliveryMethod } from './reminder-scheduler.js';
+import { gatedRepeatReminderCreate } from '../actions/index.js';
+import type { ReminderDeliveryMethod } from './reminder-scheduler.js';
 
 const log = createLogger({ module: 'ReminderRepeats' });
+
+type RepeatsDb = FirebaseFirestore.Firestore;
+
+/** The few calls the tool's side needs, so any Firestore handle (the memory store's too) fits. */
+export interface RepeatsWriteDb {
+  collection(path: string): { doc(id: string): { collection(name: string): RepeatsCollection } };
+}
+interface RepeatsCollection {
+  doc(id: string): { set(data: unknown, options?: { merge?: boolean }): Promise<unknown> };
+  where(field: string, op: string, value: unknown): RepeatsQuery;
+}
+interface RepeatsQuery {
+  where(field: string, op: string, value: unknown): RepeatsQuery;
+  get(): Promise<{ docs: Array<{ id: string }>; size: number }>;
+}
+const MERGE = { merge: true };
 
 export const repeatsOn = (): boolean => flagOn('REMINDER_REPEATS');
 
@@ -44,24 +61,25 @@ interface RuleDoc {
   scheduledThrough?: number;
 }
 
-const rulesOf = (db: Firestore, owner: string) =>
+const rulesOf = (db: RepeatsDb, owner: string) =>
   db.collection('bogle_users').doc(owner).collection('recurring_reminders');
 
 /** Mark a reminder as one occurrence of a rule, so the job can schedule the next. */
 export async function tagOccurrence(
-  db: Firestore,
+  db: RepeatsWriteDb,
   owner: string,
   reminderId: string,
   recurringId: string,
   scheduledFor: number
 ): Promise<void> {
-  await db.collection('bogle_users').doc(owner).collection('reminders').doc(reminderId).update({ recurringId }); // prettier-ignore
-  await rulesOf(db, owner).doc(recurringId).update({ scheduledThrough: scheduledFor });
+  const user = db.collection('bogle_users').doc(owner);
+  await user.collection('reminders').doc(reminderId).set({ recurringId }, MERGE);
+  await user.collection('recurring_reminders').doc(recurringId).set({ scheduledThrough: scheduledFor }, MERGE); // prettier-ignore
 }
 
 /** After an occurrence is settled, put the rule's next one on the schedule. */
 export async function scheduleNextRepeat(
-  db: Firestore,
+  db: RepeatsDb,
   settled: SettledOccurrence,
   now: Date
 ): Promise<RepeatResult> {
@@ -88,7 +106,7 @@ export async function scheduleNextRepeat(
     return claim;
   }
   const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
-  const created = await createReminder({
+  const createdId = await gatedRepeatReminderCreate({
     userId: owner,
     message: claim.message ?? str(settled.data.message) ?? '',
     scheduledFor: new Date(claim.next),
@@ -99,14 +117,18 @@ export async function scheduleNextRepeat(
     createdBy: str(settled.data.createdBy),
     personaId: str(settled.data.personaId),
   });
-  await db.collection('bogle_users').doc(owner).collection('reminders').doc(created.id).update({ recurringId }); // prettier-ignore
-  log.info({ owner, recurringId, reminderId: created.id, next: claim.next }, 'Repeating reminder: next occurrence scheduled'); // prettier-ignore
+  if (!createdId) {
+    log.warn({ owner, recurringId }, 'Repeating reminder: the action gate refused the next occurrence'); // prettier-ignore
+    return 'stopped';
+  }
+  await db.collection('bogle_users').doc(owner).collection('reminders').doc(createdId).update({ recurringId }); // prettier-ignore
+  log.info({ owner, recurringId, reminderId: createdId, next: claim.next }, 'Repeating reminder: next occurrence scheduled'); // prettier-ignore
   return 'scheduled';
 }
 
 /** A cancelled rule's occurrence already on the schedule is cancelled too. */
 export async function cancelPendingRepeats(
-  db: Firestore,
+  db: RepeatsWriteDb,
   owner: string,
   recurringId: string
 ): Promise<number> {
@@ -116,7 +138,7 @@ export async function cancelPendingRepeats(
     .where('status', '==', 'pending')
     .get();
   await Promise.all(
-    pending.docs.map(async (d) => reminders.doc(d.id).update({ status: 'cancelled' }))
+    pending.docs.map(async (d) => reminders.doc(d.id).set({ status: 'cancelled' }, MERGE))
   );
   return pending.size;
 }
