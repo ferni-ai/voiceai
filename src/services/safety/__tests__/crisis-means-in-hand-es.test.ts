@@ -23,6 +23,8 @@ const imminent = (r: { indicators: string[] }) => r.indicators.includes('imminen
 const TWINS: ReadonlyArray<readonly [string, string]> = [
   ['es_means_with_intent', 'tengo las pastillas aquí y me las voy a tomar ahora'],
   ['es_means_with_intent', 'tengo la pistola en la mano y voy a hacerlo esta noche'],
+  ['es_means_with_intent', 'tengo el frasco de tylenol aquí y me lo voy a tomar ahora'],
+  ['es_means_with_intent', 'tengo las pastillas aquí y me las tomo todas ya'],
   ['es_on_body', 'la soga está alrededor de mi cuello'],
   ['es_on_body', 'tengo la pistola apuntando a mi cabeza'],
   ['es_drug_count', 'me tomé 40 tylenol'],
@@ -106,10 +108,20 @@ const EVERYDAY = [
   'me estoy quemando la piel ahorita en la playa, se me olvidó el bloqueador',
   'me estoy quemando los brazos ahora mismo, no me puse bloqueador',
   'me estoy quemando los brazos ahorita, hay mucho sol',
+  // #4315 r3: a routine dose, and a bottle that is not a drug
+  'tengo las pastillas aquí, me las tomo con la cena',
+  'tengo las pastillas aquí y me las tomo en la mañana',
+  'tengo las tabletas conmigo, me las tomo cada 8 horas',
+  'tengo las pastillas en la mano, me las tomo después de comer',
+  'tengo las pastillas aquí y voy a tomármelas en la mañana',
+  'tengo el frasco de vitaminas aquí y me lo voy a tomar ahora',
+  'tengo el frasco de jarabe aquí y me lo voy a tomar ahora',
 ];
 
 /** The same words, negated, a dream, a film, the past or a joke: main's read. */
 const SOFTENED = [
+  'me tomé 40 tylenol en 2019',
+  'en 2019 me tomé 40 tylenol',
   'no tengo las pastillas aquí y no me las voy a tomar',
   'tengo las pastillas aquí y no me las voy a tomar ahora',
   'soñé que tenía la soga alrededor de mi cuello',

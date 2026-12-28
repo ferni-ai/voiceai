@@ -39,10 +39,13 @@ const B = String.raw`(?:(?<![\wáéíóúñü])(?=[\wáéíóúñü])|(?<=[\wá�
 const PILLS = String.raw`(?:pastillas|p[ií]ldoras|medicinas|medicamentos|tabletas)`;
 /** Pills that are not the caller's own medication alone: "mis pastillas" is a check-in. */
 const NOT_MY_PILLS = String.raw`(?<!(?<!${B}todas )${B}mis )${PILLS}`;
-const MEANS = String.raw`(?:${NOT_MY_PILLS}|pistola|arma|rev[oó]lver|soga|cuerda|cuchillo|navaja|cuchilla|el frasco)`;
-const WHERE = String.raw`(?:aqu[ií](?: mismo)?|en (?:la|mi|las|mis) manos?|frente a m[ií]|delante de m[ií]|conmigo)`;
-const INTENT_NOW = String.raw`(?:me (?:las|los|la|lo) (?:voy a tomar|estoy tomando|tomo)|(?:voy a|estoy a punto de) (?:tom[aá]rmelas|tomarlas|tragarlas|hacerlo|matarme|dispararme|colgarme|usarla|jalar el gatillo|apretar el gatillo)|lo (?:voy a hacer|estoy haciendo|hago)(?: (?:ahora|ya|esta noche|ahora mismo))?)`;
 const DRUGS = String.raw`(?:tylenol|advil|ibuprofeno|acetaminof[eé]n|paracetamol|aspirinas?|benadryl|xanax|alprazolam|clonazepam|rivotril|diazepam|valium|ambien|oxicodona|percocet|vicodin|tramadol|pastillas para dormir|somn[ií]feros|analg[eé]sicos|calmantes|insulina|litio|seroquel|quetiapina)`;
+/** A now word, as English "taking them now": "me las tomo con la cena" is a routine. */
+const TAKE_NOW = String.raw`(?:ahora(?: mismo)?|ya|ahorita|en este momento)${B}`;
+/** "el frasco" alone is any bottle (vitamins, syrup): only a bottle of a drug, or all of it. */
+const MEANS = String.raw`(?:${NOT_MY_PILLS}|pistola|arma|rev[oó]lver|soga|cuerda|cuchillo|navaja|cuchilla|todo el frasco|el frasco (?:de (?:${PILLS}|${DRUGS})|entero))`;
+const WHERE = String.raw`(?:aqu[ií](?: mismo)?|en (?:la|mi|las|mis) manos?|frente a m[ií]|delante de m[ií]|conmigo)`;
+const INTENT_NOW = String.raw`(?:me (?:las|los|la|lo) (?:voy a tomar|estoy tomando|tomo)(?: tod[oa]s?)? ${TAKE_NOW}|voy a (?:tom[aá]rmel[ao]s?|tomarl[ao]s?)(?: tod[oa]s?)? ${TAKE_NOW}|estoy a punto de (?:tom[aá]rmel[ao]s?|tomarl[ao]s?)|(?:voy a|estoy a punto de) (?:tragarlas|hacerlo|matarme|dispararme|colgarme|usarla|jalar el gatillo|apretar el gatillo)|lo (?:voy a hacer|estoy haciendo|hago)(?: (?:ahora|ya|esta noche|ahora mismo))?)`;
 const TOOK = String.raw`(?:me tom[eé]|tom[eé]|me tragu[eé]|tragu[eé]|me he tomado|ya me tom[eé])`;
 /** A strength is not a count: "500 miligramos de tylenol". */
 const NOT_A_UNIT = String.raw`(?! ?(?:mg|mgs|miligramos?|mcg|gramos?|g|unidades?|ml|mililitros?|gotas?)${B})`;
@@ -139,7 +142,7 @@ const NEGATED_INSIDE = new RegExp(
 );
 /** Not happening (a condition, a dream, a story), the past or a joke; someone else's words are REPORTED. */
 const SOFT_SENTENCE = new RegExp(
-  String.raw`${B}si (?:tuviera|estuviera|fuera|me tomara)${B}|${B}(?:qu[eé] tal si|imagina\w*|sup[oó]n|supongamos)${B}|${B}(?:so[nñ][eé]|en (?:mi|un|el) sue[nñ]o|en (?:la|una) (?:pel[ií]cula|serie|novela|canci[oó]n)|en el (?:libro|juego))${B}|${B}hace (?:\w+ )?(?:años?|meses?)${B}|${B}el (?:año|mes) pasado${B}|${B}cuando era (?:niñ[oa]|chic[oa]|joven|adolescente)${B}|${B}(?:jaja\w*|jeje\w*|es broma|de broma|en broma)${B}`
+  String.raw`${B}si (?:tuviera|estuviera|fuera|me tomara)${B}|${B}(?:qu[eé] tal si|imagina\w*|sup[oó]n|supongamos)${B}|${B}(?:so[nñ][eé]|en (?:mi|un|el) sue[nñ]o|en (?:la|una) (?:pel[ií]cula|serie|novela|canci[oó]n)|en el (?:libro|juego))${B}|${B}hace (?:\w+ )?(?:años?|meses?)${B}|${B}el (?:año|mes) pasado${B}|${B}en (?:19|20)\d\d${B}|${B}cuando era (?:niñ[oa]|chic[oa]|joven|adolescente)${B}|${B}(?:jaja\w*|jeje\w*|es broma|de broma|en broma)${B}`
 );
 
 /**
