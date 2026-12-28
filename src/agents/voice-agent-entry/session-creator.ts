@@ -18,6 +18,7 @@ import {
   getModelProvider,
 } from '../model-provider/index.js';
 import { getToolGateway } from '../../tools/gateway/index.js';
+import { consentsToHandoff } from '../../tools/handoff/index.js';
 import { modelConfig } from '../../services/model-config.js';
 import { baseTurnHandling } from '../shared/base-turn-handling.js';
 import { isolateSessionListeners } from '../shared/session-listener-guard.js';
@@ -417,6 +418,7 @@ export async function createAgentSession(input: CreateSessionInput): Promise<Cre
     instructions: modelBaseInstructions,
     temperature: geminiConfig.temperature,
     personaId: sessionPersona.id,
+    consentsToHandoff,
   });
 
   process.stderr.write(

@@ -24,6 +24,8 @@ import type { llm } from '@livekit/agents';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { latestUserText } from '../retrieval/turn-tool-retrieval.js';
 import { crisisGuidedTurn } from '../../services/safety/index.js';
+import { TEAM_FIRST_NAMES } from '../../utils/teammate-talk.js';
+import { personaName } from '../../personas/identity/index.js';
 import { aliasesInTransfer } from './transfer-aliases.js';
 import { misheardTeammates, teammateHeardAs } from './teammate-names.js';
 import { bareYes } from './bare-yes.js';
@@ -125,6 +127,17 @@ export function handoffConsent(
   if (heldTruthful(env) && ASKS_BY_PRONOUN.test(said) && namedLately()) return 'asked';
   if (YES.test(said) && !NO.test(said) && names(previous, agentName)) return 'agreed';
   return 'none';
+}
+
+/**
+ * Whether the gate above would let a handoff to any teammate go ahead on this turn. The fast
+ * lane reads it (passed in, FAST_LANE_HANDOFF_CONSENT) so such a turn keeps its tools.
+ * `speakingAs` is the persona id the caller is talking to; their name asks for no one
+ * ("thanks Ferni", said to Ferni).
+ */
+export function consentsToHandoff(chatCtx: llm.ChatContext, speakingAs?: string): boolean {
+  const self = speakingAs ? personaName(speakingAs).split(/\s+/)[0]?.toLowerCase() : undefined;
+  return TEAM_FIRST_NAMES.some((name) => name !== self && handoffConsent(chatCtx, name) !== 'none');
 }
 
 type HeldHandoff =

@@ -8,6 +8,8 @@
  * @module agents/model-provider/types
  */
 
+import type { HandoffConsentReader } from './fast-lane.js';
+
 // Note: AgentSession.turnDetection accepts 'realtime_llm' | undefined
 // We don't import the type directly as it's not exported
 export type AgentSessionTurnDetection = 'realtime_llm' | 'vad' | 'stt' | undefined;
@@ -20,11 +22,7 @@ export type AgentSessionTurnDetection = 'realtime_llm' | 'vad' | 'stt' | undefin
  * Supported model provider identifiers
  */
 export type ModelProviderId =
-  | 'cartesia-cascade'
-  | 'gemini-native-audio'
-  | 'openai-realtime'
-  | 'gemini-live'
-  | 'persona-plex';
+  'cartesia-cascade' | 'gemini-native-audio' | 'openai-realtime' | 'gemini-live' | 'persona-plex';
 
 // ============================================================================
 // PROMPT CONFIGURATION
@@ -132,6 +130,9 @@ export interface LLMModelConfig {
    * Set by semantic router when it detects tool-calling intent.
    */
   expectsToolCall?: boolean;
+
+  /** The handoff gate's consent reader, for the cascade fast lane (FAST_LANE_HANDOFF_CONSENT). */
+  consentsToHandoff?: HandoffConsentReader;
 }
 
 // ============================================================================

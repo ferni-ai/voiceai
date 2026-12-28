@@ -85,15 +85,14 @@ import { attachSessionEventLog } from './session-event-log.js';
 import { interruptFastPathReply } from './barge-in-soft-pause.js';
 import { micFrameTap } from './self-voice-gate/session-gate.js';
 import { buildEmergencyToolset } from './emergency-toolset.js';
-import { warmupHandoffToolsForSession } from '../../tools/handoff/session-cache.js';
+import { consentsToHandoff, warmupHandoffToolsForSession } from '../../tools/handoff/index.js';
 import {
   getToolsForAgent,
   initializeToolOrchestrator,
   isOrchestratorInitialized,
 } from '../../tools/orchestrator/voice-agent-integration.js';
 import * as toolPolicy from '../../tools/orchestrator/persona-tool-policy.js'; // PERSONA_TOOL_POLICY
-// Tool Gateway (2026 architecture) - tiered loading, predictive prefetch
-import { getToolGateway } from '../../tools/gateway/index.js';
+import { getToolGateway } from '../../tools/gateway/index.js'; // tiered loading, prefetch
 import {
   filterInitialSpawnTools,
   getInitialToolPolicyFromEnv,
@@ -1131,6 +1130,7 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
     instructions: modelBaseInstructions,
     temperature: geminiConfig.temperature,
     personaId: persona.id,
+    consentsToHandoff,
   });
 
   log.info(
