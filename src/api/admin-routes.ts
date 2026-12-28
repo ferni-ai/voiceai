@@ -120,7 +120,7 @@ async function handleGetCallers(
       const data = doc.data();
       return {
         id: doc.id,
-        phoneNumber: maskPhone(data.phoneNumber),
+        phoneNumber: maskPhone(typeof data.phoneNumber === 'string' ? data.phoneNumber : undefined),
         direction: data.direction || 'unknown',
         duration: data.duration || 0,
         outcome: data.outcome || 'unknown',

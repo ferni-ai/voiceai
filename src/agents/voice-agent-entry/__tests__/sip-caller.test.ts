@@ -6,8 +6,7 @@ const info = vi.fn();
 const warn = vi.fn();
 vi.mock('../../../utils/safe-logger.js', () => ({ getLogger: () => ({ info, warn }) }));
 
-const { noteCallerJoined, parseVerStat, readSipCaller } =
-  await import('../sip-caller.js');
+const { noteCallerJoined, parseVerStat, readSipCaller } = await import('../sip-caller.js');
 const { mintPhoneAttestation } = await import('../../../services/identity/phone-attestation.js');
 const { isPhoneListener } = await import('../../shared/performance/phone-voice-profile.js');
 type SipParticipantLike = import('../sip-caller.js').SipParticipantLike;
@@ -275,9 +274,8 @@ describe('noteCallerJoined', () => {
   });
 
   it("tells the room's time-to-first-word watch who the caller is (TTFW_METRIC)", async () => {
-    const { registerTtfwRoom, unregisterTtfwRoom } = await import(
-      '../../shared/time-to-first-word-caller.js'
-    );
+    const { registerTtfwRoom, unregisterTtfwRoom } =
+      await import('../../shared/time-to-first-word-caller.js');
     const room = fakeRoom();
     const bindCaller = vi.fn();
     registerTtfwRoom(room, { bindCaller });

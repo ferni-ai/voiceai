@@ -14,6 +14,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
+// eslint-disable-next-line no-restricted-imports -- no alias for services exists; this path is the one the route test mocks
 import { maskEmail, stripPII } from '../services/privacy-crypto.js';
 import { maskPhone } from '../utils/privacy/phone-mask.js';
 import { recordDataAccess, recordSecurityEvent } from '../services/security-events.js';
