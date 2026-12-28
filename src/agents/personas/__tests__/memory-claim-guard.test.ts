@@ -320,6 +320,34 @@ describe('withMemoryClaimGuard, third review', () => {
   });
 });
 
+describe('withMemoryClaimGuard, final review', () => {
+  it('listening back without specifics is never cut', async () => {
+    for (const reply of [
+      "You said you've been feeling overwhelmed at work.",
+      'You said earlier you were exhausted.',
+      "You said it yourself, you're stronger than you think.",
+    ]) {
+      expect(await spoken([reply], callWith('Work has been crazy, I can not keep up.'))).toBe(
+        reply
+      );
+    }
+  });
+
+  it('a date from a tool grounds the spoken date', async () => {
+    const ctx = callWith('When is my flight?', 'Recalled: nothing yet.');
+    ctx.items.push({ type: 'function_call_output', output: '{"departs":"2027-01-05T08:30"}' });
+    const reply = ['Your flight is on Tuesday, January 5th at 8:30.'];
+    expect(await spoken(reply, ctx)).toBe(reply.join(''));
+  });
+
+  it('asks back "I remember you saying" as a whole question', () => {
+    const claim = memoryClaimOf('I remember you saying Grandma Rosa made tamales.', false);
+    expect(claim && honestMemoryLine(claim)).toBe(
+      'Wait, did you tell me Grandma Rosa made tamales? I might be mixing that up.'
+    );
+  });
+});
+
 describe('honest memory lines', () => {
   const line = (sentence: string): string | undefined => {
     const claim = memoryClaimOf(sentence, false);

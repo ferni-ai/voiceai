@@ -12,8 +12,8 @@
  * Two kinds of sentence:
  * - cited: Ferni says the caller told him ("you told me", "you mentioned", "last
  *   time you said", "I remember you ..."). It stands when its specifics (names,
- *   places, numbers, months, days) are all in the record, or, with no specifics,
- *   when most of its content words are.
+ *   places, numbers, months, days) are all in the record. With none it always stands:
+ *   "you said work has been crazy" is listening back, not a memory to check.
  * - answer: the caller just asked Ferni to recall their own life ("where does my mom
  *   live?", "how did my move go?") and a statement about them ("your ...", "you moved")
  *   carries specifics. Each specific must be in the record without counting the
@@ -56,10 +56,11 @@ const CITED_SAID =
 
 /** "I remember you ...", "I remember your ...": group 1 is you/your, group 2 a "said", group 3 the rest. */
 const CITED_REMEMBER =
-  /\bi remember(?: that)?\s+(you|your)\b\s*((?:said|told me|mentioned)(?:\s+that\b(?!'))?[,\s]*)?(.*)$/i;
+  /\bi remember(?: that)?\s+(you|your)\b\s*((?:said|saying|told me|telling me|mentioned|mentioning)(?:\s+that\b(?!'))?[,\s]*)?(.*)$/i;
 
 /** Agreeing with what was just said ("like you said", "as you mentioned"), not a memory. */
-const AGREEING = /\b(?:like|as) you (?:said|mentioned|put it)\b/i;
+const AGREEING =
+  /\b(?:(?:like|as) you (?:said|mentioned|put it)|you said it(?: yourself)?\b(?! was| is| would))\b/i;
 
 /**
  * A statement about the caller: their things ("your mom"), or what they are or did
@@ -129,20 +130,40 @@ const NUMBER_WORDS = [
   'twelve',
 ];
 
-const STOP = new Set(
-  (
-    'that this with what when where have been were they them their there then than your yours you ' +
-    'about would could should really just like know told said mentioned shared remember time last ' +
-    'other from into over some more much very going doing something thing things before after ' +
-    'because still also maybe even back right sure think thought feel felt want wanted'
-  ).split(' ')
-);
-
 /** A word as the record and a claim both read it: no possessive 's, "14th" as "14". */
 const bare = (word: string): string =>
   word.replace(/'s$/i, '').replace(/^(\d+)(?:st|nd|rd|th)$/i, '$1');
 
-const words = (text: string): string[] => (text.toLowerCase().match(/[a-z0-9']+/g) ?? []).map(bare);
+const MONTH_NAMES = [
+  'january',
+  'february',
+  'march',
+  'april',
+  'may',
+  'june',
+  'july',
+  'august',
+  'september',
+  'october',
+  'november',
+  'december',
+];
+const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+/** A tool's ISO date ("2027-01-05T08:30") as it is spoken: "tuesday january 5 2027 8:30". */
+const spokenDates = (text: string): string =>
+  text.replace(/\b(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/g, (_all, y, m, d, h, min) => {
+    const day = DAY_NAMES[new Date(Date.UTC(Number(y), Number(m) - 1, Number(d))).getUTCDay()];
+    const time = h === undefined ? '' : ` ${Number(h)}:${min}`;
+    return `${day} ${MONTH_NAMES[Number(m) - 1] ?? ''} ${Number(d)} ${y}${time}`;
+  });
+
+const words = (text: string): string[] =>
+  (
+    spokenDates(text)
+      .toLowerCase()
+      .match(/[a-z0-9']+/g) ?? []
+  ).map(bare);
 
 /** The specifics in a sentence: capitalised words past the first, months and days, numbers. */
 export function specificsOf(sentence: string): string[] {
@@ -168,9 +189,6 @@ function inRecord(specific: string, record: Set<string>): boolean {
   if (n < 0 || n >= NUMBER_WORDS.length) return false;
   return record.has(String(n)) || record.has(NUMBER_WORDS[n]);
 }
-
-const contentWords = (text: string): string[] =>
-  words(text).filter((w) => w.length >= 4 && !w.includes("'") && !STOP.has(w));
 
 /** True when the caller asked Ferni to recall something of their own life. */
 export function asksToRecall(callerWords: string): boolean {
@@ -208,12 +226,9 @@ export function memoryClaimOf(sentence: string, selfAsk: boolean): MemoryClaim |
 export function claimGrounded(claim: MemoryClaim, grounding: Grounding): boolean {
   const record = new Set(words(claim.kind === 'answer' ? grounding.beforeAsk : grounding.all));
   if (claim.specifics.length) return claim.specifics.every((s) => inRecord(s, record));
-  if (claim.kind === 'answer') return true;
-  const content = contentWords(claim.said ?? '');
-  if (content.length < 2) return true; // too little to check ("that's been hard")
-  const stems = new Set([...record].map((w) => w.slice(0, 5)));
-  const found = content.filter((w) => stems.has(w.slice(0, 5))).length;
-  return found * 2 >= content.length;
+  // No specifics: a paraphrase of how they feel ("you said work has been crazy") is
+  // listening, not a memory to check.
+  return true;
 }
 
 /** The text of one chat item: a message's words, a tool result's output. */
