@@ -8,6 +8,7 @@
  * @module intelligence/theory-of-mind/after-call
  */
 
+import { flagOn } from '../../config/env-flag.js';
 import { withTimeout } from '../../utils/async.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { type CallSummaryView, type CallTurn, parseReading, readingPrompt } from './extract.js';
@@ -31,7 +32,7 @@ export function theoryOfMindMode(env: Record<string, string | undefined> = proce
 export function mindNotePredictionMode(
   env: Record<string, string | undefined> = process.env
 ): boolean {
-  return env.MIND_NOTE_PREDICTION === 'on';
+  return flagOn('MIND_NOTE_PREDICTION', env);
 }
 
 /** Too little of the caller to read anything from. */
