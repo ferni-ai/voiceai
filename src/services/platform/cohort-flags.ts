@@ -77,6 +77,7 @@ export const COHORT_FLAGS = [
   'FOLLOW_THROUGH_TEXTS',
   // Read when the recall hook and live-call behaviors are built, after applyCallerFlags.
   'FOLLOW_THROUGH_OPENER',
+  'LIVE_VISION_CONTEXT', // likewise, and again at each handoff (live-vision-context.ts)
   'OUTREACH_PONDERED_NOTES',
   // Read at setup, a turn or a handoff, after applyCallerFlags (docs/runbooks/cohort-rollout.md).
   'CALL_WRAP_UP',
