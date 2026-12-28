@@ -30,7 +30,7 @@ const log = createLogger({ module: 'CrisisGate' }); // the gate's own log lines
  * about 4.7 s (grounded release 1.5 s, adjudicator 1.2 s, easing 2 s), on top of the
  * classifier's hold of up to 1 s.
  */
-export const ESCALATION_DEADLINE_MS = 2_500;
+const ESCALATION_DEADLINE_MS = 2_500;
 
 type Decided = Promise<CrisisGateDecision | null>;
 
