@@ -20,7 +20,7 @@ afterEach(() => {
 
 describe('LATENCY_ARM_FLAGS', () => {
   it('unset, blank or off: the treatment is PREEMPT_STABLE_CONTEXT=on, as before', async () => {
-    for (const LATENCY_ARM_FLAGS of [undefined, '', '   ', 'off']) {
+    for (const LATENCY_ARM_FLAGS of [undefined, '', '   ', 'off', 'default']) {
       const env: NodeJS.ProcessEnv = { LATENCY_ARM_PERCENT: '100', LATENCY_ARM_FLAGS };
       expect(await applyCallerFlags(undefined, { env, sessionId: 'session-RM_d-1' })).toEqual([
         'PREEMPT_STABLE_CONTEXT',

@@ -39,14 +39,14 @@ const warned = new Set<string>();
 
 /**
  * The treatment's flags: LATENCY_ARM_FLAGS parsed and checked, or DEFAULT_TREATMENT when it is
- * unset, blank or off. A word that is malformed or fails `accepts` is left out (logged once).
+ * unset, blank, off or default. A word that is malformed or fails `accepts` is left out (logged once).
  */
 export function treatmentFlags(
   env: Record<string, string | undefined> = process.env,
   accepts: ArmFlagCheck = () => true
 ): Record<string, string> {
   const raw = env.LATENCY_ARM_FLAGS?.trim();
-  if (!raw || raw === 'off') return { ...DEFAULT_TREATMENT };
+  if (!raw || raw === 'off' || raw === 'default') return { ...DEFAULT_TREATMENT };
   const out: Record<string, string> = {};
   for (const word of raw.split(/\s+/)) {
     const m = WORD.exec(word);
