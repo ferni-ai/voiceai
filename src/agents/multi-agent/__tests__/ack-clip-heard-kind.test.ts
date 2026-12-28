@@ -50,6 +50,8 @@ vi.mock('../../integrations/tool-ack-clip-wiring.js', () => ({
 const { startTurnSounds } = await import('../live-call-behaviors.js');
 const { onTurnTiming } = await import('../../../speech/output-control/turn-timing.js');
 
+const room = { localParticipant: { publishData: async () => {} } };
+
 const offs: Array<() => void> = [];
 afterEach(() => {
   for (const off of offs.splice(0)) off();
@@ -66,7 +68,7 @@ describe('startTurnSounds with TOOL_ACK_CLIP on', () => {
     const cleanupFunctions: Array<() => void> = [];
     offs.push(() => cleanupFunctions.forEach((f) => f()));
     await startTurnSounds({
-      room: { localParticipant: { publishData: async () => {} } } as never,
+      room: room as never,
       session: session as never,
       sessionId: 'ack-kind-1',
       personaId: () => 'ferni',
