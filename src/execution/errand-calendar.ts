@@ -31,7 +31,7 @@ const neverSent = (why: string): Error =>
   Object.assign(new Error(`errand_calendar_${why}`), { neverSent: true });
 
 /** Adds the booking; throws (never sent) when the errand has no booked slot at that place. */
-export async function addErrandEvent(
+export async function putBookingOnCalendar(
   add: (userId: string, event: BookingEvent) => Promise<{ readonly id: string } | null>,
   e: Errand,
   f: CalendarEffect

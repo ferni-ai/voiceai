@@ -24,7 +24,7 @@ import {
 } from '../services/errands/index.js';
 import type { OwnerReport } from '../services/owner-reports/index.js';
 import { createLogger } from '../utils/safe-logger.js';
-import { addErrandEvent, type BookingEvent } from './errand-calendar.js';
+import { putBookingOnCalendar, type BookingEvent } from './errand-calendar.js';
 import { placeErrandCall, type ErrandCallRequest, type PlacedCall } from './errand-calls.js';
 
 const log = createLogger({ module: 'errand-dispatch' });
@@ -134,7 +134,7 @@ export function errandDispatcher(
       case 'call':
         return deps.placeCall ? placeErrandCall(deps.placeCall, e, f) : notYet(f.kind);
       case 'calendar':
-        return deps.addEvent ? addErrandEvent(deps.addEvent, e, f) : notYet(f.kind);
+        return deps.addEvent ? putBookingOnCalendar(deps.addEvent, e, f) : notYet(f.kind);
       default:
         return notYet(f.kind);
     }
