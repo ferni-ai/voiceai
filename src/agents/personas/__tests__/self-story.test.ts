@@ -49,6 +49,18 @@ const HIS_STORIES = [
   'One time we drove all the way to the coast.',
   'Years ago I was a cook in a diner.',
   'Years ago we used to camp by the lake.',
+  // An irregular past or a perfect form after the subject.
+  'Years ago, I taught kids to swim.',
+  'Last winter I broke my arm.',
+  'One time my dad gave me a knife.',
+  'Years ago we froze in a tent.',
+  'One time I spoke at a funeral.',
+  'One time we sold lemonade on the corner.',
+  "One time I'd driven all night.",
+  "Years ago I'd never seen snow.",
+  "Years ago I've been to Osaka.",
+  "One time we'd gone camping.",
+  "One time I'd been working all night.",
 ];
 
 /** Lines that are not his stories with the flag on. */
@@ -83,6 +95,24 @@ const NOT_HIS = [
   'Last winter, I hope you stayed warm.',
   'Years ago, I remember you said, you lived in Ohio.',
   'Years ago, you told me I was shy.',
+  // Report and thought verbs are not a story, in the past or the perfect.
+  'Years ago, I thought you lived in Ohio.',
+  'One time, I knew you were nervous.',
+  'Years ago, I said you would.',
+  'Last winter, I felt you were sad.',
+  'One time I heard you sing.',
+  "One time I'd say you were right.",
+  "One time I'd come along.",
+  "One time I'd need a map.",
+  "Years ago I'd known you.",
+  "One time I'd heard that.",
+  "Last winter I'd told you.",
+  "Last winter I've been wondering about you.",
+  "Years ago I'd been thinking you lived in Ohio.",
+  "One time I'd been told you were sick.",
+  "Years ago I've decided to quit.",
+  "One time I'd realized you were right.",
+  "Last winter I've noticed you were tired.",
 ];
 
 describe('with SELF_STORY_PAST_NARRATION on', () => {
@@ -122,7 +152,7 @@ const MAIN_SELF_STORY =
 describe("flag off is main's SELF_STORY", () => {
   it('reads every line above exactly as main did', () => {
     const PROBE_LINES = [...HIS_STORIES, ...NOT_HIS];
-    expect(PROBE_LINES).toHaveLength(64);
+    expect(PROBE_LINES).toHaveLength(92);
     for (const env of [{}, { SELF_STORY_PAST_NARRATION: 'off' }]) {
       const got = PROBE_LINES.map((line) => tellsOwnStory(line, env));
       expect(got).toEqual(PROBE_LINES.map((line) => MAIN_SELF_STORY.test(line)));
