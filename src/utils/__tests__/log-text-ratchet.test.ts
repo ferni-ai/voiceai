@@ -125,7 +125,6 @@ const PENDING_3215B: Record<string, string[]> = {
     'name: relationship.name',
     'description: date.description',
   ],
-  'src/tools/domains/life-planning/milestone-proactive.ts': ['milestone: milestone.name'],
   'src/tools/domains/research/superhuman-tools/predictive-modeling.ts': [
     'goal: goal.name',
     'habit: habit.name',
