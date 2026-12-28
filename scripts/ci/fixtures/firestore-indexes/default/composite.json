@@ -307,6 +307,26 @@
     "density": "SPARSE_ALL",
     "fields": [
       {
+        "fieldPath": "status",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "updatedAt",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "ASCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/scheduled_outreach/indexes/CICAgJi2oo0J",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
         "fieldPath": "severity",
         "order": "ASCENDING"
       },
@@ -400,6 +420,50 @@
       }
     ],
     "name": "projects/johnb-2025/databases/(default)/collectionGroups/prospects/indexes/CICAgPjinZAJ",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "status",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "canUndo",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "executedAt",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/audit_log/indexes/CICAgJidyZAJ",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "toolType",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "createdAt",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/items/indexes/CICAgPiDg5EJ",
     "queryScope": "COLLECTION",
     "state": "READY"
   },
@@ -511,6 +575,26 @@
     "density": "SPARSE_ALL",
     "fields": [
       {
+        "fieldPath": "userId",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "startTime",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/sessions/indexes/CICAgNjE1ZcJ",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
         "fieldPath": "baseline_id",
         "order": "ASCENDING"
       },
@@ -608,6 +692,26 @@
       }
     ],
     "name": "projects/johnb-2025/databases/(default)/collectionGroups/family_messages/indexes/CICAgLiqiZwJ",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "domain",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "createdAt",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/life_theses/indexes/CICAgLjzmZ0J",
     "queryScope": "COLLECTION",
     "state": "READY"
   },
@@ -795,6 +899,26 @@
     "density": "SPARSE_ALL",
     "fields": [
       {
+        "fieldPath": "processedAt",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "endTime",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "ASCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/meeting_outcomes/indexes/CICAgPiwooEK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
         "fieldPath": "lead_id",
         "order": "ASCENDING"
       },
@@ -859,6 +983,26 @@
     "density": "SPARSE_ALL",
     "fields": [
       {
+        "arrayConfig": "CONTAINS",
+        "fieldPath": "subjectKeys"
+      },
+      {
+        "fieldPath": "updatedAt",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/activity/indexes/CICAgJid1oEK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
         "fieldPath": "sponsorUserId",
         "order": "ASCENDING"
       },
@@ -872,6 +1016,30 @@
       }
     ],
     "name": "projects/johnb-2025/databases/(default)/collectionGroups/sponsored_identities/indexes/CICAgJjW2oEK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "ruleId",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "status",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "createdAt",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "ASCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/action_executions/indexes/CICAgNi754EK",
     "queryScope": "COLLECTION",
     "state": "READY"
   },
@@ -939,6 +1107,26 @@
     "density": "SPARSE_ALL",
     "fields": [
       {
+        "fieldPath": "approved",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "createdAt",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/founder_stories/indexes/CICAgLjzg4IK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
         "fieldPath": "contactName",
         "order": "ASCENDING"
       },
@@ -952,6 +1140,26 @@
       }
     ],
     "name": "projects/johnb-2025/databases/(default)/collectionGroups/communication_events/indexes/CICAgNiEl4IK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "variable",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "timestamp",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "ASCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/causal_timeseries/indexes/CICAgJjnuYIK",
     "queryScope": "COLLECTION",
     "state": "READY"
   },
@@ -1456,6 +1664,30 @@
     "density": "SPARSE_ALL",
     "fields": [
       {
+        "fieldPath": "userId",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "status",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "createdAt",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/concierge_requests/indexes/CICAgPjSpocK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
         "fieldPath": "status",
         "order": "ASCENDING"
       },
@@ -1701,6 +1933,26 @@
       }
     ],
     "name": "projects/johnb-2025/databases/(default)/collectionGroups/pipeline/indexes/CICAgLjKs4kK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "timeframe",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "generatedAt",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/future_self_letters/indexes/CICAgJiMuokK",
     "queryScope": "COLLECTION",
     "state": "READY"
   },
@@ -1991,6 +2243,30 @@
     "density": "SPARSE_ALL",
     "fields": [
       {
+        "arrayConfig": "CONTAINS",
+        "fieldPath": "subjectKeys"
+      },
+      {
+        "fieldPath": "state",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "updatedAt",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/activity/indexes/CICAgLjqoIsK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
         "fieldPath": "scheduleId",
         "order": "ASCENDING"
       },
@@ -2004,6 +2280,26 @@
       }
     ],
     "name": "projects/johnb-2025/databases/(default)/collectionGroups/family_checkin_calls/indexes/CICAgISerosK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "status",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "startDate",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/life_chapters/indexes/CICAgPihxosK",
     "queryScope": "COLLECTION",
     "state": "READY"
   },
@@ -2175,6 +2471,26 @@
     "density": "SPARSE_ALL",
     "fields": [
       {
+        "fieldPath": "state",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "updatedAt",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/activity/indexes/CICAgJi2oo0K",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
         "fieldPath": "status",
         "order": "ASCENDING"
       },
@@ -2275,6 +2591,26 @@
     "density": "SPARSE_ALL",
     "fields": [
       {
+        "fieldPath": "domain",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "recordedAt",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/enough_statements/indexes/CICAgNiG6o0K",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
         "fieldPath": "clientId",
         "order": "ASCENDING"
       },
@@ -2288,6 +2624,26 @@
       }
     ],
     "name": "projects/johnb-2025/databases/(default)/collectionGroups/impact_snapshots/indexes/CICAgISuhY4K",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "status",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "seatExpiresAt",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "ASCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/waitlist/indexes/CICAgNi7mY4K",
     "queryScope": "COLLECTION",
     "state": "READY"
   },
@@ -2328,6 +2684,26 @@
       }
     ],
     "name": "projects/johnb-2025/databases/(default)/collectionGroups/leads/indexes/CICAgPjiwo4K",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "patternType",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "occurrences",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/wisdom_patterns/indexes/CICAgNjEy44K",
     "queryScope": "COLLECTION",
     "state": "READY"
   },
@@ -2571,6 +2947,26 @@
     "density": "SPARSE_ALL",
     "fields": [
       {
+        "fieldPath": "deletedAt",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "createdAt",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/visual_memories/indexes/CICAgPiwtpAK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
         "fieldPath": "outcome",
         "order": "ASCENDING"
       },
@@ -2585,6 +2981,86 @@
     ],
     "name": "projects/johnb-2025/databases/(default)/collectionGroups/ferni_commitments/indexes/CICAgJjWwZAK",
     "queryScope": "COLLECTION_GROUP",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "importance",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "recordedAt",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/legacy_statements/indexes/CICAgJidyZAK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "status",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "endDate",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/items/indexes/CICAgJiM7JAK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "personEmail",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "date",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/meeting_interactions/indexes/CICAgNj78JAK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "status",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "recordedAt",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/wisdom_incubation/indexes/CICAgPiDg5EK",
+    "queryScope": "COLLECTION",
     "state": "READY"
   },
   {
@@ -2960,6 +3436,26 @@
     ],
     "name": "projects/johnb-2025/databases/(default)/collectionGroups/threads/indexes/CICAgNjbq5MK",
     "queryScope": "COLLECTION_GROUP",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "contactId",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "date",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/gift_history/indexes/CICAgLjz55MK",
+    "queryScope": "COLLECTION",
     "state": "READY"
   },
   {
@@ -3401,6 +3897,26 @@
     "density": "SPARSE_ALL",
     "fields": [
       {
+        "fieldPath": "status",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "recordedAt",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/paradoxes/indexes/CICAgNjE1ZcK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
         "fieldPath": "entity_type",
         "order": "ASCENDING"
       },
@@ -3693,6 +4209,26 @@
     "density": "SPARSE_ALL",
     "fields": [
       {
+        "fieldPath": "publisherId",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "date",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "ASCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/publisher_usage/indexes/CICAgISeuZoK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
         "fieldPath": "user_id",
         "order": "ASCENDING"
       },
@@ -3946,6 +4482,46 @@
       }
     ],
     "name": "projects/johnb-2025/databases/(default)/collectionGroups/conversationFeedback/indexes/CICAgPjB95wK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "publisherId",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "timestamp",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/publisher_errors/indexes/CICAgNiG_pwK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "capability",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "timestamp",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "ASCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/bth_production_events/indexes/CICAgLjzmZ0K",
     "queryScope": "COLLECTION",
     "state": "READY"
   },
@@ -4317,6 +4893,26 @@
       }
     ],
     "name": "projects/johnb-2025/databases/(default)/collectionGroups/decision_queue/indexes/CICAgISu458K",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "userId",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "createdAt",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/feature_votes/indexes/CICAgNi7_Z8K",
     "queryScope": "COLLECTION",
     "state": "READY"
   },
