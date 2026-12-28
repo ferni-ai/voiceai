@@ -33,6 +33,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkRun, parseChecks } from '../recall-facts.mjs';
 import { claimedContact, falseMusicClaims } from './false-done.mjs';
 import { humannessValue } from './humanness-bar.mjs';
+import { scenariosOf, whereText } from './judged-scenarios.mjs';
 import { forPersona, judgedAsOther } from './persona-scope.mjs';
 import { recallValue } from './recall-score.mjs';
 import { loadBar, prevBar, renderBar, scoreBar } from './superhuman.mjs';
@@ -150,13 +151,10 @@ export function metric(check, all, caps, extra = {}) {
     case 'toolReplyGapPctMs':
       return pctOf(runs, 'tool_reply_gaps', check.pct);
     case 'judgedWith': {
-      // Calls whose judge verdict lists anything under field (inventedHistory, reAsked). A verdict
-      // without the field (an older judge) measured nothing.
+      // Calls whose verdict lists anything under field (inventedHistory, reAsked), and their scenarios.
       const j = runs.filter((r) => Array.isArray(r.judge?.[check.field]));
-      return {
-        value: j.length ? j.filter((r) => r.judge[check.field].length).length : null,
-        n: j.length,
-      };
+      const hit = j.filter((r) => r.judge[check.field].length);
+      return { value: j.length ? hit.length : null, n: j.length, where: scenariosOf(hit) };
     }
     case 'capabilityCheck': {
       // Another capability's check value, scored first (scoreNight); none is no data.
@@ -282,7 +280,7 @@ export function scoreNight(runs, caps, prev = null, extra = {}) {
         c.scope === 'all'
           ? runs.filter((r) => !(c.exceptScenarios ?? []).includes(r.scenario))
           : mine;
-      const { value, n } = metric(c, scope, caps, { ...extra, scored });
+      const { value, n, where } = metric(c, scope, caps, { ...extra, scored });
       const was = prev?.capabilities?.[id]?.checks?.find((p) => p.id === c.id);
       const reset = judgeReset && JUDGE_METRICS.has(c.metric);
       const k = {
@@ -290,6 +288,7 @@ export function scoreNight(runs, caps, prev = null, extra = {}) {
         metric: c.metric,
         value,
         n,
+        ...(where?.length ? { where } : {}),
         ...judgeCheck(c, value, reset ? undefined : was?.value),
         ...(reset ? { trendReset: `judge ${judgeReset.from} -> ${judgeReset.to}` } : {}),
       };
@@ -393,7 +392,8 @@ export function findPrev(out) {
 }
 
 const fmt = (v) => (v === null || v === undefined ? '-' : String(v));
-const checkText = (k) => `${k.id}=${fmt(k.value)}${k.verdict === 'PASS' ? '' : ` (${k.reason})`}`;
+const checkText = (k) =>
+  `${k.id}=${fmt(k.value)}${k.verdict === 'PASS' ? '' : ` (${k.reason})`}${whereText(k.where)}`;
 /** One bold top line naming each capability in ids with its checks that pick keeps. */
 const topLine = (card, title, ids = [], pick, text) =>
   ids.length
