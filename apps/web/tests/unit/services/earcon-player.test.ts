@@ -70,6 +70,7 @@ class FakeAudioContext {
 const procedural = vi.hoisted(() => ({
   routedTo: null as unknown,
   handoffs: [] as string[],
+  cameoRises: 0,
 }));
 vi.mock('../../../src/services/procedural-sounds.service.js', () => ({
   proceduralSounds: {
@@ -81,6 +82,9 @@ vi.mock('../../../src/services/procedural-sounds.service.js', () => ({
     },
     playHandoffSound: async (personaId: string) => {
       procedural.handoffs.push(personaId);
+    },
+    playCameoArrive: async () => {
+      procedural.cameoRises += 1;
     },
   },
   playProceduralSound: async () => {},
@@ -99,6 +103,7 @@ beforeEach(() => {
   made.gains = [];
   procedural.routedTo = null;
   procedural.handoffs = [];
+  procedural.cameoRises = 0;
   fetched.length = 0;
   vi.stubGlobal('AudioContext', FakeAudioContext);
   vi.stubGlobal(
@@ -199,6 +204,24 @@ describe('earcon output, flag on', () => {
     expect(procedural.routedTo).toBe(handoff);
     expect(handoff?.connected).toEqual([master]);
     expect(handoff?.gain.value).toBeCloseTo(Math.pow(10, (HANDOFF_TRIM_DB.maya ?? 0) / 20));
+  });
+
+  it('plays the memory chime as the soft cameo rise, trimmed under the call moments', async () => {
+    turnOn();
+    const { playMemoryChime, MEMORY_CHIME_TRIM_DB } = await import(
+      '../../../src/services/earcon-player.js'
+    );
+    await app();
+    document.dispatchEvent(new Event('click'));
+
+    await playMemoryChime();
+
+    expect(procedural.cameoRises).toBe(1);
+    const [master, procedurals] = made.gains;
+    expect(procedural.routedTo).toBe(procedurals);
+    expect(procedurals?.connected).toEqual([master]);
+    expect(MEMORY_CHIME_TRIM_DB).toBeLessThan(0);
+    expect(procedurals?.gain.value).toBeCloseTo(Math.pow(10, MEMORY_CHIME_TRIM_DB / 20));
   });
 });
 

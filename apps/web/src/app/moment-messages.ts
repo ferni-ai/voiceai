@@ -9,11 +9,16 @@
  * links and long numbers; this side only refuses anything that isn't a short
  * plain string.
  *
+ * With the sound director and the memoryChime switch on, a shown moment also
+ * asks for the memory chime, which plays at the next quiet moment or not at
+ * all (services/sound-director.ts).
+ *
  * @module app/moment-messages
  */
 
 import { t } from '../i18n/index.js';
 import type { DataMessage } from '../types/events.js';
+import { requestMemoryChime } from '../services/sound-director.js';
 import { moments } from '../ui/moments/index.js';
 import { createLogger } from '../utils/logger.js';
 
@@ -40,7 +45,9 @@ export function momentText(message: DataMessage): string | null {
 export function handleMomentMessage(message: DataMessage): boolean {
   if (message.type !== MOMENT_MESSAGE_TYPE) return false;
   const text = momentText(message);
-  if (text) moments.whisper(text, { type: 'info' });
-  else log.debug({ kind: message['kind'] }, 'Moment not shown');
+  if (text) {
+    moments.whisper(text, { type: 'info' });
+    void requestMemoryChime();
+  } else log.debug({ kind: message['kind'] }, 'Moment not shown');
   return true;
 }

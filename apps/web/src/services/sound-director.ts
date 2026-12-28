@@ -16,6 +16,13 @@
  * within MIN_EARCON_GAP_MS of the last one, and on a rejoin after a drop.
  * One saved Sound setting turns every engine off.
  *
+ * With the memoryChime switch on as well, a fourth, quieter note marks a
+ * memory Ferni just kept (a `ferni_moment` remembered message): it waits for
+ * a quiet moment, at most MEMORY_CHIME_WAIT_MS, and plays at most
+ * MAX_MEMORY_CHIMES_PER_CALL times. It is an earcon like the others (decision
+ * D5: four a call, 20 s apart, never over talking), and it never takes the
+ * last one, which stays for the goodbye.
+ *
  * Off by default: the soundDirector switch in config/motion-flags.ts (a
  * browser override or a build value). Off, every request passes and nothing
  * here changes what plays.
@@ -25,7 +32,7 @@
 
 import { isMotionFlagOn } from '../config/motion-flags.js';
 import { createLogger } from '../utils/logger.js';
-import { installEarconUnlock, playEarcon, type Earcon } from './earcon-player.js';
+import { installEarconUnlock, playEarcon, playMemoryChime, type Earcon } from './earcon-player.js';
 
 const log = createLogger('SoundDirector');
 
@@ -35,6 +42,12 @@ export const MAX_EARCONS_PER_CALL = 4;
 export const MIN_EARCON_GAP_MS = 20_000;
 /** A call that starts this soon after a drop is the same call coming back. */
 export const REJOIN_WINDOW_MS = 120_000;
+export const MAX_MEMORY_CHIMES_PER_CALL = 2;
+/** How long a memory chime waits for nobody to be speaking before it is dropped. */
+export const MEMORY_CHIME_WAIT_MS = 8_000;
+/** How long the room must stay quiet before the chime plays (a breath between sentences is not enough). */
+export const MEMORY_CHIME_QUIET_MS = 500;
+const MEMORY_CHIME_POLL_MS = 250;
 
 /** Which engine asks: sound.ui, audio.service, the Ferni audio engine, persona-magic. */
 export type SoundEngine = 'ui' | 'effects' | 'brand' | 'magic';
@@ -95,6 +108,8 @@ export interface SoundDirector {
   callStarting(): void;
   /** The call dropped on its own; its end is silent and a quick retry is a rejoin. */
   callDropped(): void;
+  /** Whether a memory chime may play now. An allowed chime counts against the call's earcons. */
+  allowMemoryChime(): boolean;
 }
 
 interface CallState {
@@ -102,6 +117,7 @@ interface CallState {
   goodbyePlayed: boolean;
   played: number;
   droppedAt: number | null;
+  memoryChimes: number;
 }
 
 const freshCall = (): CallState => ({
@@ -109,6 +125,7 @@ const freshCall = (): CallState => ({
   goodbyePlayed: false,
   played: 0,
   droppedAt: null,
+  memoryChimes: 0,
 });
 
 export function createSoundDirector(deps: SoundDirectorDeps): SoundDirector {
@@ -150,6 +167,21 @@ export function createSoundDirector(deps: SoundDirectorDeps): SoundDirector {
     callDropped() {
       call.droppedAt = deps.now();
     },
+    allowMemoryChime() {
+      const name = 'memory-chime';
+      if (call.droppedAt !== null) return deny('ui', name, 'dropped');
+      if (call.goodbyePlayed) return deny('ui', name, 'after-goodbye');
+      if (call.memoryChimes >= MAX_MEMORY_CHIMES_PER_CALL) return deny('ui', name, 'chime-budget');
+      // The last earcon of the call stays for the goodbye.
+      if (call.played >= MAX_EARCONS_PER_CALL - 1) return deny('ui', name, 'budget');
+      const now = deps.now();
+      if (now - lastEarconAt < MIN_EARCON_GAP_MS) return deny('ui', name, 'too-soon');
+      if (deps.isSpeaking()) return deny('ui', name, 'speech');
+      call.memoryChimes += 1;
+      call.played += 1;
+      lastEarconAt = now;
+      return true;
+    },
   };
 }
 
@@ -189,6 +221,41 @@ export function installSoundDirector(wiring: SoundDirectorWiring): void {
   installEarconUnlock(isSoundDirectorOn);
   wiring.onConnectionState((state) => {
     if (state === 'connecting') director.callStarting();
+  });
+}
+
+export function isMemoryChimeOn(): boolean {
+  return isSoundDirectorOn() && isMotionFlagOn('memoryChime');
+}
+
+/**
+ * Ferni just kept a memory: play the memory chime at the next quiet moment,
+ * or not at all. Does nothing unless both the sound director and the
+ * memoryChime switch are on and Sound is on. Resolves true when it played.
+ */
+export function requestMemoryChime(): Promise<boolean> {
+  if (!isMemoryChimeOn() || !isSoundOn()) return Promise.resolve(false);
+  const startedAt = Date.now();
+  let quietSince: number | null = null;
+  return new Promise((resolve) => {
+    const tick = (): void => {
+      const now = Date.now();
+      if (roomHasSpeech(getSpeechRoom())) quietSince = null;
+      else quietSince ??= now;
+      if (quietSince !== null && now - quietSince >= MEMORY_CHIME_QUIET_MS) {
+        const allowed = isSoundOn() && director.allowMemoryChime();
+        if (allowed) void playMemoryChime();
+        resolve(allowed);
+        return;
+      }
+      if (now - startedAt >= MEMORY_CHIME_WAIT_MS) {
+        log.debug('Sound held back', { engine: 'ui', name: 'memory-chime', reason: 'no-quiet' });
+        resolve(false);
+        return;
+      }
+      setTimeout(tick, MEMORY_CHIME_POLL_MS);
+    };
+    tick();
   });
 }
 
