@@ -42,6 +42,8 @@ import '../voice-agent-entry/recent-texts-owner-register.js';
 import '../person-flag-register.js';
 // Finished workflows tell their owner (services/owner-reports, DONE_REPORTS).
 import '../../services/outreach/owner-report-register.js';
+// Calendar reads treat event titles as data (CALENDAR_TITLE_GUARD); unregistered, every title is "An event".
+import '../../services/coach-media/calendar-title-guard-register.js';
 // What a caller asks Ferni to remember, written where recall reads it (REMEMBER_TO_RECALL).
 import '../remembered-fact-store-register.js';
 
