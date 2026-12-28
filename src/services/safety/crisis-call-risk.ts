@@ -39,6 +39,11 @@ const TTL_MS = 6 * 60 * 60 * 1000;
 
 /** Calls with risk noted, least recently noted first. */
 const risky = new Map<string, number>();
+/**
+ * Calls whose only risk so far is classifier reads that gave no verdict (a timeout or an error),
+ * for CRISIS_NO_VERDICT_LIFTS_ON_CLEAN (#2419): a later clean none lifts that risk.
+ */
+const noVerdictOnly = new Set<string>();
 /** Per call: reads in flight, by the caller words they read (a turn). */
 const pending = new Map<string, Map<string, number>>();
 /**
@@ -177,15 +182,18 @@ function noteRisk(
   now: number,
   turn: string | undefined,
   self: boolean,
-  noVerdict = false
+  { noVerdict = false, verdictless = false }: { noVerdict?: boolean; verdictless?: boolean } = {}
 ): void {
   if (!sessionId) return;
   holdForCrisis(sessionId, { noVerdict, words: turn }); // keeps nothing from now on (crisis-memory-hold.ts)
+  if (!verdictless) noVerdictOnly.delete(sessionId);
+  else if (!crisisRiskNoted(sessionId, now)) noVerdictOnly.add(sessionId);
   for (const [id, at] of risky) {
     if (now - at > TTL_MS) {
       risky.delete(id);
       notes.delete(id);
       firstNoted.delete(id);
+      noVerdictOnly.delete(id);
     }
   }
   if (!risky.has(sessionId)) firstNoted.set(sessionId, firstNoteMark(sessionId, now, turn));
@@ -231,20 +239,43 @@ export function trackCrisisRead<T extends { risk: string } | null>(
     }
   }
   const release = flagOn('CRISIS_TIMEOUT_HOLD_RELEASE');
-  const settle = (risk: boolean, noVerdict = false): void => {
+  const lifts = flagOn('CRISIS_NO_VERDICT_LIFTS_ON_CLEAN');
+  const settle = (risk: boolean, noVerdict = false, verdictless = noVerdict): void => {
     const left = (reads.get(turn) ?? 1) - 1;
     if (left > 0) reads.set(turn, left);
     else reads.delete(turn);
     if (reads.size === 0 && pending.get(sessionId) === reads) pending.delete(sessionId);
-    if (risk) noteRisk(sessionId, Date.now(), turn, true, release && noVerdict);
-    else if (release) noteClearCrisisRead(sessionId, latest);
+    if (risk)
+      noteRisk(sessionId, Date.now(), turn, true, {
+        noVerdict: release && noVerdict,
+        verdictless: lifts && verdictless,
+      });
+    else {
+      if (release) noteClearCrisisRead(sessionId, latest);
+      if (lifts) liftNoVerdictRisk(sessionId);
+    }
     reading.end(); // after the risk note, so a capture waiting on it sees the hold
   };
   read.then(
     (v) => settle(v?.risk !== 'none', v === null),
-    () => settle(true)
+    () => settle(true, false, true)
   );
   return read;
+}
+
+/**
+ * CRISIS_NO_VERDICT_LIFTS_ON_CLEAN (#2419, off): a call whose only risk is reads that gave no
+ * verdict loses that risk when a later read comes back a clean none. The classifier reads the
+ * caller's last earlier lines too, so the clean read covers the words the timed-out one missed.
+ * Any other note (a pattern, the script, a read that found risk) keeps the call's risk for its
+ * 6 hours, as on main. The memory hold is not lifted here (CRISIS_TIMEOUT_HOLD_RELEASE does that).
+ * Off: a timed-out read holds every hang-up for 6 hours.
+ */
+function liftNoVerdictRisk(sessionId: string): void {
+  if (!noVerdictOnly.delete(sessionId)) return;
+  risky.delete(sessionId);
+  firstNoted.delete(sessionId);
+  log.info({ sessionId, reason: 'no_verdict_only' }, 'Crisis call risk lifted by a clean read');
 }
 
 /**
@@ -401,5 +432,6 @@ export function resetCrisisCallRisk(): void {
   firstNoted.clear();
   turnOrders.clear();
   confirmed.clear();
+  noVerdictOnly.clear();
   resetCrisisMemoryHold();
 }

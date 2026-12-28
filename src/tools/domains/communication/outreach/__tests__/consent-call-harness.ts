@@ -32,10 +32,10 @@ const def = (id: string): ToolDefinition => ({
     return tool as never;
   },
 });
-const spec = (what: string): ConfirmSpec => ({
+const spec = (what: string, errand?: string): ConfirmSpec => ({
   prepare: async (args) => ({
     args: { ...args, phoneNumber: DAD },
-    readBack: `${what} to Dad at 555-123-0002, right now`,
+    readBack: `${what} to Dad at 555-123-0002${errand ? ` ${errand}` : ''}, right now`,
   }),
 });
 
@@ -51,10 +51,11 @@ export interface LiveCall {
   otherTool: (callId: string) => void;
 }
 
-export function liveCall(toolId = 'callOnBehalf', what = 'a call'): LiveCall {
+/** errand: what the call is for, as the read-back says it ("to tell him I land at 2:40"). */
+export function liveCall(toolId = 'callOnBehalf', what = 'a call', errand?: string): LiveCall {
   const session = { agentState: 'listening' };
   const on = outreachConfirmListeners(session, () => true);
-  const tool = withOutreachConfirmation(def(toolId), spec(what)).create({
+  const tool = withOutreachConfirmation(def(toolId), spec(what, errand)).create({
     userId: 'owner-1',
     agentId: 'ferni',
     agentDisplayName: 'Ferni',

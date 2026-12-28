@@ -164,6 +164,13 @@ export class MusicPlayerBase {
     return this.state.isPlaying ? this.state.currentTrack : null;
   }
 
+  /** Drops every queued track (the playing one is untouched); returns how many were dropped. */
+  clearQueue(): number {
+    const dropped = this.state.queue.length;
+    this.state.queue = [];
+    return dropped;
+  }
+
   addToQueue(track: MusicTrack): void {
     this.state.queue.push(track);
     log.debug({ track: track.name }, 'Added to queue');
