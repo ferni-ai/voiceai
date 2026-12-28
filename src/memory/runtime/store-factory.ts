@@ -7,6 +7,7 @@
 
 import { getLogger } from '../../utils/safe-logger.js';
 import type { MemoryStore } from '../store.js';
+import { isDeployedHost } from './deployed-host.js';
 
 /** Storage backend type. */
 export type StoreType = 'memory' | 'firestore' | 'postgres';
@@ -22,7 +23,7 @@ export function detectStoreType(): StoreType {
     return explicit;
   }
 
-  if (process.env.NODE_ENV === 'production') {
+  if (isDeployedHost()) {
     if (process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT) {
       return 'firestore';
     }

@@ -20,6 +20,7 @@ import { embed } from '../embeddings.js';
 import { getFirestoreVectorStore, type FirestoreVectorStore } from '../firestore-vector-store.js';
 import { getMemoryMetricsCollector } from '../memory-metrics.js';
 import { isOk } from '../result.js';
+import { isDeployedHost } from '../runtime/deployed-host.js';
 import { getRetrievalExplainer } from './retrieval-explanations.js';
 import {
   getVectorStore,
@@ -46,9 +47,8 @@ export function getActiveStore(): AnyVectorStore {
 
   // Fallback: try to detect which store to use
   const storeType = process.env.MEMORY_STORE_TYPE;
-  const isProduction = process.env.NODE_ENV === 'production';
 
-  if (storeType === 'firestore' || (isProduction && process.env.GOOGLE_CLOUD_PROJECT)) {
+  if (storeType === 'firestore' || (isDeployedHost() && process.env.GOOGLE_CLOUD_PROJECT)) {
     return getFirestoreVectorStore();
   }
 

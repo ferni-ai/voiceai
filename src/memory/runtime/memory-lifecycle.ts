@@ -11,6 +11,7 @@ import type { FirestoreVectorStore } from '../firestore-vector-store.js';
 import { indexAllPersonaContent, setActiveVectorStore } from '../semantic-rag.js';
 import type { MemoryStore } from '../store.js';
 import type { VectorStore } from '../vector-store.js';
+import { isDeployedHost } from './deployed-host.js';
 import {
   createStore,
   detectStoreType,
@@ -130,7 +131,7 @@ async function doInitializeMemorySystem(config?: MemorySystemConfig): Promise<Me
   const storeType = config?.storeType || detectStoreType();
   const usePersistentVectors =
     config?.usePersistentVectors ??
-    (storeType === 'firestore' || process.env.NODE_ENV === 'production');
+    (storeType === 'firestore' || isDeployedHost());
   const skipInit = config?.skipFirestoreInit === true;
 
   const store = config?.store || (await createStore(storeType, skipInit));
