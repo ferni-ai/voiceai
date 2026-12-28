@@ -31,8 +31,9 @@ import {
 // default, not through flagOn: flagOn loads the flag manifest and with it every flag file, and
 // the safe logger is imported by modules whose import graph is checked (follow-through plan.test).
 import { type Env, flagValueOn } from '../config/env-flag-value.js';
-import { LOG_ERROR_CLASS_ONLY } from '../config/flags/LOG_ERROR_CLASS_ONLY.js';
-import { LOG_ERROR_TEXT_LOCAL } from '../config/flags/LOG_ERROR_TEXT_LOCAL.js';
+
+// Each flag file's default, written in (utils may not import a flag file); a test pins them.
+const FLAG_DEFAULT = { LOG_ERROR_CLASS_ONLY: 'off', LOG_ERROR_TEXT_LOCAL: 'off' } as const;
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
@@ -44,8 +45,8 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
  */
 function errorTextAllowed(env: Env = process.env): boolean {
   try {
-    if (!flagValueOn(env.LOG_ERROR_CLASS_ONLY, LOG_ERROR_CLASS_ONLY.default)) return true;
-    if (!flagValueOn(env.LOG_ERROR_TEXT_LOCAL, LOG_ERROR_TEXT_LOCAL.default)) return false;
+    if (!flagValueOn(env.LOG_ERROR_CLASS_ONLY, FLAG_DEFAULT.LOG_ERROR_CLASS_ONLY)) return true;
+    if (!flagValueOn(env.LOG_ERROR_TEXT_LOCAL, FLAG_DEFAULT.LOG_ERROR_TEXT_LOCAL)) return false;
     const url = env.LIVEKIT_URL;
     return typeof url === 'string' && url !== '' && LOCAL_HOSTS.has(new URL(url).hostname);
   } catch {

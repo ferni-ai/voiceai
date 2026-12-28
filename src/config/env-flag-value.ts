@@ -4,7 +4,8 @@
  * env-flag.ts reads every flag through this file, so there is one vocabulary for "on". A module
  * that must not load the flag manifest uses it directly: the manifest imports every flag file,
  * and the safe logger (error-text.ts) is imported by modules whose import graph is checked
- * (follow-through plan.test). Such a module passes the default from the flag's own file.
+ * (follow-through plan.test). Such a module passes the flag file's default, written in where a
+ * layer may not import the flag file, with a test pinning the two equal.
  *
  * @module config/env-flag-value
  */

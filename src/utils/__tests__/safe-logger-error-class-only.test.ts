@@ -12,6 +12,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.unmock('../safe-logger.js'); // the real logger and its sink, not setup.ts's stub
 import { createLogger, getLogger } from '../safe-logger.js';
 import { redactErrorValue } from '../error-text.js';
+import { flagValueOn } from '../../config/env-flag-value.js';
+import { LOG_ERROR_CLASS_ONLY } from '../../config/flags/LOG_ERROR_CLASS_ONLY.js';
+import { LOG_ERROR_TEXT_LOCAL } from '../../config/flags/LOG_ERROR_TEXT_LOCAL.js';
 
 const NAME = /odalys|fenwick/i;
 const SAID = 'no contact named Odalys Fenwick';
@@ -88,6 +91,13 @@ describe('when an error may keep its text', () => {
     vi.stubEnv('LOG_ERROR_TEXT_LOCAL', 'true');
     vi.stubEnv('LIVEKIT_URL', 'ws://localhost:7880');
     expect(redactErrorValue(error)).toMatchObject({ message: SAID });
+  });
+
+  // error-text.ts writes the two defaults in (a utils module may not import a flag file)
+  it('an unset flag reads as its own flag file says', () => {
+    expect(keepsText({})).toBe(!flagValueOn(undefined, LOG_ERROR_CLASS_ONLY.default));
+    const local = { LOG_ERROR_CLASS_ONLY: 'true', LIVEKIT_URL: 'ws://localhost:7880' };
+    expect(keepsText(local)).toBe(flagValueOn(undefined, LOG_ERROR_TEXT_LOCAL.default));
   });
 });
 
