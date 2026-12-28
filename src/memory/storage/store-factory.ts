@@ -19,7 +19,7 @@ let initializationPromise: Promise<MemoryStore> | null = null;
  * Get the active memory store
  *
  * Selection priority:
- * 1. Firestore (if GOOGLE_CLOUD_PROJECT is set in production)
+ * 1. Firestore (in production or on Cloud Run, with GOOGLE_CLOUD_PROJECT or K_SERVICE)
  * 2. Postgres (if DATABASE_URL is set)
  * 3. In-memory (fallback for development)
  */
@@ -47,14 +47,17 @@ export async function getStore(): Promise<MemoryStore> {
 }
 
 async function initializeStore(): Promise<MemoryStore> {
-  const isProduction = process.env.NODE_ENV === 'production';
+  // A Cloud Run service is deployed even when it isn't production: the dev UI host runs with
+  // NODE_ENV=staging and FIRESTORE_DATABASE=ferni-dev, and kept profiles in memory without this
+  // (lost on restart, so the account read as erased to the consent store).
+  const isDeployed = process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE);
   // Cloud Run sets K_SERVICE; the UI service has no GOOGLE_CLOUD_PROJECT, so without this it
   // served profiles from memory (logged "Using in-memory store") and never reached Firestore.
   const hasGCP = Boolean(process.env.GOOGLE_CLOUD_PROJECT || process.env.K_SERVICE);
   const hasPostgres = Boolean(process.env.DATABASE_URL);
 
   try {
-    if (isProduction && hasGCP) {
+    if (isDeployed && hasGCP) {
       const { getFirestoreStore } = await import('./firestore-store.js');
       storeInstance = getFirestoreStore();
       logger.info('Using Firestore store');
