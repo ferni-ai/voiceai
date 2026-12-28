@@ -57,11 +57,19 @@ export async function ringsWithLiveAgent(
 ): Promise<boolean> {
   const asked = call.reason === USER_REQUESTED_CALL;
   if (!(asked ? flagOn('CALL_USER_LIVE_AGENT') : flagOn('CALL_PROACTIVE_LIVE_AGENT'))) return false;
+  return canRingLive(call.userId, call.phoneNumber);
+}
+
+/**
+ * SIP is configured and `phoneNumber` is the account's verified phone, re-read
+ * here (userReach), so a model-passed number never gets the owner's live agent.
+ */
+export async function canRingLive(userId: string, phoneNumber: string): Promise<boolean> {
   if (!canPlaceCalls()) return false;
-  const { phone } = await userReach(call.userId, 'voice_call', { standingOptIn: false });
-  const dialed = toE164(call.phoneNumber);
+  const { phone } = await userReach(userId, 'voice_call', { standingOptIn: false });
+  const dialed = toE164(phoneNumber);
   if (!phone || !dialed || dialed !== phone) {
-    log.warn({ userId: call.userId, tail: dialed?.slice(-2) }, 'Not the verified phone; no agent');
+    log.warn({ userId, tail: dialed?.slice(-2) }, 'Not the verified phone; no agent');
     return false;
   }
   return true;
