@@ -1,165 +1,77 @@
-# Ferni Voice Native Apps
+# Ferni Client Apps & Portals
 
-Native desktop and mobile applications for Ferni Voice AI - your AI life coach.
+Client applications, web portals, and platform tooling under `apps/`. For repo-wide setup and shipping rules, see [README.md](../README.md) and [AGENTS.md](../AGENTS.md).
 
-## Supported Platforms
+## Active Surfaces
 
-| Platform | Technology | Status |
-|----------|------------|--------|
-| macOS | Electron | Ready |
-| Windows | Electron | Ready |
-| Linux | Electron | Ready |
-| iOS | Native Swift/SwiftUI | Ready |
-| Android | Trusted Web Activity over app.ferni.ai (`android-twa/`) | In progress (Play setup) |
+| Path | Platform / Surface | Stack | CI / Delivery |
+|---|---|---|---|
+| `apps/web/` | Web app (`app.ferni.ai`) | Vite, TypeScript, LiveKit Web SDK | `.github/workflows/deploy-firebase.yml` |
+| `apps/ios-native/` | iPhone, iPad, Apple Watch &amp; Live Activities | Swift 6, SwiftUI, Metal Alive renderer, XcodeGen, 4 SPM packages | `.github/workflows/build-apps.yml`, `ios-testflight.yml` |
+| `apps/android-native/` | Native Android app (`ai.ferni.nativeapp`) | Kotlin, Jetpack Compose, Material 3, LiveKit Android SDK | `.github/workflows/android-native.yml` |
+| `apps/android-twa/` | Android Trusted Web Activity (`ai.ferni.app`) | Bubblewrap / Gradle TWA over `app.ferni.ai` | `.github/workflows/android-twa.yml` |
+| `apps/website/` | Marketing &amp; docs portals (`ferni.ai`, `developers.`, `design.`, `marketplace.`) | Eleventy + shared design tokens | `deploy-firebase.yml`, `deploy-{developers,design-system-site,marketplace}.yml` |
+| `apps/cli/` | Internal `ferni` CLI | TypeScript (`tsx`) | Run from repo root |
+| `apps/async/` | Background async workers | TypeScript, Cloud Run | `ferni deploy async` ([docs/runbooks/deploy.md](../docs/runbooks/deploy.md)) |
 
-## Structure
+Additional experimental or supporting folders (`apps/macos-menubar/`, `apps/rust-audio/`, `apps/rust-perf/`, `apps/vscode-extension/`, `apps/figma-plugin/`, `apps/sonata/`) are outside the primary client path — check each folder's own notes before working in them.
 
-```
-apps/
-├── electron/        # Desktop app (macOS, Windows, Linux)
-├── ios-native/      # Native iOS app (Swift/SwiftUI)
-├── android-twa/     # Android app: the web app in a Trusted Web Activity
-├── web/             # Web frontend (shared with Electron)
-├── macos-menubar/   # macOS menu bar app
-└── README.md
-```
+---
 
-## Quick Start
+## Quick Start by Client
 
-### Desktop (Electron) - macOS, Windows, Linux
+### Web App (`apps/web/`)
+
+Node 22 and pnpm 10 from the repo root:
 
 ```bash
-cd apps/electron
-npm install
-npm start           # Development (connects to Vite dev server)
-npm run build       # Build for current platform
-npm run build:mac   # macOS DMG + ZIP
-npm run build:win   # Windows NSIS + Portable
-npm run build:linux # Linux AppImage + DEB + RPM
+pnpm install
+pnpm -C apps/web dev        # http://localhost:3004
+pnpm -C apps/web test       # Vitest unit suite
+pnpm -C apps/web build      # production Vite bundle
 ```
 
-### iOS (Native SwiftUI)
+### iOS, iPadOS &amp; watchOS (`apps/ios-native/`)
+
+Requires macOS with the Xcode version pinned in `apps/ios-native/.xcode-version` (iOS 26+ deployment target, Swift 6 strict concurrency) and `xcodegen`.
 
 ```bash
 cd apps/ios-native
-open Ferni.xcodeproj
-# Select your device/simulator in Xcode
-# Press Cmd+R to run
+xcodegen generate           # regenerate Ferni.xcodeproj after editing project.yml
+xcodebuild test -project Ferni.xcodeproj -scheme Ferni \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' CODE_SIGNING_ALLOWED=NO
 ```
 
-**Requirements:**
-- Xcode 15+
-- iOS 16+ deployment target
-- LiveKit Swift SDK (via Swift Package Manager)
+See [apps/ios-native/README.md](./ios-native/README.md) and [apps/ios-native/CLAUDE.md](./ios-native/CLAUDE.md) for targets, SPM packages (`FerniKit`, `FerniVoice`, `FerniDesign`, `FerniLink`), `Config/Dogfood.xcconfig`, and TestFlight archive checks.
 
-### Android (Trusted Web Activity)
+### Android Native (`apps/android-native/`)
+
+Requires JDK 17 and Android SDK 36:
+
+```bash
+cd apps/android-native
+./gradlew testDebugUnitTest assembleDebug
+./gradlew -PferniCompanionShell=true assembleDebug
+./gradlew -PferniAndroidSuperpowers=true assembleDebug
+```
+
+### Android TWA (`apps/android-twa/`)
+
+Wraps `https://app.ferni.ai` so web updates ship without a new bundle:
 
 ```bash
 cd apps/android-twa
-./gradlew bundleRelease    # Play bundle (unsigned locally)
+./gradlew bundleRelease     # unsigned locally; see apps/android-twa/README.md
 ```
 
-The app wraps https://app.ferni.ai, so web changes reach Android without a new
-bundle. Signing and Play upload: `apps/android-twa/README.md`. The old native
-Kotlin app was removed; git history keeps it.
+### Website Portals (`apps/website/`)
 
-## Platform-Specific Features
+See [apps/website/CLAUDE.md](./website/CLAUDE.md) for local dev servers, Playwright verification, Lighthouse budgets, and `pnpm tokens:sync`.
 
-| Feature | Electron | iOS Native |
-|---------|----------|------------|
-| WebRTC/LiveKit | Full | Native SDK |
-| Haptics | N/A | Native UIKit |
-| System Tray | Yes | N/A |
-| Background Audio | Yes | AVAudioSession |
-| Auto-update | electron-updater | App Store |
-| Code Signing | Notarization | Apple |
-| Error Tracking | Sentry | Sentry |
-| Portrait Lock | N/A | Yes |
-| 7-Layer Avatar | Canvas | SwiftUI |
+---
 
-## Native App Architecture
+## Shared Backend &amp; Design System
 
-### iOS (apps/ios-native/)
-
-```
-FerniVoice/
-├── Models/
-│   ├── Persona.swift           # 6 personas with colors
-│   ├── VoiceState.swift        # State machine
-│   └── TranscriptMessage.swift # Chat message model
-├── Services/
-│   ├── LiveKitSession.swift    # LiveKit integration
-│   └── VoiceCallService.swift  # Audio session management
-├── Views/
-│   ├── ContentView.swift       # Main view
-│   ├── VoiceCallView.swift     # Call interface
-│   └── Components/             # Reusable UI
-└── Utils/
-    └── HapticManager.swift     # Haptic feedback
-```
-
-## Backend Connection
-
-The iOS app connects to the same backend as the web app (Android runs the web app itself):
-
-| Endpoint | Purpose |
-|----------|---------|
-| `GET /health` | Health check |
-| `GET /token` | Get LiveKit token |
-
-Data channel messages (JSON):
-- `handoff_request` - Request persona switch
-- `handoff_started` - Server starting handoff
-- `handoff_complete` - Handoff finished
-- `emotion_event` - Avatar emotion trigger
-
-## Persona Colors
-
-From `design-system/tokens/colors.json`:
-
-| Persona | Color | Hex |
-|---------|-------|-----|
-| Ferni | Sage Green | #4a6741 |
-| Maya | Rose/Terracotta | #a67a6a |
-| Alex | Slate Blue | #5a6b8a |
-| Jordan | Coral | #c4856a |
-| Peter | Ocean Teal | #3a6b73 |
-| Nayan | Warm Brown | #9a7b5a |
-
-## Build Pipeline
-
-For CI/CD, the GitHub Actions workflow builds all platforms:
-
-```bash
-# Triggered on version tags (v*) or manual dispatch
-# See .github/workflows/build-apps.yml
-```
-
-## Distribution
-
-### macOS (Electron)
-
-1. Code sign with Developer ID: `export CSC_LINK=path/to/cert.p12`
-2. Notarize with Apple: set `APPLE_ID` and `APPLE_APP_SPECIFIC_PASSWORD`
-3. Build: `npm run build:mac`
-4. Output: `dist/Voice AI-*.dmg`
-
-### Windows (Electron)
-
-1. Get code signing certificate (EV recommended for SmartScreen)
-2. Set environment: `$env:CSC_LINK = "path\to\cert.pfx"`
-3. Build: `npm run build:win`
-4. Output: `dist/Voice AI Setup-*.exe`
-
-### Linux (Electron)
-
-1. Build: `npm run build:linux`
-2. Output: `dist/Voice AI-*.AppImage`, `*.deb`, `*.rpm`
-
-### iOS (Native)
-
-1. Open in Xcode: `open apps/ios-native/Ferni.xcodeproj`
-2. Select your signing team
-3. Archive: Product → Archive
-4. Distribute to App Store or TestFlight
-
+- **API &amp; Voice**: Web, iOS, and Android share the Cloud Run UI/API server (`src/servers/api/index.ts`, `/token`, `/health`, `/api/*`) and LiveKit Cloud voice rooms.
+- **Design Tokens**: Single source of truth in `design-system/tokens/*.json` (Zen Garden light &amp; Night Ink / Cedar Night dark). After editing tokens, run `pnpm tokens:sync` from the repo root; never hand-edit `*.generated.*` files.
+- **Standing Decisions**: Every client enforces [docs/decisions/register.md](../docs/decisions/register.md) (`D1`–`D10`, including zero `"AI"` labels inside the apps).

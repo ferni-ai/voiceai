@@ -1,12 +1,10 @@
 # Infrastructure Configuration
 
-DDoS protection and Cloud Run scaling configurations.
+DDoS protection configuration.
 
 ## Files
 
 - `cloud-armor-policy.yaml` - GCP Cloud Armor WAF rules for DDoS protection
-- `cloudrun-service-ui.yaml` - Cloud Run scaling config for UI server
-- `cloudrun-service-agent.yaml` - Cloud Run scaling config for voice agent
 
 ## Deploy Cloud Armor (requires External Load Balancer)
 
@@ -42,17 +40,14 @@ gcloud compute backend-services update ferni-backend \
 # See: https://cloud.google.com/load-balancing/docs/https/setting-up-https-serverless
 ```
 
-## Deploy Cloud Run with Scaling Limits
+## Deploying services
 
-```bash
-# UI Server
-gcloud run services replace infra/cloudrun-service-ui.yaml \
-  --region=us-central1
-
-# Voice Agent
-gcloud run services replace infra/cloudrun-service-agent.yaml \
-  --region=us-central1
-```
+Services do not deploy from this directory. The voice agent ships to LiveKit
+Cloud through the deploy-agent skill
+([`.claude/skills/deploy-agent/SKILL.md`](../.claude/skills/deploy-agent/SKILL.md));
+the UI/API server ships to Cloud Run from `main` through
+`.github/workflows/deploy-production.yml`. See
+[docs/runbooks/deploy.md](../docs/runbooks/deploy.md).
 
 ## Quick Alternative (No Load Balancer)
 

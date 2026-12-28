@@ -109,10 +109,10 @@ export class DeclarationCache {
       return cached;
     }
     const converted = this.convert(toolCtx);
-    const declarations = arrival
-      ? inArrivalOrder(converted, toolCtx)
-      : canonical
-        ? canonicalizeDeclarations(converted)
+    const declarations = canonical
+      ? canonicalizeDeclarations(converted)
+      : arrival
+        ? inArrivalOrder(converted, toolCtx)
         : stable
           ? essentialFirst(converted)
           : converted;
@@ -184,6 +184,20 @@ export async function sharedDeclarationCache(): Promise<DeclarationCache | null>
     convert ? new DeclarationCache(convert) : null
   );
   return shared;
+}
+
+/**
+ * Pre-populate the shared declaration LRU for `toolCtx` during greeting playback
+ * so Turn 1 hits cached OpenAPI schemas instead of converting Zod tools inline.
+ */
+export async function prewarmSharedDeclarations(
+  toolCtx: llm.ToolContext | undefined,
+  env: Record<string, string | undefined> = process.env
+): Promise<number> {
+  if (!toolCtx || Object.keys(toolCtx.functionTools).length === 0) return 0;
+  const cache = await sharedDeclarationCache();
+  if (!cache) return 0;
+  return cache.declarationsFor(toolCtx, env).length;
 }
 
 type ChatOptions = Parameters<google.LLM['chat']>[0];

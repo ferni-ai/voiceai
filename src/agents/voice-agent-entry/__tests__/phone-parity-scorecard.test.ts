@@ -159,14 +159,14 @@ describe('phone vs app parity scorecard', () => {
     expect(Object.values(await scored('app')).every(Boolean)).toBe(true);
   });
 
-  it('a recognised phone caller is named and dated, but gets no local time or turn-1 prefetch', async () => {
+  it('a recognised phone caller is named, dated, and gets turn-1 prefetch, but no local time', async () => {
     const row = await scored('phone, signed A');
     expect(row['account identified (memory, profile)']).toBe(true);
     expect(row['greeting uses their name']).toBe(true);
     expect(row['greeting knows time of day']).toBe(false);
     expect(row['prompt has their local time']).toBe(false);
     expect(row['memories dated in their zone']).toBe(true);
-    expect(row['turn-1 commitments prefetched']).toBe(false);
+    expect(row['turn-1 commitments prefetched']).toBe(true);
   });
 
   it('an unsigned call from the same number gets nothing from the account', async () => {

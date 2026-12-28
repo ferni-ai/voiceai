@@ -65,6 +65,7 @@ vi.mock('@google-cloud/firestore', () => ({
 vi.mock('../../token/oauth/wearables.js', () => ({
   isProviderConfigured: () => true,
   buildAuthUrl: (p: string, state: string) => `https://${p}.example/authorize?state=${state}`,
+  awaitPKCEWrite: vi.fn(async () => undefined),
   exchangeCode: vi.fn(async () => ({ access_token: 'w', refresh_token: 'r', expires_at: 1 })),
   saveTokens: saved.wearable,
 }));

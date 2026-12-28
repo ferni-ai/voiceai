@@ -13,7 +13,25 @@
 import { getProfileStore } from '../../memory/profile-store.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import type { MemoryStore } from '../../memory/store.js';
+import type {
+  SharedBudget,
+  SharedGoal,
+  SharedMilestone,
+  TeamContext,
+  TeamHandoff,
+  TeamMember,
+  TeamProject,
+} from '../../types/team-coordination-types.js';
 import type { UserProfile } from '../../types/user-profile.js';
+
+export type {
+  SharedBudget,
+  SharedGoal,
+  SharedMilestone,
+  TeamContext,
+  TeamHandoff,
+  TeamMember,
+};
 
 // ============================================================================
 // TYPES - LIFE MILESTONES
@@ -81,13 +99,7 @@ export type LifeGoalCategory =
   | 'fun';
 
 export type GoalTimeframe =
-  | 'daily'
-  | 'weekly'
-  | 'monthly'
-  | 'quarterly'
-  | 'annual'
-  | 'multi-year'
-  | 'life';
+  'daily' | 'weekly' | 'monthly' | 'quarterly' | 'annual' | 'multi-year' | 'life';
 
 export interface LifeGoal {
   id: string;
@@ -129,11 +141,7 @@ export interface LifeGoal {
 // ============================================================================
 
 export type RetirementStyle =
-  | 'early-retirement'
-  | 'traditional'
-  | 'semi-retirement'
-  | 'encore-career'
-  | 'flexible';
+  'early-retirement' | 'traditional' | 'semi-retirement' | 'encore-career' | 'flexible';
 
 export interface RetirementPlan {
   id: string;
@@ -281,73 +289,7 @@ export interface MilestoneBudget {
 // TYPES - TEAM COORDINATION
 // ============================================================================
 
-export type TeamMember = 'jordan' | 'maya' | 'alex' | 'nayan-patel' | 'peter-john';
-
-export interface TeamContext {
-  id: string;
-  userId: string;
-  activeProject?: TeamProject;
-  sharedGoals: SharedGoal[];
-  sharedMilestones: SharedMilestone[];
-  sharedBudgets: SharedBudget[];
-  pendingHandoffs: TeamHandoff[];
-  completedHandoffs: TeamHandoff[];
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-export interface TeamProject {
-  id: string;
-  name: string;
-  type: 'milestone' | 'goal' | 'event' | 'purchase' | 'financial';
-  leadTeamMember: TeamMember;
-  supportingMembers: TeamMember[];
-  status: 'planning' | 'in-progress' | 'review' | 'completed';
-  context: Record<string, unknown>;
-}
-
-export interface SharedGoal {
-  id: string;
-  title: string;
-  category: string;
-  jordanMilestoneId?: string;
-  jordanGoalId?: string;
-  timeline?: string;
-  financialTarget?: number;
-  currentSavings?: number;
-  mayaBudgetId?: string;
-  alexCalendarId?: string;
-  status: 'active' | 'on-track' | 'at-risk' | 'completed';
-}
-
-export interface SharedMilestone {
-  id: string;
-  name: string;
-  jordanMilestoneId: string;
-  targetDate?: Date;
-  mayaBudgetId?: string;
-  alexEventId?: string;
-  teamNotes: string[];
-}
-
-export interface SharedBudget {
-  id: string;
-  name: string;
-  totalBudget: number;
-  allocated: Record<string, number>;
-  spent: number;
-  linkedMilestoneId?: string;
-}
-
-export interface TeamHandoff {
-  id: string;
-  fromMember: TeamMember;
-  toMember: TeamMember;
-  reason: string;
-  context: Record<string, unknown>;
-  timestamp: Date;
-  acknowledged: boolean;
-}
+// Team coordination types live in L2 `types/team-coordination-types.ts` and are re-exported above.
 
 // ============================================================================
 // EXTENDED USER DATA INTERFACE

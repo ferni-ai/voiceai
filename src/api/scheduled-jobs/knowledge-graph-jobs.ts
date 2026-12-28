@@ -86,13 +86,28 @@ export async function handleKnowledgeGraphConsolidation(res: ServerResponse): Pr
           { getAdminFirestore },
           { firestoreOntologyConceptStore },
           { runWeeklyConceptEvolution },
+          { loadUserConceptObservations },
         ] = await Promise.all([
           import('../../utils/firebase-admin-app.js'),
           import('../../memory/ontology/adapters/firestore/index.js'),
           import('../../memory/ontology/use-cases/index.js'),
+          import('./ontology-job-mappers.js'),
         ]);
-        const conceptStore = firestoreOntologyConceptStore(getAdminFirestore());
-        const evoResult = await runWeeklyConceptEvolution(conceptStore, { observations: [] });
+        const adminDb = getAdminFirestore();
+        const conceptStore = firestoreOntologyConceptStore(adminDb);
+        const observations = [];
+        const userIds = Array.isArray(result.processedUserIds) ? result.processedUserIds : [];
+        for (const uid of userIds) {
+          try {
+            observations.push(...(await loadUserConceptObservations(adminDb, uid)));
+          } catch (userReadErr) {
+            log.warn(
+              { error: userReadErr instanceof Error ? userReadErr.message : 'unknown' },
+              'Skipped ontology concept observations for user after read error'
+            );
+          }
+        }
+        const evoResult = await runWeeklyConceptEvolution(conceptStore, { observations });
         if (evoResult.ok) {
           conceptEvolution = {
             clustersEvaluated: evoResult.clustersEvaluated,
@@ -109,7 +124,8 @@ export async function handleKnowledgeGraphConsolidation(res: ServerResponse): Pr
     }
 
     const durationMs = Date.now() - startTime;
-    log.info({ ...result, durationMs }, 'Knowledge graph consolidation completed');
+    const { processedUserIds: _processedUserIds, ...logStats } = result;
+    log.info({ ...logStats, durationMs }, 'Knowledge graph consolidation completed');
 
     sendJson(res, 200, {
       success: true,

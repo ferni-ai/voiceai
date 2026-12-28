@@ -1,0 +1,5 @@
+{
+  "exported": ["COMPANION_READ_CHARS", "inputForRead"],
+  "screened": ["COMPANION_READ_CHARS", "inputForRead"],
+  "previouslyScreened": ["COMPANION_READ_CHARS", "inputForRead"]
+}

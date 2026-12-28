@@ -7,7 +7,7 @@
  * @module naturalness/combine-adjustments
  */
 
-import type { CombinedTtsAdjustments, ContextInjection } from './types.js';
+import type { CombinedTtsAdjustments, NaturalnessContextInjection } from './types.js';
 
 // ============================================================================
 // CONFIGURATION
@@ -158,7 +158,9 @@ export function combineAdjustments(sources: SourceAdjustments[]): CombinedTtsAdj
 /**
  * Merge context injections, prioritizing by priority score
  */
-export function mergeContextInjections(injections: ContextInjection[]): ContextInjection[] {
+export function mergeContextInjections(
+  injections: NaturalnessContextInjection[]
+): NaturalnessContextInjection[] {
   // Filter out non-injections and sort by priority
   return injections
     .filter((i) => i.shouldInject && i.context.length > 0)

@@ -11,7 +11,7 @@
  */
 
 import { breakTag } from '../../ssml/cartesia.js';
-import { normalizePersonaId } from '../persona-phrases.js';
+import { normalizePersonaId } from '../persona-phrases/helpers.js';
 
 // ============================================================================
 // DEPRECATED: STATIC PHRASE POOLS

@@ -1,5 +1,5 @@
 {
-  "exported": ["buildWellbeingContext"],
-  "screened": ["buildWellbeingContext"],
+  "exported": [],
+  "screened": [],
   "previouslyScreened": ["buildWellbeingContext"]
 }

@@ -17,7 +17,7 @@ export const PERSONA_NAME = {
   jordan: 'Jordan',
   nayan: 'Nayan',
 } as const;
-export type PersonaId = keyof typeof PERSONA_NAME;
+type PracticeViewPersonaId = keyof typeof PERSONA_NAME;
 
 const ATTRIBUTION_KEY = {
   notes: 'practiceView.attribution.notes',
@@ -30,14 +30,18 @@ const ATTRIBUTION_KEY = {
 export type Attribution = keyof typeof ATTRIBUTION_KEY;
 
 /** "Peter found" style label; the client uppercases it in CSS. */
-export function attribute(locale: SupportedLocale, persona: PersonaId, verb: Attribution): string {
+export function attribute(
+  locale: SupportedLocale,
+  persona: PracticeViewPersonaId,
+  verb: Attribution
+): string {
   return tFor(locale, ATTRIBUTION_KEY[verb], { persona: PERSONA_NAME[persona] });
 }
 
 /** Event titles are matched on these (English) keywords to pick a note. */
 const EVENT_CONTEXT_RULES: ReadonlyArray<{
   words: string[];
-  persona: PersonaId;
+  persona: PracticeViewPersonaId;
   verb?: Attribution;
   key: string;
 }> = [
@@ -66,7 +70,7 @@ const EVENT_CONTEXT_RULES: ReadonlyArray<{
   },
 ];
 
-const CATEGORY_ATTRIBUTION: Record<string, [PersonaId, Attribution]> = {
+const CATEGORY_ATTRIBUTION: Record<string, [PracticeViewPersonaId, Attribution]> = {
   health: ['maya', 'notices'],
   wellness: ['maya', 'notices'],
   work: ['jordan', 'suggests'],
@@ -80,7 +84,7 @@ const CATEGORY_ATTRIBUTION: Record<string, [PersonaId, Attribution]> = {
 };
 
 /** Monday-Friday day insights, indexed by Date.getDay(). */
-const WEEKDAY_INSIGHT: Record<number, { key: string; persona?: PersonaId }> = {
+const WEEKDAY_INSIGHT: Record<number, { key: string; persona?: PracticeViewPersonaId }> = {
   1: { key: 'practiceView.dayInsight.freshStart', persona: 'jordan' },
   2: { key: 'practiceView.dayInsight.buildMomentum', persona: 'maya' },
   3: { key: 'practiceView.dayInsight.midWeek', persona: 'ferni' },
@@ -171,7 +175,7 @@ export function getDayInsight(
 ): { insight: string; persona?: string } {
   const dayOfWeek = date.getDay();
   const hour = new Date().getHours();
-  const pick = (key: string, persona?: PersonaId) => ({
+  const pick = (key: string, persona?: PracticeViewPersonaId) => ({
     insight: tFor(locale, key),
     persona: persona && PERSONA_NAME[persona],
   });

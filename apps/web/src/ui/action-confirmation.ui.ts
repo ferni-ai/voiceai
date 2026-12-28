@@ -59,7 +59,7 @@ interface ActionConfirmationCallbacks {
 let container: HTMLElement | null = null;
 let pendingActions: PendingAction[] = [];
 let callbacks: ActionConfirmationCallbacks = {};
-let countdownIntervals: Map<string, number> = new Map();
+const countdownIntervals: Map<string, number> = new Map();
 /** Overlay host: the action in front of the reader, and the ones waiting behind it. */
 let current: { id: string; dialog: DialogHandle } | null = null;
 let waiting: PendingAction[] = [];

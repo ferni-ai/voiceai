@@ -24,8 +24,8 @@ final class FirstMinuteAppTests: XCTestCase {
     /// them, so everyone is asked again. Update both constants together.
     func testConsentWordingAndVersionChangeTogether() {
         let digest = SHA256.hash(data: Data(ConsentView.body.utf8)).map { String(format: "%02x", $0) }.joined()
-        XCTAssertEqual(ConsentStore.currentVersion, "2026-10-19")
-        XCTAssertEqual(digest.prefix(16), "35f85465386a57d9", "wording changed: bump ConsentStore.currentVersion, then update this digest")
+        XCTAssertEqual(ConsentStore.currentVersion, "2026-12-19")
+        XCTAssertEqual(digest.prefix(16), "130ebe605ac599ef", "wording changed: bump ConsentStore.currentVersion, then update this digest")
     }
 
     /// Ferni speaks for himself about his notes; the provider sentence stays
@@ -33,6 +33,6 @@ final class FirstMinuteAppTests: XCTestCase {
     func testConsentIsInFerniVoice() {
         XCTAssertTrue(ConsentView.body.contains("I keep notes from our talks so I can remember you."))
         XCTAssertFalse(ConsentView.body.contains("so it can remember you"))
-        XCTAssertTrue(ConsentView.body.hasPrefix("When you talk with Ferni, your voice and what you say are sent to companies that help Ferni hear, think and speak: Google (Gemini), Anthropic (Claude), Cartesia (speech) and LiveKit (the call itself). They process it to answer you."))
+        XCTAssertTrue(ConsentView.body.hasPrefix("When you talk with Ferni, your voice and what you say are sent to companies that help Ferni hear, think and speak: Google (Gemini), Anthropic (Claude), OpenAI (fallback), Cartesia (speech) and LiveKit (the call itself). They process it to answer you."))
     }
 }

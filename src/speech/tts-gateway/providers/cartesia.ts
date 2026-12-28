@@ -103,15 +103,52 @@ function buildCartesiaRestHeaders(apiKey: string, env: Env = process.env): Recor
   );
 }
 
+const activeProviders = new Set<CartesiaTTSProvider>();
+
+/** Close and release any session-isolated Cartesia WebSockets for a completed call. */
+export function releaseCartesiaSession(sessionId: string): void {
+  for (const provider of activeProviders) {
+    provider.releaseSession(sessionId);
+  }
+}
+
 export class CartesiaTTSProvider implements ITTSProvider {
   readonly name = 'cartesia';
-  // TTS_SOCKET_WARM=on: ping the shared socket and reopen it when it drops (cartesia-socket.ts).
-  private readonly socket = new CartesiaSocket(
-    () => buildWebsocketUrl(process.env.CARTESIA_API_KEY ?? ''),
-    WS_OPEN_TIMEOUT_MS,
-    undefined,
-    flagOn('TTS_SOCKET_WARM') ? DEFAULT_SOCKET_WARMTH : undefined
-  );
+  // TTS_SOCKET_WARM=on: ping sockets and reopen when dropped (cartesia-socket.ts).
+  // Session-keyed pool isolates concurrent calls so one drop never fails all active calls.
+  private readonly socket = this.createSocket();
+  private readonly sessionSockets = new Map<string, CartesiaSocket>();
+
+  constructor() {
+    activeProviders.add(this);
+  }
+
+  private createSocket(): CartesiaSocket {
+    return new CartesiaSocket(
+      () => buildWebsocketUrl(process.env.CARTESIA_API_KEY ?? ''),
+      WS_OPEN_TIMEOUT_MS,
+      undefined,
+      flagOn('TTS_SOCKET_WARM') ? DEFAULT_SOCKET_WARMTH : undefined
+    );
+  }
+
+  private socketForSession(sessionId?: string): CartesiaSocket {
+    if (!sessionId) return this.socket;
+    let s = this.sessionSockets.get(sessionId);
+    if (!s) {
+      s = this.createSocket();
+      this.sessionSockets.set(sessionId, s);
+    }
+    return s;
+  }
+
+  releaseSession(sessionId: string): void {
+    const s = this.sessionSockets.get(sessionId);
+    if (s) {
+      this.sessionSockets.delete(sessionId);
+      s.close();
+    }
+  }
 
   async synthesize(
     text: string,
@@ -303,11 +340,16 @@ export class CartesiaTTSProvider implements ITTSProvider {
    * pushes each sentence as the LLM finishes it, and Cartesia keeps the tone
    * and pacing continuous across them. Put any inline tags on the first push.
    */
-  openReplyStream(voiceId: string, language: () => TTSLanguage = () => 'en'): ReplyStream {
-    // TTS_ALIGNED_TRANSCRIPT: word timings for the captions (word-timings.ts).
-    const timestamps = flagOn('TTS_ALIGNED_TRANSCRIPT');
+  openReplyStream(
+    voiceId: string,
+    language: () => TTSLanguage = () => 'en',
+    sessionId?: string
+  ): ReplyStream {
+    // Request word timings for both aligned captions and TASTE2 boundary truncation
+    // (without timestamps, boundary truncation computes charEnd=0 and wipes history).
+    const timestamps = flagOn('TTS_ALIGNED_TRANSCRIPT') || flagOn('TASTE2_BOUNDARY_TRUNCATION');
     return new CartesiaReplyStream(
-      this.socket,
+      this.socketForSession(sessionId),
       (transcript, more, contextId) => ({
         model_id: CARTESIA_MODEL,
         ...cartesiaPronunciation(),
@@ -330,18 +372,20 @@ export class CartesiaTTSProvider implements ITTSProvider {
    * Open the shared socket ahead of the first chunk so its handshake overlaps
    * the LLM's thinking instead of delaying the first audio. Never throws.
    */
-  prewarm(): void {
+  prewarm(sessionId?: string): void {
     if (!process.env.CARTESIA_API_KEY) return;
-    this.socket
+    this.socketForSession(sessionId)
       .connect()
       .catch((error: unknown) =>
         log.warn({ error: String(error) }, 'Cartesia socket prewarm failed')
       );
   }
 
-  /** Close the shared socket and stop its ping and reopen timers. */
+  /** Close the shared socket and all session-isolated sockets, stopping timers. */
   close(): void {
     this.socket.close();
+    for (const s of this.sessionSockets.values()) s.close();
+    this.sessionSockets.clear();
   }
 
   async isAvailable(): Promise<boolean> {

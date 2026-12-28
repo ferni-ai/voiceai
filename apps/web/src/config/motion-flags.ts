@@ -24,6 +24,10 @@
  * | expressionArbiter | ferni:expression-arbiter    | VITE_EXPRESSION_ARBITER   |
  * | replyTone         | ferni:reply-tone            | VITE_REPLY_TONE           |
  * | soundDirector     | ferni:sound-director        | VITE_SOUND_DIRECTOR       |
+ * | sidekickActing    | ferni:sidekick-acting       | VITE_SIDEKICK_ACTING      |
+ * | readableCaps      | ferni:readable-caps         | VITE_READABLE_CAPS        |
+ * | welcomeFace       | ferni:welcome-face          | VITE_WELCOME_FACE         |
+ * | moodActing        | ferni:mood-acting           | VITE_MOOD_ACTING          |
  *
  * This is the only place these switches are read
  * (tests/config/motion-flags.test.ts fails on a direct read anywhere else).
@@ -66,6 +70,19 @@ const SWITCHES = {
     key: 'ferni:sound-director',
     build: () => import.meta.env.VITE_SOUND_DIRECTOR,
   },
+  sidekickActing: {
+    key: 'ferni:sidekick-acting',
+    build: () => import.meta.env.VITE_SIDEKICK_ACTING,
+  },
+  readableCaps: {
+    key: 'ferni:readable-caps',
+    build: () => import.meta.env.VITE_READABLE_CAPS,
+  },
+  welcomeFace: {
+    key: 'ferni:welcome-face',
+    build: () => import.meta.env.VITE_WELCOME_FACE,
+  },
+  moodActing: { key: 'ferni:mood-acting', build: () => import.meta.env.VITE_MOOD_ACTING },
 } as const satisfies Record<string, { key: string; build: () => string | undefined }>;
 
 export type MotionFlag = keyof typeof SWITCHES;

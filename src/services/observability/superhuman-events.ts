@@ -87,13 +87,6 @@ export function getSuperhumanActivationView(
 }
 
 /**
- * Clear all superhuman activation events (for testing/admin)
- */
-export function clearSuperhumanActivationEvents(): void {
-  superhumanActivationEvents.length = 0;
-}
-
-/**
  * Get superhuman activation statistics
  */
 export function getSuperhumanActivationStats(): {

@@ -12,7 +12,6 @@ import {
   getActiveWorkflows,
   startExecution,
   completeExecution,
-  failExecution,
   updateExecutionAction,
   type Workflow,
   type WorkflowTrigger,
@@ -25,6 +24,7 @@ import {
   type WorkflowTemplate,
 } from '../stores/workflow-store.js';
 import { executeAction as executeRealAction, type ExecutionContext } from './action-executor.js';
+import { endExecution } from './workflow-end.js';
 
 const log = createLogger({ module: 'workflow-engine' });
 
@@ -338,7 +338,7 @@ export class WorkflowEngine {
     eventData?: Record<string, unknown>
   ): Promise<WorkflowExecution> {
     const execution = await startExecution(this.userId, workflow.id, triggeredBy);
-
+    const run = { workflow, executionId: execution.id, triggeredBy };
     const context: WorkflowContext = {
       userId: this.userId,
       workflowId: workflow.id,
@@ -403,17 +403,17 @@ export class WorkflowEngine {
           });
 
           if (action.onError !== 'continue') {
-            await failExecution(this.userId, execution.id, String(error));
+            await endExecution(completeExecution, this.userId, run, String(error));
             return execution;
           }
         }
       }
 
-      await completeExecution(this.userId, execution.id, 'completed');
+      await endExecution(completeExecution, this.userId, run);
       return execution;
     } catch (error) {
       log.error({ workflowId: workflow.id, error: String(error) }, 'Workflow execution failed');
-      await failExecution(this.userId, execution.id, String(error));
+      await endExecution(completeExecution, this.userId, run, String(error));
       return execution;
     }
   }

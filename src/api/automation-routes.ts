@@ -87,13 +87,16 @@ export async function handleAutomationRoutes(
     // Delete/undo an event (for undo functionality)
     const deleteEventMatch = route.match(/^\/event\/([^/]+)$/);
     if (deleteEventMatch && method === 'DELETE') {
-      const { deleteEvent } = await import('../services/automation/calendar-on-behalf.js');
+      const { gatedCalendarDelete } = await import('../services/actions/index.js');
 
       const eventId = deleteEventMatch[1];
       const url = new URL(req.url || '', `http://${req.headers.host}`);
       const calendarId = url.searchParams.get('calendarId') || 'primary';
 
-      const result = await deleteEvent(userId, eventId, calendarId);
+      const deleted = await gatedCalendarDelete(userId, eventId, calendarId);
+      const result = deleted
+        ? { success: true }
+        : { success: false, error: 'Failed to delete event' };
 
       log.info({ userId, eventId, success: result.success }, 'Event deleted');
 

@@ -18,7 +18,7 @@
 import { createLogger } from '../../../utils/safe-logger.js';
 import { getUnifiedDataLayer } from '../../../services/data-layer/index.js';
 import { BuilderCategory } from '../core/categories.js';
-import { createHintInjection, registerContextBuilder } from '../index.js';
+import { createHintInjection } from '../index.js';
 import type { ContextBuilder, ContextBuilderInput, ContextInjection } from '../core/types.js';
 
 const log = createLogger({ module: 'context:unified-data' });
@@ -249,8 +249,5 @@ const unifiedDataContextBuilder: ContextBuilder = {
   priority: 65, // After basic memory but before advanced
   build: buildUnifiedDataContext,
 };
-
-// Register builder
-registerContextBuilder(unifiedDataContextBuilder);
 
 export { buildUnifiedDataContext, unifiedDataContextBuilder };

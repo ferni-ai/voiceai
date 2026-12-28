@@ -894,3 +894,86 @@ export declare class NapiEmbeddingCache {
   /** Get cache statistics */
   stats(): NapiCacheStats
 }
+export interface NativeAcousticEotInput {
+  terminalF0SlopeHzPerS: number
+  energyTrendDbPerS: number
+  finalSyllableLengthening: number
+  glottalCreakIndex: number
+  hasTrailingInhale: boolean
+  silenceMs: number
+  voicedMs: number
+  textEotProb?: number
+  webrtcRttMs?: number
+  webrtcJitterMs?: number
+  isSip?: boolean
+}
+export interface NativeAcousticEotDecision {
+  probability: number
+  threshold: number
+  endTurn: boolean
+  recommendedWaitMs: number
+  source: string
+  reason: string
+}
+export declare class NativeAcousticEot {
+  constructor(threshold?: number | undefined | null, sipThreshold?: number | undefined | null, onnxModelPath?: string | undefined | null)
+  evaluate(input: NativeAcousticEotInput, trailingPcm?: Float32Array | undefined | null): NativeAcousticEotDecision
+  evaluateAsync(input: NativeAcousticEotInput, trailingPcm?: Float32Array | undefined | null): Promise<NativeAcousticEotDecision>
+  isUsingOnnx(): boolean
+}
+export interface NativeSpeakerVerifyResult {
+  primarySpeakerScore: number
+  isSecondarySpeaker: boolean
+  enrolled: boolean
+  enrolledMs: number
+  usingOnnx: boolean
+}
+export declare class NativeSpeakerVerifier {
+  constructor(minEnrollMs?: number | undefined | null, secondaryThreshold?: number | undefined | null, onnxModelPath?: string | undefined | null)
+  enrollFrame(samples: Int16Array): boolean
+  enrollFrameAsync(samples: Int16Array): Promise<boolean>
+  scoreFrame(samples: Int16Array): NativeSpeakerVerifyResult
+  scoreFrameAsync(samples: Int16Array): Promise<NativeSpeakerVerifyResult>
+  reset(): void
+}
+export interface NativeVapStepInput {
+  callerActivity: number
+  agentActivity: number
+  terminalF0SlopeHzPerS: number
+  energyTrendDbPerS: number
+  finalSyllableLengthening: number
+  hasTrailingInhale: boolean
+  headGestureThinking?: boolean
+  headGestureShake?: boolean
+}
+export interface NativeVapProjection {
+  pNowCaller: number
+  pFutureCaller: number
+  pShift: number
+  pHold: number
+  pBackchannel: number
+  pInterrupt: number
+  speculativeTrigger: boolean
+  backchannelTrigger: boolean
+  entropy: number
+  usingOnnx: boolean
+}
+export declare class NativeVapEngine {
+  constructor(speculativeThreshold?: number | undefined | null, backchannelThreshold?: number | undefined | null, onnxModelPath?: string | undefined | null)
+  step20Ms(input: NativeVapStepInput): NativeVapProjection
+  step20MsFast(input: NativeVapStepInput): NativeVapProjection
+  refreshOnnxAsync(): Promise<boolean>
+  reset(): void
+}
+export interface NativeGroupMixOutput {
+  mixedPcm: Int16Array
+  activeSpeakers: Array<string>
+  ownerRms: number
+  simultaneous: boolean
+}
+export declare class NativeGroupMixer {
+  constructor(owner: string)
+  mixFrame(ownerPcm: Int16Array, guestIds: Array<string>, guestPcms: Array<Int16Array>, atMs: number): NativeGroupMixOutput
+  dominantSpeaker(fromMs: number, toMs: number): string | null
+  reset(): void
+}

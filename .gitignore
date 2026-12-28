@@ -120,6 +120,8 @@ coverage/
 Receipt-*.pdf
 test-reports/
 .nyc_output/
+# vitest's json reporter writes .vitest/json/output.json by default
+.vitest/
 
 # Debug captures & MCP artifacts
 .debug-captures/
@@ -247,3 +249,9 @@ apps/website/ferni-website/style-diff-report/
 # queue, which ignores the union merge driver.
 src/config/flags/index.generated.ts
 src/config/env-read-names.generated.ts
+
+# human-calls.mjs output (real calls): it refuses to write in the repo; this is the backstop
+voiceai-human-calls*/
+
+# Lighthouse CI reports (apps/website/ferni-website/lighthouserc.json)
+.lighthouseci/

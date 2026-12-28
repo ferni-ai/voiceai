@@ -16,6 +16,7 @@ import { forgetDoneNote, forgetForCaller, forgetProblem } from '../../../memory/
 import { keepRemembered, profileForCaller } from '../../../memory/index.js';
 import { memoryToolFlags, updateRemembered } from './honest-memory.js';
 import * as forgetTool from './forget-memory-params.js';
+import { callRecordsAnswer } from './recall-call-records.js';
 // ============================================================================
 // SERVICE TYPES
 // ============================================================================
@@ -147,10 +148,10 @@ export const recallFromMemoryDef: ToolDefinition = {
       }),
       execute: async ({ topic }, { ctx: toolCtx }) => {
         getLogger().info({ agentId: ctx.agentId, topicChars: topic.length }, 'Trying to recall');
-
         const userData = toolCtx.userData as UserData;
+        const records = await callRecordsAnswer(topic, userData.userId ?? ctx.userId, toolCtx);
+        if (records) return records; // a call Ferni was asked to make: never memory (#5573)
         const { services } = userData;
-
         if (services?.userProfile) {
           const profile = await profileForCaller(userData.userId, services.userProfile);
 
@@ -158,7 +159,6 @@ export const recallFromMemoryDef: ToolDefinition = {
             return `From our last conversation, I remember: ${profile.lastConversationSummary}`;
           }
 
-          // Check if they have goals stored
           if (profile.goals && profile.goals.length > 0) {
             const goalSummary = profile.goals.map((g) => g.name).join(', ');
             return `I remember you mentioned these goals: ${goalSummary}`;

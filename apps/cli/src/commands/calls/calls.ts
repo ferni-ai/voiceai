@@ -73,12 +73,14 @@ async function lookupContact(nameQuery: string): Promise<Contact | null> {
       return null;
     }
 
-    const data = await response.json();
+    const data = (await response.json()) as {
+      contacts?: Array<{ name?: string; displayName?: string; phone?: string; phoneNumber?: string }>;
+    };
     if (data.contacts && data.contacts.length > 0) {
       const contact = data.contacts[0];
       return {
-        name: contact.name || contact.displayName,
-        phone: contact.phone || contact.phoneNumber,
+        name: contact.name || contact.displayName || '',
+        phone: contact.phone || contact.phoneNumber || '',
       };
     }
     return null;
@@ -145,7 +147,7 @@ async function initiateCall(options: {
       }),
     });
 
-    const data = await response.json();
+    const data = (await response.json()) as { success?: boolean; callId?: string; error?: string };
 
     if (data.success) {
       return { success: true, callId: data.callId };
@@ -171,7 +173,7 @@ async function getCallStatus(callId: string): Promise<Record<string, unknown> | 
       return null;
     }
 
-    return response.json();
+    return (await response.json()) as Record<string, unknown> | null;
   } catch {
     return null;
   }
@@ -191,7 +193,7 @@ async function listActiveCalls(): Promise<Record<string, unknown>[]> {
       return [];
     }
 
-    const data = await response.json();
+    const data = (await response.json()) as { calls?: Record<string, unknown>[] };
     return data.calls || [];
   } catch {
     return [];

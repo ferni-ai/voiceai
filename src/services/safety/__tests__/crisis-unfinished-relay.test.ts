@@ -97,6 +97,13 @@ describe('isUnfinishedRelay', () => {
     expect(isUnfinishedRelay(line)).toBe(false);
   });
 
+  it('reads at most 14 words: one more filler word and the line is not a relay', () => {
+    const relay = (fillers: number) => `${'um '.repeat(fillers)}can you call my dad and tell him`;
+    expect(relay(6).split(' ')).toHaveLength(14);
+    expect(isUnfinishedRelay(relay(6))).toBe(true);
+    expect(isUnfinishedRelay(relay(7))).toBe(false);
+  });
+
   it('turns on only for the word on', () => {
     expect(unfinishedRelayEnabled({})).toBe(false);
     expect(unfinishedRelayEnabled(OFF)).toBe(false);
@@ -143,6 +150,12 @@ describe('loneImminentGoodbye with a cut-off relay', () => {
   it('keeps the script for a pattern match or a read about someone else', () => {
     expect(lone(CUT_OFF[0], ON, { verdict: { risk: 'imminent', subject: 'other' } })).toBe(false);
     expect(lone(CUT_OFF[0], ON, { verdict: { risk: 'crisis', subject: 'self' } })).toBe(false);
+    const quiet = detectCrisis(CUT_OFF[0], undefined, { recentMessages: EARLIER });
+    expect(quiet.severity === 0 && quiet.indicators.length === 0).toBe(true);
+    expect(lone(CUT_OFF[0], ON, { detection: { ...quiet, severity: 1 } })).toBe(false);
+    expect(lone(CUT_OFF[0], ON, { detection: { ...quiet, indicators: ['a pattern'] } })).toBe(
+      false
+    );
   });
 });
 

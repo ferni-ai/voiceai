@@ -25,4 +25,5 @@ export const firestoreRememberedFactStore: RememberedFactStore = {
     if (failed) throw (failed as PromiseRejectedResult).reason;
     return results.filter((r) => r.status === 'fulfilled').length;
   },
+  getDb: () => getFirestoreDb(),
 };

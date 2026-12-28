@@ -152,7 +152,7 @@ export async function handleAdminFlagsRoutes(
     // POST /api/v1/admin/flags/reload - Force reload
     if (subPath === '/reload' && method === 'POST') {
       const flagsService = getFeatureFlags();
-      void flagsService.reload();
+      await flagsService.reload();
       await refreshFlags();
       sendJSON(res, { success: true, message: 'Flags reloaded' });
       return true;
@@ -248,7 +248,7 @@ export async function handleAdminFlagsRoutes(
         return true;
       }
 
-      const updatedFlag = flagsService.updateFlag(flagId, { enabled: !flag.enabled });
+      const updatedFlag = await flagsService.updateFlag(flagId, { enabled: !flag.enabled });
       log.info({ flagId, enabled: !flag.enabled }, 'Flag toggled via API');
       sendJSON(res, { success: true, flag: updatedFlag });
       return true;

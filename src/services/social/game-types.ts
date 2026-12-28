@@ -16,7 +16,7 @@
  *
  * @module services/social/game-types
  */
-import type { AllGameTypes } from '../games/types.js';
+import type { AllGameTypes } from '../games/index.js';
 
 const MUSIC_GAMES = [
   'name-that-tune',

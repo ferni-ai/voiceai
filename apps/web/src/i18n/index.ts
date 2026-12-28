@@ -249,8 +249,8 @@ async function loadTranslations(locale: SupportedLocale): Promise<void> {
     if (locale !== 'en-US' && !loadedTranslations.has('en-US')) {
       try {
         const enModule = await import('./locales/en-US.json');
-        loadedTranslations.set('en-US', enModule.default as Translations);
-        loadedTranslations.set(locale, enModule.default as Translations);
+        loadedTranslations.set('en-US', enModule.default);
+        loadedTranslations.set(locale, enModule.default);
       } catch {
         // Cannot load any translations
         loadedTranslations.set(locale, {});

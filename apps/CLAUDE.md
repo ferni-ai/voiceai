@@ -145,7 +145,6 @@ cargo build --release --no-default-features  # For pocket-voice crates
 | `apps/sonata/`                                   | NAPI addon crate                 |
 | `src/speech/tts-gateway/providers/sonata.ts`     | TypeScript TTS provider          |
 | `src/speech/tts-gateway/providers/index.ts`      | Provider factory (Sonata only)   |
-| `src/speech/providers/sonata-stt.ts`             | TypeScript STT provider          |
 
 ---
 

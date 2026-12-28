@@ -307,7 +307,7 @@ export function updatePersonaDisplay(persona: PersonaConfig): void {
   if (crisisAffectAllows('sparkle')) addClass(elements.container, 'persona-transitioning');
   playReaction('bounce', PERSONA_SWAP_MAX_MS);
   trackedTimeout(() => {
-    elements?.container && removeClass(elements.container, 'persona-transitioning');
+    if (elements?.container) removeClass(elements.container, 'persona-transitioning');
   }, PERSONA_SWAP_MAX_MS);
 
   showAiRoleLabel(elements.container.querySelector<HTMLElement>('.ai-companion-label'), persona);

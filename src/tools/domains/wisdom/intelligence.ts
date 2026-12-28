@@ -21,9 +21,8 @@ import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { createLogger } from '../../../utils/safe-logger.js';
 import type { Tool, ToolContext, ToolDefinition } from '../../registry/types.js';
+import { trustedUserId } from '../../registry/user-id-guard.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
-
-// Import superhuman services for persistence
 import {
   recordParadox,
   getParadoxes,
@@ -56,9 +55,9 @@ const holdParadoxDef: ToolDefinition = {
         context: z.string().optional().describe('What surfaced this paradox'),
         howLongHeld: z.string().optional().describe('How long they have felt this tension'),
       }),
-      execute: async ({ desire1, desire2, context, howLongHeld }) => {
-        const userId = ctx.userId || 'anonymous';
-        log.info({ userId, desire1, desire2 }, 'Holding paradox');
+      execute: async ({ desire1, desire2, context, howLongHeld }, opts) => {
+        const userId = trustedUserId(ctx, opts);
+        log.info({ userId, d1Len: desire1.length, d2Len: desire2.length }, 'Holding paradox');
 
         // Record this paradox for future reference
         await recordParadox(userId, {
@@ -135,7 +134,7 @@ const mortalityPerspectiveDef: ToolDefinition = {
         ageIfKnown: z.number().optional().describe('User age if known'),
       }),
       execute: async ({ currentConcern, timeframe, ageIfKnown }) => {
-        log.info({ currentConcern, timeframe }, 'Mortality perspective');
+        log.info({ concernLen: currentConcern.length, timeframe }, 'Mortality perspective');
 
         // Calculate some concrete numbers
         const assumedAge = ageIfKnown || 35;
@@ -213,7 +212,7 @@ const generatePersonalKoanDef: ToolDefinition = {
           .describe('Their emotional state'),
       }),
       execute: async ({ stuckPattern, whatTheyveTrieds, emotionalTone }) => {
-        log.info({ stuckPattern, emotionalTone }, 'Generating personal koan');
+        log.info({ patternLen: stuckPattern.length, emotionalTone }, 'Generating personal koan');
 
         // Koans by pattern type
         const koans: Record<string, string[]> = {
@@ -352,8 +351,8 @@ const trackEnoughDef: ToolDefinition = {
           .default(true)
           .describe('True to record new enough, false to check past statements'),
       }),
-      execute: async ({ domain, enoughStatement, isRecording }) => {
-        const userId = ctx.userId || 'anonymous';
+      execute: async ({ domain, enoughStatement, isRecording }, opts) => {
+        const userId = trustedUserId(ctx, opts);
         log.info({ userId, domain, isRecording }, 'Tracking enough');
 
         if (isRecording) {
@@ -431,7 +430,7 @@ const ancestralWisdomDef: ToolDefinition = {
         culturalBackground: z.string().optional().describe('Cultural heritage if known'),
       }),
       execute: async ({ currentChallenge, knownAncestorExperience, culturalBackground }) => {
-        log.info({ currentChallenge }, 'Ancestral wisdom');
+        log.info({ challengeLen: currentChallenge.length }, 'Ancestral wisdom');
 
         let response = `**Ancestral Wisdom**\n\n`;
         response += `You are facing: ${currentChallenge}\n\n`;
@@ -496,9 +495,9 @@ const trackWisdomIncubationDef: ToolDefinition = {
           .default(false)
           .describe('True if checking on incubating items, false if recording new one'),
       }),
-      execute: async ({ question, suggestedDuration, checkIn }) => {
-        const userId = ctx.userId || 'anonymous';
-        log.info({ userId, question, checkIn }, 'Wisdom incubation');
+      execute: async ({ question, suggestedDuration, checkIn }, opts) => {
+        const userId = trustedUserId(ctx, opts);
+        log.info({ userId, questionLen: question.length, checkIn }, 'Wisdom incubation');
 
         if (checkIn) {
           // Check on incubating items

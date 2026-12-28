@@ -14,7 +14,8 @@ import { readCallSummaries } from '../../memory/storage/call-summaries.js';
 import { flagOn } from '../../config/env-flag.js';
 import { sendJson } from './helpers.js';
 import { runNightlyOntologyWires } from './ontology-wires-hook.js';
-import type { PonderJobResult } from '../../intelligence/pondering/ponder-job.js';
+import { runNightlyFrontierConsolidation } from './frontier-sleep-hook.js';
+import type { PonderJobResult } from '../../intelligence/pondering/index.js';
 
 const log = createLogger({ module: 'IntelligenceJobs' });
 
@@ -302,9 +303,28 @@ export async function handlePondering(res: ServerResponse): Promise<void> {
     const { results, ...stats } = await runPonderingJob(db, llm, {
       holders: () => usersWithFlag('PONDERING'),
     });
-    if (flagOn('ONTOLOGY_COMPOUNDING_WIRES')) {
+    if (flagOn('ONTOLOGY_COMPOUNDING_WIRES') || flagOn('FRONTIER_COGNITIVE_LOOP')) {
+      await import('../../services/outreach/minor-care-background-read.js');
+      const [{ backgroundHeld }, { loadActiveOntologyMoments }] = await Promise.all([
+        import('../../utils/minor-care-background-hold.js'),
+        import('./ontology-job-mappers.js'),
+      ]);
       for (const item of results) {
-        await runNightlyOntologyWires({ userId: item.uid, predictions: [] });
+        try {
+          const minorHeld = await backgroundHeld(item.uid);
+          if (flagOn('ONTOLOGY_COMPOUNDING_WIRES')) {
+            const predictions = minorHeld ? [] : await loadActiveOntologyMoments(db, item.uid);
+            await runNightlyOntologyWires({ userId: item.uid, predictions, minorHeld });
+          }
+          if (flagOn('FRONTIER_COGNITIVE_LOOP')) {
+            await runNightlyFrontierConsolidation({ userId: item.uid, minorHeld }, db);
+          }
+        } catch (wireErr) {
+          log.warn(
+            { error: wireErr instanceof Error ? wireErr.message : 'unknown' },
+            'Skipped nightly ontology or frontier wires for user after error'
+          );
+        }
       }
     }
     const durationMs = Date.now() - startTime;

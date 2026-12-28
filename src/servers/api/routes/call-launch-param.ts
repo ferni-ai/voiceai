@@ -12,7 +12,7 @@
  */
 
 import { flagOn, type Env } from '../../../config/env-flag.js';
-import type { FollowUpStore } from '../../../services/follow-through/ports.js';
+import type { FollowUpStore } from '../../../services/follow-through/index.js';
 import { parseCallLaunch, type CallLaunch } from '../../../types/call-launch.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 

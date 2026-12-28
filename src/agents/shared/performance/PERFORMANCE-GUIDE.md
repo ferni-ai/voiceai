@@ -2,60 +2,11 @@
 
 > **Target Latency**: < 200ms response time for voice interactions
 
-This module implements 6 key performance optimizations for the Ferni voice agent.
+This module implements 5 key performance optimizations for the Ferni voice agent.
 
 ---
 
-## 1. Parallel Executor
-
-**File**: `parallel-executor.ts`
-
-Runs independent operations concurrently with dependency awareness.
-
-### Usage
-
-```typescript
-import { ParallelExecutor, parallelCollect } from './parallel-executor.js';
-
-// Complex dependency graph
-const executor = new ParallelExecutor<ContextInjection[]>();
-
-executor.add({
-  id: 'safety',
-  execute: () => buildSafetyInjections(ctx),
-  priority: 0, // Highest priority - runs first
-  critical: true, // Failure blocks dependents
-});
-
-executor.add({
-  id: 'emotional',
-  execute: () => buildEmotionalContext(ctx),
-  dependsOn: ['safety'], // Waits for safety to complete
-});
-
-executor.add({
-  id: 'memory',
-  execute: () => buildMemoryContext(ctx),
-  // No dependencies - runs in parallel with safety
-});
-
-const { results, totalDurationMs, failedCount } = await executor.execute();
-
-// Simple parallel collection
-const { successes, errors } = await parallelCollect([
-  () => fetchUserProfile(userId),
-  () => fetchUserPreferences(userId),
-  () => fetchUserHistory(userId),
-]);
-```
-
-### Impact
-- Reduces turn processing time by 30-50% for independent operations
-- Automatic timeout handling prevents hanging
-
----
-
-## 2. Firestore Connection Pool
+## 1. Firestore Connection Pool
 
 **File**: `firestore-pool.ts`
 
@@ -106,7 +57,7 @@ console.log(`Hit rate: ${metrics.hitRate}, Avg latency: ${metrics.avgLatencyMs}m
 
 ---
 
-## 3. Response Streaming
+## 2. Response Streaming
 
 **File**: `response-streaming.ts`
 
@@ -157,7 +108,7 @@ const lookahead = new LookaheadBuffer(
 
 ---
 
-## 4. Edge Cache
+## 3. Edge Cache
 
 **File**: `edge-cache.ts`
 
@@ -202,7 +153,7 @@ await warmCommonCaches();
 
 ---
 
-## 5. WebSocket Keep-Alive
+## 4. WebSocket Keep-Alive
 
 **File**: `websocket-keepalive.ts`
 
@@ -253,7 +204,7 @@ console.log(`Avg latency: ${state.avgLatencyMs}ms`);
 
 ---
 
-## 6. Batch Analytics
+## 5. Batch Analytics
 
 **File**: `batch-analytics.ts`
 
@@ -311,7 +262,6 @@ Here's how to integrate all optimizations into the voice agent:
 
 ```typescript
 import {
-  ParallelExecutor,
   getFirestorePool,
   ResponseStreamProcessor,
   getPersonaBundleCache,
@@ -344,17 +294,6 @@ async function handleSession(session) {
     session.id,
     () => session.ping()
   );
-
-  // Use parallel execution for context building
-  const executor = new ParallelExecutor();
-  executor.addAll([
-    { id: 'safety', execute: () => buildSafety(ctx), critical: true },
-    { id: 'emotional', execute: () => buildEmotional(ctx), dependsOn: ['safety'] },
-    { id: 'memory', execute: () => buildMemory(ctx) },
-    { id: 'coaching', execute: () => buildCoaching(ctx) },
-  ]);
-
-  const { results } = await executor.execute();
 
   // Use streaming for TTS
   const processor = new ResponseStreamProcessor(async (chunk) => {

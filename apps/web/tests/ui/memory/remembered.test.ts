@@ -34,8 +34,11 @@ describe('toKnowledgeItem', () => {
       id: 'a',
       category: 'about_you',
       content: 'current employer: Northwind',
-      source: 'explicit',
+      source: 'inferred',
     });
+    expect(
+      toKnowledgeItem({ id: 'f', subject: 'you', detail: 'likes tea', fromYou: true }).source
+    ).toBe('explicit');
     const dog = toKnowledgeItem({
       id: 'b',
       subject: 'Biscuit',
@@ -47,7 +50,7 @@ describe('toKnowledgeItem', () => {
       content: 'Biscuit: breed: golden retriever',
       relatedEntity: 'Biscuit',
     });
-    expect(dog.learnedAt.toISOString()).toBe('2026-10-05T18:00:00.000Z');
+    expect(dog.learnedAt?.toISOString()).toBe('2026-10-05T18:00:00.000Z');
   });
 
   it('marks a replaced fact as how things were, and files likes and plans where they belong', () => {

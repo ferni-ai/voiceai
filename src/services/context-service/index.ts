@@ -26,8 +26,11 @@
  * ```
  */
 
+import type { ContextInjection } from '../../types/context-injection-types.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { createResilientClient, type ResilientClient } from '../self-healing/index.js';
+
+export type { ContextInjection };
 
 const log = createLogger({ module: 'ContextService' });
 
@@ -48,13 +51,6 @@ export interface ContextRequest {
     role: 'user' | 'assistant';
     content: string;
   }>;
-}
-
-export interface ContextInjection {
-  category: string;
-  content: string;
-  priority: number;
-  source?: string;
 }
 
 export interface RelevantMemory {

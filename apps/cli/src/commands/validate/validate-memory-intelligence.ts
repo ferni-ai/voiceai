@@ -87,23 +87,13 @@ async function validateTiming(): Promise<ValidationResult[]> {
   const results: ValidationResult[] = [];
 
   try {
-    // Import the timing engine
-    const { TimingEngine } = await import(
-      '../../../../../src/intelligence/memory-intelligence/timing/timing-engine.js'
-    );
-
+    const { TimingEngine } = await import('../../../../../src/intelligence/memory-intelligence/timing/timing-engine.js');
+    const { BASE_USER_STATE: baseUserState, createTestMemory, createTurnContext: makeTurnContext } = await import('./memory-intelligence-fixtures.js');
     const engine = new TimingEngine();
+    const baseMemory = createTestMemory();
 
     // Test 1: Blocking rule - Crisis detected
-    const crisisDecision = await engine.shouldSurface({
-      userId: 'test-user',
-      userText: 'I feel so hopeless',
-      crisisDetected: true,
-      emotionalIntensity: 0.9,
-      turnCount: 5,
-      turnsSinceLastMemory: 10,
-      persona: 'ferni',
-    });
+    const crisisDecision = await engine.shouldSurface(baseMemory, makeTurnContext({ userText: 'I feel so hopeless', crisisDetected: true, emotionalIntensity: 0.9, turnCount: 5, turnsSinceLastMemory: 10 }), baseUserState);
 
     results.push({
       name: 'Blocking: Crisis detection',
@@ -115,15 +105,7 @@ async function validateTiming(): Promise<ValidationResult[]> {
     });
 
     // Test 2: Blocking rule - First 2 turns
-    const earlyDecision = await engine.shouldSurface({
-      userId: 'test-user',
-      userText: 'Hey how are you',
-      crisisDetected: false,
-      emotionalIntensity: 0.3,
-      turnCount: 1,
-      turnsSinceLastMemory: 100,
-      persona: 'ferni',
-    });
+    const earlyDecision = await engine.shouldSurface(baseMemory, makeTurnContext({ userText: 'Hey how are you', crisisDetected: false, emotionalIntensity: 0.3, turnCount: 1, turnsSinceLastMemory: 100 }), baseUserState);
 
     results.push({
       name: 'Blocking: Early turns',
@@ -135,15 +117,17 @@ async function validateTiming(): Promise<ValidationResult[]> {
     });
 
     // Test 3: Blocking rule - High emotional intensity
-    const highEmotionDecision = await engine.shouldSurface({
-      userId: 'test-user',
-      userText: 'I am SO frustrated right now!!!',
-      crisisDetected: false,
-      emotionalIntensity: 0.95,
-      turnCount: 10,
-      turnsSinceLastMemory: 5,
-      persona: 'ferni',
-    });
+    const highEmotionDecision = await engine.shouldSurface(
+      baseMemory,
+      makeTurnContext({
+        userText: 'I am SO frustrated right now!!!',
+        crisisDetected: false,
+        emotionalIntensity: 0.95,
+        turnCount: 10,
+        turnsSinceLastMemory: 5,
+      }),
+      baseUserState
+    );
 
     results.push({
       name: 'Blocking: High emotional intensity',
@@ -155,15 +139,17 @@ async function validateTiming(): Promise<ValidationResult[]> {
     });
 
     // Test 4: Blocking rule - Recent memory surfaced
-    const recentMemoryDecision = await engine.shouldSurface({
-      userId: 'test-user',
-      userText: 'Tell me more',
-      crisisDetected: false,
-      emotionalIntensity: 0.3,
-      turnCount: 10,
-      turnsSinceLastMemory: 1,
-      persona: 'ferni',
-    });
+    const recentMemoryDecision = await engine.shouldSurface(
+      baseMemory,
+      makeTurnContext({
+        userText: 'Tell me more',
+        crisisDetected: false,
+        emotionalIntensity: 0.3,
+        turnCount: 10,
+        turnsSinceLastMemory: 1,
+      }),
+      baseUserState
+    );
 
     results.push({
       name: 'Blocking: Recent memory surfaced',
@@ -175,17 +161,18 @@ async function validateTiming(): Promise<ValidationResult[]> {
     });
 
     // Test 5: Triggering - Topic relevance
-    const topicDecision = await engine.shouldSurface({
-      userId: 'test-user',
-      userText: 'I want to talk about my career goals',
-      crisisDetected: false,
-      emotionalIntensity: 0.4,
-      turnCount: 8,
-      turnsSinceLastMemory: 5,
-      persona: 'ferni',
-      detectedTopics: ['career', 'goals'],
-      availableMemoryRelevance: 0.9,
-    });
+    const topicDecision = await engine.shouldSurface(
+      baseMemory,
+      makeTurnContext({
+        userText: 'I want to talk about my career goals',
+        crisisDetected: false,
+        emotionalIntensity: 0.4,
+        turnCount: 8,
+        turnsSinceLastMemory: 5,
+        detectedTopics: ['career', 'goals'],
+      }),
+      baseUserState
+    );
 
     results.push({
       name: 'Triggering: Topic relevance',
@@ -234,14 +221,13 @@ async function validatePhrasing(): Promise<ValidationResult[]> {
     );
 
     const generator = new PhrasingGenerator();
-
-    const testMemory = {
+    const { createTestMemory } = await import('./memory-intelligence-fixtures.js');
+    const testMemory = createTestMemory({
       id: 'test-1',
       content: 'User mentioned they are training for a marathon',
       topics: ['fitness', 'marathon'],
       emotionalWeight: 0.7,
-      createdAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000), // 7 days ago
-    };
+    });
 
     // Test each persona
     const personas: Array<'ferni' | 'peter' | 'maya' | 'alex' | 'jordan' | 'nayan'> = [
@@ -255,19 +241,21 @@ async function validatePhrasing(): Promise<ValidationResult[]> {
 
     for (const personaId of personas) {
       try {
-        const result = await generator.generatePhrasing({
-          memory: testMemory as any,
+        const result = await generator.generate(testMemory, {
           persona: personaId,
-          conversationContext: {
-            currentTopic: 'health',
-            emotionalTone: 'positive',
-            turnCount: 5,
+          trustLevel: 'established',
+          emotionalState: {
+            primary: 'positive',
+            intensity: 0.5,
+            valence: 0.6,
+            isVulnerable: false,
+            trajectory: 'stable',
           },
         });
 
-        const hasContent = result.phrasing && result.phrasing.length > 10;
+        const hasContent = Boolean(result.phrase && result.phrase.length > 10);
         const avoidsDatabaseSpeak =
-          !result.phrasing?.includes('database') && !result.phrasing?.includes('retrieved');
+          !result.phrase?.includes('database') && !result.phrase?.includes('retrieved');
 
         results.push({
           name: `Phrasing: ${personaId}`,
@@ -277,7 +265,7 @@ async function validatePhrasing(): Promise<ValidationResult[]> {
               ? 'Natural phrasing generated'
               : 'Contains database terminology'
             : 'Empty or too short',
-          details: result.phrasing ? `"${result.phrasing.slice(0, 80)}..."` : 'No output',
+          details: result.phrase ? `"${result.phrase.slice(0, 80)}..."` : 'No output',
         });
 
         if (hasContent && avoidsDatabaseSpeak) {
@@ -285,8 +273,8 @@ async function validatePhrasing(): Promise<ValidationResult[]> {
         } else {
           log.error(`${personaId}: ${!hasContent ? 'Empty output' : 'Contains database speak'}`);
         }
-        if (result.phrasing) {
-          log.step(`"${result.phrasing.slice(0, 60)}..."`);
+        if (result.phrase) {
+          log.step(`"${result.phrase.slice(0, 60)}..."`);
         }
       } catch (err) {
         results.push({
@@ -338,32 +326,34 @@ async function validateLearning(): Promise<ValidationResult[]> {
     });
 
     // Test recording surfacing
-    tracker.recordSurfacing({
+    tracker.startSession('test-user', 'session-1');
+    tracker.recordSurfaced({
       userId: 'test-user',
       memoryId: 'mem-1',
       sessionId: 'session-1',
-      timestamp: new Date(),
-      confidence: 0.8,
-    });
-
-    tracker.recordResponse({
-      userId: 'test-user',
-      memoryId: 'mem-1',
-      sessionId: 'session-1',
-      response: 'engaged',
+      memoryType: 'fact',
+      trigger: 'topic_connection',
+      style: 'warm_recall',
+      persona: 'ferni',
       timestamp: new Date(),
     });
 
-    const record = tracker.getSessionRecord('test-user', 'session-1');
-    const trackedCorrectly = record && record.surfacedMemories.length > 0;
+    tracker.recordResponse('session-1', ['mem-1'], {
+      type: 'engaged',
+      intensity: 0.8,
+      timestamp: new Date(),
+    });
+
+    const surfacedIds = tracker.getSessionSurfacedMemories('session-1');
+    const trackedCorrectly = surfacedIds.length > 0;
 
     results.push({
       name: 'Response tracking',
-      passed: !!trackedCorrectly,
+      passed: trackedCorrectly,
       message: trackedCorrectly
         ? 'Correctly tracks surfacing and response'
         : 'Failed to track response',
-      details: `Surfaced: ${record?.surfacedMemories.length || 0} memories`,
+      details: `Surfaced: ${surfacedIds.length} memories`,
     });
 
     if (trackedCorrectly) {
@@ -373,78 +363,50 @@ async function validateLearning(): Promise<ValidationResult[]> {
     }
 
     // Test profile builder
+    const { BASE_USER_STATE, createSampleSurfacedRecords, createTestMemory } = await import(
+      './memory-intelligence-fixtures.js'
+    );
     const builder = new ProfileBuilder();
-    const mockRecords = [
-      {
-        sessionId: 'session-1',
-        userId: 'test-user',
-        startTime: new Date(),
-        surfacedMemories: [
-          {
-            memoryId: 'mem-1',
-            timestamp: new Date(),
-            confidence: 0.8,
-            topics: ['career'],
-            response: 'engaged' as const,
-            responseTime: 1500,
-          },
-        ],
-      },
-    ];
-
-    const profile = builder.buildProfile('test-user', mockRecords);
-    const hasProfile = profile && profile.responsePatterns;
+    const buildResult = await builder.buildProfile({
+      userId: 'test-user',
+      sessionRecords: createSampleSurfacedRecords(),
+    });
+    const hasProfile = Boolean(buildResult.profile && buildResult.profile.responsePatterns);
 
     results.push({
       name: 'Profile building',
-      passed: !!hasProfile,
+      passed: hasProfile,
       message: hasProfile ? 'Profile built successfully' : 'Failed to build profile',
     });
-
-    if (hasProfile) {
-      log.success('Profile building: Working');
-    } else {
-      log.error('Profile building: Failed');
-    }
+    if (hasProfile) log.success('Profile building: Working');
+    else log.error('Profile building: Failed');
 
     // Test preference learner
     const learner = new PreferenceLearner();
-    const mockProfile = {
-      receptivityPatterns: {
-        byTimeOfDay: new Map([[14, 0.8]]),
-        byConversationDepth: new Map([[10, 0.9]]),
-        byEmotionalState: new Map([['calm', 0.85]]),
-      },
-      responsePatterns: {
-        topicsWelcomed: ['career', 'growth'],
-        topicsDeflected: ['family'],
-        preferredPhrasingStyle: 'warm' as const,
-      },
-      sensitiveTopics: new Set(['health']),
-      idealRecallFrequency: 3,
-    };
+    const prediction = await learner.predictResponse(
+      createTestMemory({ id: 'mem-pred-1', content: 'Career growth goal', topics: ['career'], importance: 0.7 }),
+      buildResult.profile,
+      {
+        userState: { ...BASE_USER_STATE, mood: 'positive' },
+        emotionalState: { primary: 'calm', intensity: 0.3, valence: 0.5, isVulnerable: false, trajectory: 'stable' },
+        turnCount: 10,
+        topics: ['career'],
+      }
+    );
 
-    const prediction = learner.predictReceptivity({
-      profile: mockProfile,
-      currentHour: 14,
-      turnCount: 10,
-      currentEmotion: 'calm',
-      proposedTopics: ['career'],
-    });
-
-    const validPrediction = prediction && prediction.score >= 0 && prediction.score <= 1;
+    const validPrediction = prediction.confidence >= 0 && prediction.confidence <= 1;
 
     results.push({
       name: 'Preference prediction',
-      passed: !!validPrediction,
+      passed: validPrediction,
       message: validPrediction
-        ? `Prediction score: ${prediction.score.toFixed(2)}`
+        ? `Predicted ${prediction.predictedResponse} (confidence ${prediction.confidence.toFixed(2)})`
         : 'Invalid prediction',
-      details: prediction?.recommendation,
+      details: prediction.reasoning.join('; '),
     });
 
     if (validPrediction) {
-      log.success(`Preference prediction: Score ${prediction.score.toFixed(2)}`);
+      log.success(`Preference prediction: ${prediction.predictedResponse} (${prediction.confidence.toFixed(2)})`);
     } else {
       log.error('Preference prediction: Failed');
     }
@@ -525,9 +487,11 @@ async function validateE2E(): Promise<ValidationResult[]> {
 // MAIN
 // ============================================================================
 
-async function main() {
-  const args = process.argv.slice(2);
-  const mode = args[0] || 'all';
+export async function runMemoryIntelligenceValidation(options: {
+  mode?: 'timing' | 'phrasing' | 'learning' | 'e2e' | 'all';
+  reportFormat?: 'console' | 'json';
+} = {}): Promise<ValidationReport[]> {
+  const mode = options.mode || 'all';
 
   console.log(`
 ${colors.cyan}╔══════════════════════════════════════════════════════════════╗${colors.reset}
@@ -629,12 +593,30 @@ ${colors.cyan}╚═════════════════════
 ${colors.bold}Overall:${colors.reset} ${totalPassed}/${totalTests} tests passed (${(overallPassRate * 100).toFixed(0)}%)
 `);
 
-  // Exit with appropriate code
+  if (options.reportFormat === 'json') {
+    console.log(JSON.stringify(reports, null, 2));
+  }
+
+  return reports;
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const modeArg = args[0] as 'timing' | 'phrasing' | 'learning' | 'e2e' | 'all' | undefined;
+  const reports = await runMemoryIntelligenceValidation({
+    mode: modeArg || 'all',
+    reportFormat: args.includes('--report') && args[args.indexOf('--report') + 1] === 'json' ? 'json' : 'console',
+  });
+  const totalPassed = reports.reduce((sum, r) => sum + r.summary.passed, 0);
+  const totalTests = reports.reduce((sum, r) => sum + r.summary.total, 0);
+  const overallPassRate = totalTests > 0 ? totalPassed / totalTests : 0;
   process.exit(overallPassRate >= 0.8 ? 0 : 1);
 }
 
-main().catch((error) => {
-  log.error(`Validation failed: ${error.message}`);
-  console.error(error);
-  process.exit(1);
-});
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().catch((error) => {
+    log.error(`Validation failed: ${error.message}`);
+    console.error(error);
+    process.exit(1);
+  });
+}

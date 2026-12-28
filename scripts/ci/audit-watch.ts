@@ -19,11 +19,12 @@
  * disagrees with what the report lists, is an error, never "clean": a watch that can't read
  * the audit must go red.
  */
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { type Gh, keepOneIssue, openIssues, runGh } from '../lib/labelled-issue.ts';
+
+export type { Gh };
 
 export const LABEL = 'security';
 export const TITLE = 'Dependency audit: high or critical advisories on main';
@@ -139,45 +140,18 @@ export function issueBody(advisories: Advisory[], runUrl: string, day: string): 
   ].join('\n');
 }
 
-/** Runs gh and returns stdout; throws on a non-zero exit. */
-export type Gh = (args: string[]) => string;
-const runGh: Gh = (args) =>
-  execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-
 /**
- * Keeps at most one open issue: updates the oldest open one with this label and title, creates
- * one only when none is open, and closes it when there is nothing to list. Returns what it did.
- * A plain list (no search index), so back-to-back runs see each other's issue.
+ * Keeps at most one open issue with this label and title (scripts/lib/labelled-issue.ts): updates
+ * it, creates it only when none is open, and closes it when there is nothing to list.
  */
 export function syncIssue(gh: Gh, body: string | null): string {
-  const open = JSON.parse(
-    gh([
-      'issue',
-      'list',
-      '--state',
-      'open',
-      '--label',
-      LABEL,
-      '--limit',
-      '200',
-      '--json',
-      'number,title',
-    ])
-  ) as Array<{ number: number; title: string }>;
-  const existing = open.filter((i) => i.title === TITLE).sort((a, b) => a.number - b.number)[0];
-  if (body === null) {
-    if (existing === undefined) return 'clean, no open issue';
-    gh(['issue', 'close', String(existing.number), '--comment', 'The daily audit is clean.']);
-    return `clean, closed #${existing.number}`;
-  }
-  const file = join(tmpdir(), 'audit-watch-body.md');
-  writeFileSync(file, body);
-  if (existing !== undefined) {
-    gh(['issue', 'edit', String(existing.number), '--body-file', file]);
-    return `updated #${existing.number}`;
-  }
-  gh(['issue', 'create', '--title', TITLE, '--label', LABEL, '--body-file', file]);
-  return 'opened a new issue';
+  const did = keepOneIssue(gh, openIssues(gh, LABEL), {
+    label: LABEL,
+    title: TITLE,
+    body,
+    closeComment: 'The daily audit is clean.',
+  });
+  return body === null ? `clean, ${did}` : did;
 }
 
 /**

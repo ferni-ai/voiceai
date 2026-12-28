@@ -19,6 +19,10 @@ pick a project by the name `test`. If a profile is missing, add it once with
 
 Always pass absolute `--project` and `--config` paths. Never print secrets.
 
+Run `export LIVEKIT_LEGACY_AUTH=1` before any `lk` command here. From 3.0, `lk` wants a
+signed-in user; without this, project keys are refused with "No user is signed in"
+and `lk room list` still exits 0, so an error can read as "no rooms".
+
 ## Deploy (one `&&` chain: any failure stops it)
 
 The room check fails closed: if `lk` can't reach the project (wrong or
@@ -27,6 +31,7 @@ missing profile, bad keys), the chain stops instead of reading the error as
 Run from a clean checkout of the commit you're deploying, normally `origin/main`:
 
 ```bash
+export LIVEKIT_LEGACY_AUTH=1   # lk 3.0+: use the project keys
 P=ferni-dev; C=$(git rev-parse --show-toplevel)/livekit.toml   # prod: ferni-prod + livekit.prod-cloud.toml
 LOG=$(mktemp)
 # lk tags git_commit with git's shortest unique SHA (9 chars, then 10, growing), so

@@ -39,7 +39,8 @@ import { gatedReply } from './crisis-gate.js';
 import { OpenerGate } from './opener-gate.js';
 import { emergencyTruncate, estimateTokens } from './emergency-truncate.js';
 import { withActionClaimCheck } from './action-claim-guard.js';
-import { noteReplyCallerTurn, withCallerTurn } from './caller-turn.js';
+import { withSonicMicroDisfluency } from '../multi-agent/sonic-micro-disfluency.js';
+import { noteReplyCallerTurn, withCallerTurn, withFrontierTurnNote } from './caller-turn.js';
 import { logToolMarkup, withToolMarkupStrip } from '../shared/tool-markup-strip.js';
 import { fillEmptyToolOutputs } from './tool-output-guard.js';
 import { isScreeningCall } from '../shared/line-screen.js';
@@ -47,6 +48,7 @@ import { spokenCaptions, toolsForTurn, withTeammateTool } from './turn-request.j
 import { CaptionBackfill, captionsFromFrameTimings } from '../shared/aligned-caption-backfill.js';
 import { noteRequest } from '../shared/turn-receipt-session.js';
 import { toolsForRequest } from './unverified-turn-tools.js';
+import { forcedToolFor } from './timer-ask-tool.js';
 
 const log = createLogger({ module: 'FerniAgent' });
 
@@ -110,7 +112,7 @@ import {
 } from '../../tools/domains/memory/tools.js';
 
 // Entertainment tools - music playback (from domains)
-import { createMusicTools } from '../../tools/domains/entertainment/music.js';
+import { buildEntertainmentTools } from './entertainment-tool-set.js';
 
 // Conversation tools - wrap up, end conversation, graceful exit (from domains)
 import { createConversationTools } from '../../tools/domains/conversation/index.js';
@@ -176,28 +178,6 @@ function buildMemoryTools(agentId: string): ToolSet {
     getRelationshipSummary: getRelationshipSummaryDef.create(ctx),
     updateMemory: updateMemoryDef.create(ctx),
     forgetMemory: forgetMemoryDef.create(ctx),
-  } as unknown as ToolSet;
-}
-
-/**
- * Build entertainment/music tools.
- * These work for everyone - free 30-second previews via iTunes.
- */
-function buildEntertainmentTools(): ToolSet {
-  const musicTools = createMusicTools();
-  return {
-    playMusic: musicTools.playMusic,
-    searchMusic: musicTools.searchMusic,
-    suggestMusic: musicTools.suggestMusic,
-    pauseMusic: musicTools.pauseMusic,
-    resumeMusic: musicTools.resumeMusic,
-    stopMusic: musicTools.stopMusic,
-    setMusicVolume: musicTools.setMusicVolume,
-    whatsPlaying: musicTools.whatsPlaying,
-    useSpotify: musicTools.useSpotify,
-    useFreePreviews: musicTools.useFreePreviews,
-    discoverMusic: musicTools.discoverMusic,
-    keepVibeGoing: musicTools.keepVibeGoing,
   } as unknown as ToolSet;
 }
 
@@ -592,16 +572,20 @@ export class PersonaVoiceAgent extends voice.Agent<PersonaSessionData> {
 
     // Use gateway for proper error handling and session readiness
     fireAndForget(async () => {
-      await generateReply(this.session as unknown as voice.AgentSession<unknown>, derivedSessionId, {
-        instructions: `You are Ferni. ${contextHint}
+      await generateReply(
+        this.session as unknown as voice.AgentSession<unknown>,
+        derivedSessionId,
+        {
+          instructions: `You are Ferni. ${contextHint}
 
 Generate a warm, brief greeting (1-2 sentences max).
 
 Respond with ONLY your greeting as plain text. No JSON. No quotes. Just speak naturally.`,
-        context: 'ferni-greeting',
-        fallbackMessage: 'Hey! Nice to meet you.',
-        priority: 'high', // Greetings are important
-      });
+          context: 'ferni-greeting',
+          fallbackMessage: 'Hey! Nice to meet you.',
+          priority: 'high', // Greetings are important
+        }
+      );
     }, 'ferni-agent-greeting');
   }
 
@@ -681,12 +665,16 @@ Respond with ONLY your greeting as plain text. No JSON. No quotes. Just speak na
     const tools = await toolsForTurn(this.session, chatCtx, toolCtx, this.turnTools);
     const { sessionId } = (this.session.userData?.services ?? {}) as { sessionId?: string };
     const model = withCutReplyCheck(this.session, async (request: llm.ChatContext, lane) => {
-      const ctx = withLane(withCallerTurn(request), lane);
+      const ctx = withLane(withFrontierTurnNote(withCallerTurn(request), sessionId), lane);
       const turn = toolsForRequest(request, tools); // UNVERIFIED_TURN_TOOLS (#3305)
       noteRequest(this.session, ctx, turn.tools); // the request as sent, for its TURN_RECEIPT
-      const said = turn.reply(super.llmNode(ctx, turn.tools, modelSettings));
+      const toolChoice = forcedToolFor(request, turn.tools, lane, this.session); // timer-ask-tool.ts
+      const settings = toolChoice !== undefined ? { ...modelSettings, toolChoice } : modelSettings;
+      const said = turn.reply(super.llmNode(ctx, turn.tools, settings));
       const text = withToolMarkupStrip(said, logToolMarkup('llm', sessionId));
-      return withActionClaimCheck(text, ctx, turn.tools, this.session.userData) as never;
+      const checked = await withActionClaimCheck(text, ctx, turn.tools, this.session.userData);
+      const personaId = (this.session.userData as { personaId?: string } | undefined)?.personaId;
+      return withSonicMicroDisfluency(checked, ctx, sessionId, personaId) as never;
     });
     const reply = await gatedReply(chatCtx, this.session, model, this.openerGate as never);
     return dropLeadingSaidBy(filterSilenceReply(this.session, reply)) as never;
@@ -727,33 +715,17 @@ Respond with ONLY your greeting as plain text. No JSON. No quotes. Just speak na
   }
 }
 
-// ============================================================================
-// FACTORY FUNCTION (for compatibility with existing code)
-// ============================================================================
-
-/**
- * Create a PersonaVoiceAgent with the given system prompt.
- * @alias createFerniAgent - Backwards compatibility
- */
+/** Create a PersonaVoiceAgent with the given system prompt. @alias createFerniAgent */
 export function createPersonaVoiceAgent(
   systemPrompt: string,
   options?: PersonaVoiceAgentOptions
 ): PersonaVoiceAgent {
   return new PersonaVoiceAgent(systemPrompt, options);
 }
-
-// ============================================================================
-// BACKWARDS COMPATIBILITY ALIASES
-// ============================================================================
-// These aliases maintain compatibility with existing code that uses the old names.
-// New code should use PersonaVoiceAgent, PersonaVoiceAgentOptions, createPersonaVoiceAgent.
-
 /** @deprecated Use PersonaVoiceAgent instead */
 export const FerniAgent = PersonaVoiceAgent;
-
 /** @deprecated Use PersonaVoiceAgentOptions instead */
 export type FerniAgentOptions = PersonaVoiceAgentOptions;
-
 /** @deprecated Use createPersonaVoiceAgent instead */
 export const createFerniAgent = createPersonaVoiceAgent;
 

@@ -324,11 +324,14 @@ describe('POST /api/voice/inbound/status', () => {
 });
 
 describe('the UI server mounts this dispatcher for /api/voice/', () => {
-  it('src/servers/api/index.ts dispatches /api/voice/ to handleVoiceAuthRoutes', () => {
-    const source = readFileSync(resolve(__dirname, '../../servers/api/index.ts'), 'utf8');
+  it('src/servers/api/bootstrap/voice-and-life-routes.ts dispatches /api/voice/ to handleVoiceAuthRoutes', () => {
+    const source = readFileSync(
+      resolve(__dirname, '../../servers/api/bootstrap/voice-and-life-routes.ts'),
+      'utf8'
+    );
 
     expect(source).toContain(
-      "import { handleVoiceAuthRoutes } from '../../api/voice-auth.routes.js'"
+      "import { handleVoiceAuthRoutes } from '../../../api/voice-auth.routes.js'"
     );
     expect(source).toContain('await handleVoiceAuthRoutes(req, res, pathname)');
   });

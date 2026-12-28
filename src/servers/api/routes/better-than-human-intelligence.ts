@@ -14,6 +14,8 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { parse as parseUrl } from 'url';
 import { requireAuth } from '../../../api/auth-middleware.js';
 import { createLogger } from '../../../utils/safe-logger.js';
+import { handleFrontierOntologyRoutes } from './frontier-ontology.js';
+import { handleFrontierMcclRoutes } from './frontier-mccl.js';
 
 const log = createLogger({ module: 'BTH-API' });
 
@@ -42,6 +44,15 @@ function sendJson(res: ServerResponse, statusCode: number, data: unknown): void 
 
 function sendError(res: ServerResponse, statusCode: number, message: string): void {
   sendJson(res, statusCode, { error: message });
+}
+
+async function dispatchFrontierBthRoutes(
+  req: IncomingMessage,
+  res: ServerResponse,
+  subPath: string
+): Promise<boolean> {
+  if (await handleFrontierOntologyRoutes(req, res, subPath)) return true;
+  return handleFrontierMcclRoutes(req, res, subPath);
 }
 
 /**
@@ -86,6 +97,8 @@ export async function handleBTHIntelligenceRoutes(
   const subPath = pathParts.slice(3).join('/');
 
   try {
+    if (await dispatchFrontierBthRoutes(req, res, subPath)) return true;
+
     // GET /api/bth/:userId - Get complete user knowledge
     if (req.method === 'GET' && !subPath) {
       log.debug({ userId }, 'Getting complete user knowledge');

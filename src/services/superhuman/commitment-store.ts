@@ -70,9 +70,14 @@ export const commitmentCache = new ExpiringCache<Commitment[]>(COMMITMENT_CACHE_
  * A user's active commitments, newest first (at most 50). Throws when the store
  * can't be read, so a panel can tell a failure from having none.
  */
-export async function loadActiveCommitmentsOrThrow(userId: string): Promise<Commitment[]> {
-  const cached = commitmentCache.get(userId);
-  if (cached) return cached;
+export async function loadActiveCommitmentsOrThrow(
+  userId: string,
+  options?: { bypassCache?: boolean }
+): Promise<Commitment[]> {
+  if (!options?.bypassCache) {
+    const cached = commitmentCache.get(userId);
+    if (cached) return cached;
+  }
   const commitments = await loadShownOrThrow(userId, 'active', 50);
   commitmentCache.set(userId, commitments);
   return commitments;
@@ -149,6 +154,6 @@ export async function closeCommitmentOrThrow(
     tx.update(ref, { status, closedAt: now, closedVia: 'app', lastMentioned: now });
     return 'closed';
   });
-  if (outcome === 'closed') commitmentCache.delete(userId);
+  if (outcome === 'closed' || outcome === 'already') commitmentCache.delete(userId);
   return outcome;
 }

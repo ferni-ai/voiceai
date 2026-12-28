@@ -354,43 +354,41 @@ export async function callWithPersonaVoice(
   }
 
   try {
-    const response = await fetch(
-      `https://api.twilio.com/2010-04-01/Accounts/${TWILIO_ACCOUNT_SID}/Calls.json`,
+    const { initiateGatedTwilioCall } = await import('../outreach/delivery/index.js');
+    const credentials = {
+      accountSid: TWILIO_ACCOUNT_SID,
+      authToken: TWILIO_AUTH_TOKEN,
+      phoneNumber: TWILIO_PHONE_NUMBER,
+    };
+    const callRes = await initiateGatedTwilioCall(
       {
-        method: 'POST',
-        headers: {
-          Authorization: `Basic ${Buffer.from(`${TWILIO_ACCOUNT_SID}:${TWILIO_AUTH_TOKEN}`).toString('base64')}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: new URLSearchParams({
-          To: e164Phone,
-          From: TWILIO_PHONE_NUMBER,
-          Twiml: twiml,
-        }),
-        signal: AbortSignal.timeout(15000),
-      }
+        to: e164Phone,
+        twiml,
+        timeoutMs: 15000,
+        credentials,
+        userId: options?.ownerUid || options?.userId || 'system',
+      },
+      { toolId: 'makePhoneCall' }
     );
 
-    if (response.ok) {
-      const data = (await response.json()) as { sid: string };
+    if (callRes.ok) {
       const voiceInfo = usedCartesiaVoice
         ? `(using ${firstName}'s Cartesia voice)`
         : '(using Twilio fallback voice)';
-      logger.info(
-        { callSid: data.sid, usedCartesiaVoice, personaId },
-        `✅ Call initiated ${voiceInfo}`
-      );
+      logger.info({ callSid: callRes.sid, usedCartesiaVoice, personaId }, `✅ Call initiated ${voiceInfo}`); // prettier-ignore
       return {
         success: true,
         message: `Calling ${e164Phone} now! ${voiceInfo}`,
-        callSid: data.sid,
+        callSid: callRes.sid,
         usedCartesiaVoice,
       };
-    } else {
-      const error = await response.text();
-      logger.error({ error, personaId }, 'Call failed');
-      return { success: false, message: `Call failed: ${error}` };
     }
+    if (callRes.blocked && callRes.error) return { success: false, message: callRes.error };
+    const error = callRes.notConfigured
+      ? 'Twilio not configured'
+      : callRes.error || 'Unknown Twilio error';
+    logger.error({ error, personaId }, 'Call failed');
+    return { success: false, message: `Call failed: ${error}` };
   } catch (error) {
     logger.error({ error, personaId }, 'Call error');
     return { success: false, message: 'Failed to initiate call' };

@@ -12,7 +12,8 @@ on:
       - 'apps/ios-native/**'
       - '.github/workflows/codeql-swift.yml'
   schedule:
-    - cron: '41 6 * * *'
+    # Daily at 05:05 UTC (staggered off ci.yml's 06:41 slot)
+    - cron: '5 5 * * *'
   workflow_dispatch:
 
 permissions:
@@ -28,7 +29,7 @@ concurrency:
 jobs:
   analyze:
     name: Analyze (swift)
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 90
     env:
       SPM_DIR: ${{ github.workspace }}/.spm
@@ -37,10 +38,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Xcode
-        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
-        with:
-          xcode-version: latest-stable
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_$(cat apps/ios-native/.xcode-version).app" || { ls -d /Applications/Xcode*.app; exit 1; }
+          xcodebuild -version
+
+      - name: Xcode pin
+        run: apps/ios-native/scripts/check-xcode-pin.sh
 
       - name: Cache Swift packages
         uses: actions/cache@v6

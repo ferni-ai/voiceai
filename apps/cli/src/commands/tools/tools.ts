@@ -178,6 +178,8 @@ async function execTool(
       '../../../../../src/tools/registry/types.js'
     );
 
+    (await import('../../../../../src/tools/adapters/livekit-tool.js')).installLiveKitToolFactory();
+
     // Initialize (load all domains to find any tool)
     await autoRegisterAllDomains();
     await initializeToolRegistry({ lazyLoading: false });

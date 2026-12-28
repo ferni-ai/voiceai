@@ -4,10 +4,9 @@
  * The call carries the caller's city from their device (dispatch metadata
  * city/regionCode, put on userData.userLocation by voice-agent-entry), and the
  * location tools already default to it (tools/shared/caller-location.ts). The
- * prompt never said it. On a prod call Ferni looked up the weather for "Dade
- * City, FL" at the greeting and again 12 s earlier, then answered "Do you know
- * where I live?" with "Just, uh, whatever your weather app tells me"
- * (2026-10-12).
+ * prompt never said it. On a prod call Ferni looked up the weather for the
+ * caller's city at the greeting and again 12 s earlier, then answered "Do you know
+ * where I live?" with "Just, uh, whatever your weather app tells me".
  *
  * With CALLER_CITY_CONTEXT=on the call-specific part of the prompt says which
  * city they're in. City and region only: the value is client-supplied, so it
@@ -40,7 +39,7 @@ function placeName(value: unknown): string {
   return cleaned;
 }
 
-/** "Dade City, FL", or the city alone; undefined when there is no usable city. */
+/** "Cedar Falls, IA", or the city alone; undefined when there is no usable city. */
 export function callerCityName(location: CallerCity | undefined): string | undefined {
   const city = placeName(location?.city);
   if (!city) return undefined;

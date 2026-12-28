@@ -368,7 +368,7 @@ async function fetchToken(
     throw new Error(`Token server error: ${response.status} - ${error}`);
   }
 
-  return response.json();
+  return (await response.json()) as TokenResponse;
 }
 
 // ============================================================================
@@ -394,8 +394,8 @@ async function connectToRoom(
     console.log(`${colors.green}Connected to room!${colors.reset}`);
   });
 
-  room.on(RoomEvent.Disconnected, (reason?: string) => {
-    console.log(`\n${colors.yellow}Disconnected: ${reason || 'unknown'}${colors.reset}`);
+  room.on(RoomEvent.Disconnected, (reason) => {
+    console.log(`\n${colors.yellow}Disconnected: ${reason ?? 'unknown'}${colors.reset}`);
   });
 
   // Handle participants
@@ -616,19 +616,7 @@ async function connectToRoom(
     }
   });
 
-  // Handle transcription (what the agent says and what we say)
-  room.on(RoomEvent.TranscriptionReceived, (segments, participant) => {
-    for (const segment of segments) {
-      if (segment.final && segment.text) {
-        const isAgent = participant?.identity?.includes('agent');
-        const speaker = formatSpeaker(isAgent);
-        console.log(`${speaker}: ${segment.text}`);
-        turnCount++;
-      }
-    }
-  });
-
-  // Register text stream handler for transcriptions (newer API)
+  // Register text stream handler for transcriptions
   room.registerTextStreamHandler('lk.transcription', async (reader, { identity }) => {
     const text = await reader.readAll();
     const isAgent = identity?.includes('agent');
@@ -648,6 +636,7 @@ async function connectToRoom(
   try {
     await room.connect(url, token, {
       autoSubscribe: true,
+      dynacast: false,
     });
   } catch (err) {
     throw new Error(`Failed to connect: ${(err as Error).message}`);
@@ -733,13 +722,10 @@ async function connectToRoom(
     console.log(`${colors.dim}The agent may not be able to hear you.${colors.reset}`);
   }
 
-  // Cleanup microphone and audio playback processes on exit
+  // Cleanup microphone process on exit
   const cleanupAudio = () => {
     if (micProcess && !micProcess.killed) {
       micProcess.kill();
-    }
-    if (audioPlayProcess && !audioPlayProcess.killed) {
-      audioPlayProcess.kill();
     }
   };
 

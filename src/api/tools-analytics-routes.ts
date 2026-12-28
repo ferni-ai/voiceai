@@ -15,7 +15,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { getOptimizerStatus } from '../services/experiments/auto-optimizer.js';
 import { toolUsageAnalytics } from '../services/analytics/tool-usage-analytics.js';
 import { createLogger } from '../utils/safe-logger.js';
-import { rateLimit, requireAuth } from './auth-middleware.js';
+import { rateLimit, requireAdmin } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded, sendError, sendJSON } from './helpers.js';
 
 const log = createLogger({ module: 'ToolsAnalyticsAPI' });
@@ -95,8 +95,8 @@ export async function handleToolsAnalyticsRoutes(
     return true;
   }
 
-  // Require authentication
-  const auth = await requireAuth(req, res, { allowDevMode: true });
+  // Require admin authentication
+  const auth = await requireAdmin(req, res);
   if (!auth) return true;
 
   const method = req.method || 'GET';

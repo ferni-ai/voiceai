@@ -112,6 +112,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+      id-token: write
     needs: context
     # Pull requests from Dependabot and from forks run without repository secrets, so
     # GCP_SA_KEY is empty and auth fails ("must specify exactly one of ...credentials_json").
@@ -168,14 +169,15 @@ jobs:
           docker build \
             --build-arg BUILD_SHA="$GITHUB_SHA" \
             --build-arg NODE_ENV=staging \
-            -t "gcr.io/$GCP_PROJECT_ID/john-bogle-ui:staging-$SHORT_SHA" \
+            -t "us-docker.pkg.dev/$GCP_PROJECT_ID/gcr.io/john-bogle-ui:staging-$SHORT_SHA" \
             -f docker/Dockerfile.ui .
 
       # ── Push & Deploy Phase (GCP credentials loaded strictly after build) ───
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          workload_identity_provider: projects/1031920444452/locations/global/workloadIdentityPools/github-pool/providers/ferni-voiceai-deploy
+          service_account: github-actions-deploy@johnb-2025.iam.gserviceaccount.com
 
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
@@ -183,13 +185,13 @@ jobs:
           project_id: ${{ env.GCP_PROJECT_ID }}
 
       - name: Configure Docker
-        run: gcloud auth configure-docker gcr.io --quiet
+        run: gcloud auth configure-docker us-docker.pkg.dev --quiet
 
       - name: Push staging image
         env:
           SHORT_SHA: ${{ needs.context.outputs.short_sha }}
         run: |
-          docker push "gcr.io/$GCP_PROJECT_ID/john-bogle-ui:staging-$SHORT_SHA"
+          docker push "us-docker.pkg.dev/$GCP_PROJECT_ID/gcr.io/john-bogle-ui:staging-$SHORT_SHA"
 
       - name: Deploy to staging
         id: deploy
@@ -198,7 +200,7 @@ jobs:
           SHORT_SHA: ${{ needs.context.outputs.short_sha }}
         run: |
           gcloud run deploy "$SERVICE_NAME" \
-            --image "gcr.io/$GCP_PROJECT_ID/john-bogle-ui:staging-$SHORT_SHA" \
+            --image "us-docker.pkg.dev/$GCP_PROJECT_ID/gcr.io/john-bogle-ui:staging-$SHORT_SHA" \
             --region "$GCP_REGION" \
             --platform managed \
             --allow-unauthenticated \

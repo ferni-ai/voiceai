@@ -20,15 +20,16 @@ import type * as ReplyForLog from '../../utils/reply-for-log.js';
 
 type ReplyForLogFunctions = Pick<
   typeof ReplyForLog,
-  'isFullLoggingEnabled' | 'replyForLog' | 'repliesForLog'
+  'isFullLoggingEnabled' | 'lengthsOf' | 'replyForLog' | 'repliesForLog'
 >;
 
 export async function realReplyForLog(): Promise<ReplyForLogFunctions> {
-  const { isFullLoggingEnabled, replyForLog, repliesForLog } = await vi.importActual<
+  const { isFullLoggingEnabled, lengthsOf, replyForLog, repliesForLog } = await vi.importActual<
     typeof ReplyForLog
   >('../../utils/reply-for-log.js');
   return {
     isFullLoggingEnabled: vi.fn(isFullLoggingEnabled),
+    lengthsOf: vi.fn(lengthsOf),
     replyForLog: vi.fn(replyForLog),
     repliesForLog: vi.fn(repliesForLog),
   };

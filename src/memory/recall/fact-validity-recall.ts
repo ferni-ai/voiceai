@@ -77,3 +77,40 @@ export function validityMark(fact: FactValidity, now: number): string {
     ? ' [no longer true]'
     : '';
 }
+
+export interface TemporalRecallCandidate extends FactValidity {
+  readonly id: string;
+  /** Optional subject+attribute key (e.g. "user:employer") to collapse superseded duplicates. */
+  readonly factKey?: string;
+  readonly updatedAtMs?: number;
+}
+
+/**
+ * Remove closed/superseded facts from a live recall list unless the caller is
+ * asking about the past, and collapse duplicate factKeys to the freshest record.
+ */
+export function filterSupersededRecalls<T extends TemporalRecallCandidate>(
+  items: readonly T[],
+  turnText: string,
+  now: number = Date.now()
+): T[] {
+  const pastQuery = asksAboutPast(turnText);
+  const kept: T[] = [];
+  const newestByKey = new Map<string, T>();
+
+  for (const item of items) {
+    if (!pastQuery && isClosed(item, now)) continue;
+    if (!item.factKey) {
+      kept.push(item);
+      continue;
+    }
+    const prev = newestByKey.get(item.factKey);
+    const prevTs = prev?.updatedAtMs ?? (prev?.validAt ? Date.parse(prev.validAt) : 0);
+    const curTs = item.updatedAtMs ?? (item.validAt ? Date.parse(item.validAt) : 0);
+    if (!prev || curTs >= prevTs) {
+      newestByKey.set(item.factKey, item);
+    }
+  }
+
+  return [...kept, ...newestByKey.values()];
+}

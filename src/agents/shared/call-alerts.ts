@@ -167,12 +167,18 @@ export async function waitForAnswer(
 /** What Ferni is asked to say for a callback: the facts, not the words. */
 export function alertInstructions(cb: VoiceCallback): string {
   const label = typeof cb.context?.label === 'string' ? cb.context.label : '';
-  const what =
-    cb.type === 'timer_complete'
-      ? `The timer the caller asked you to set${label && label !== 'Timer' ? ` (${label})` : ''} just went off.`
-      : `Something you told the caller you'd keep track of just happened: ${cb.message}`;
+  let what: string;
+  if (cb.type === 'timer_complete') {
+    what = `The timer the caller asked you to set${label && label !== 'Timer' ? ` (${label})` : ''} just went off.`;
+  } else if (cb.type === 'call_outcome') {
+    what = `An outreach or background update just came in for the caller: ${cb.message}`;
+  } else if (cb.type === 'call_progress') {
+    what = `Live progress on the call you are making for the caller: ${cb.message}`;
+  } else {
+    what = `Something you told the caller you'd keep track of just happened: ${cb.message}`;
+  }
   const follow = cb.followUpQuestion ? ` If it fits, you could ask: "${cb.followUpQuestion}"` : '';
-  return `${what} Tell them now, briefly and in your own words, then let them talk.${follow}`;
+  return `${what} Tell them now, briefly and naturally in your own words, then let them talk.${follow}`;
 }
 
 /**
@@ -329,12 +335,20 @@ export function createCallAlertSpeaker(
     latePlayWaitMs?: number;
     /** CALL_ALERT_SPOKEN / CALL_ALERT_RETRY / CALL_ALERT_DROPPED lines; the module log by default. */
     log?: (msg: string, fields: Record<string, unknown>) => void;
+    /** Called when an alert is dropped (e.g. cut twice) so callers can still preserve it in chatCtx. */
+    onDropped?: (cb: VoiceCallback, reason: string) => void;
   } = {}
 ): (cb: VoiceCallback) => Promise<void> {
   const say =
     opts.log ??
     ((msg, fields) =>
       msg === 'CALL_ALERT_DROPPED' ? log.warn(fields, msg) : log.info(fields, msg));
+  const drop = (cb: VoiceCallback, fields: Record<string, unknown>, reason: string): void => {
+    say('CALL_ALERT_DROPPED', { ...fields, reason });
+    opts.onDropped?.(cb, reason);
+  };
+  // Serialize concurrent alerts so two outcomes arriving together never race on generateReply().
+  let serialQueue: Promise<void> = Promise.resolve();
   // When the caller last stopped talking: a turn of theirs may still be committed (and
   // would cut an alert) until LiveKit's endpointing delay has passed since. Watched for
   // the whole call: started per alert, the first attempt never saw a stop that came just
@@ -349,7 +363,7 @@ export function createCallAlertSpeaker(
     () => session.off(voice.AgentSessionEventTypes.UserStateChanged, onUser),
     { once: true }
   );
-  return async (cb) => {
+  const deliver = async (cb: VoiceCallback): Promise<void> => {
     for (let attempt = 1; attempt <= MAX_ALERT_ATTEMPTS; attempt++) {
       const fields = { sessionId: opts.sessionId, type: cb.type, attempt };
       // A retry waits for the answer to the caller who cut the first one, then a pause.
@@ -362,8 +376,8 @@ export function createCallAlertSpeaker(
         commitDelayMs(session),
         () => callerStoppedAt
       );
-      if (callEnded(session)) return say('CALL_ALERT_DROPPED', { ...fields, reason: 'call_ended' });
-      if (cb.holdIf?.()) return say('CALL_ALERT_DROPPED', { ...fields, reason: 'held' });
+      if (callEnded(session)) return drop(cb, fields, 'call_ended');
+      if (cb.holdIf?.()) return drop(cb, fields, 'held');
       const line = retryLine(session, cb, attempt);
       const askFerni = (): unknown =>
         session.generateReply({ instructions: alertInstructions(cb) });
@@ -396,17 +410,20 @@ export function createCallAlertSpeaker(
       if (outcome === 'requested')
         return say('CALL_ALERT_SPOKEN', { ...fields, unconfirmed: true });
       if (outcome !== 'cut') {
-        return say('CALL_ALERT_DROPPED', {
-          ...fields,
-          reason: 'reply_failed',
-          error: outcome.failed,
-        });
+        say('CALL_ALERT_DROPPED', { ...fields, reason: 'reply_failed', error: outcome.failed });
+        opts.onDropped?.(cb, 'reply_failed');
+        return;
       }
       // Cut by the call closing: nothing more is asked for, so no RETRY line first
-      if (callEnded(session)) return say('CALL_ALERT_DROPPED', { ...fields, reason: 'call_ended' });
+      if (callEnded(session)) return drop(cb, fields, 'call_ended');
       if (attempt < MAX_ALERT_ATTEMPTS)
         say('CALL_ALERT_RETRY', { ...fields, reason: 'cut_before_heard' });
-      else say('CALL_ALERT_DROPPED', { ...fields, reason: 'cut_before_heard' });
+      else drop(cb, fields, 'cut_before_heard');
     }
+  };
+  return (cb) => {
+    const next = serialQueue.then(() => deliver(cb));
+    serialQueue = next.catch(() => undefined);
+    return next;
   };
 }

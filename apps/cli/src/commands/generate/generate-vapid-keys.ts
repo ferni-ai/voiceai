@@ -6,7 +6,7 @@
  * for sending push notifications to web browsers.
  * 
  * Usage:
- *   npx ts-node scripts/generate-vapid-keys.ts
+ *   pnpm generate:vapid
  * 
  * This will output keys you can add to your .env file.
  */

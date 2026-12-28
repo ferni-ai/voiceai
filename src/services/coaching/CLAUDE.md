@@ -45,6 +45,11 @@ coaching/
 ├── cross-persona-context.ts       # Share context between personas
 ├── handoff-intelligence.ts        # Smart persona handoffs
 │
+├── # Call shape (owner of how Ferni's coaching turns are shaped)
+├── call-shape/                    # COACH_REFLECT_FIRST (off): reflect-first reply injections.
+│                                  # Import call-shape/index.js directly (not ./index.ts:
+│                                  # call-shape reads the coaching barrel, a re-export is a cycle)
+│
 └── __tests__/                     # Coaching tests
 ```
 

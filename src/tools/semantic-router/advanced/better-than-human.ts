@@ -671,7 +671,7 @@ export function getEmotionalArcSummary(arc: EmotionalArc): string {
 /**
  * Analyze speaking pace and determine user state
  */
-export function analyzeSpeakingPace(
+function analyzeSpeakingPace(
   wordsPerMinute: number,
   pausePatterns?: {
     averagePauseDuration: number;
@@ -743,7 +743,7 @@ export function analyzeSpeakingPace(
 /**
  * Get tool boost based on speaking pace
  */
-export function getToolBoostFromPace(paceAnalysis: SpeakingPaceAnalysis): string[] {
+function getToolBoostFromPace(paceAnalysis: SpeakingPaceAnalysis): string[] {
   const boostedTools: string[] = [];
 
   switch (paceAnalysis.pace) {

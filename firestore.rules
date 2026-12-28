@@ -267,10 +267,12 @@ service cloud.firestore {
       // touch either, or a publisher could self-verify (which makes the doc
       // public above) or hand the doc to someone else.
       allow create: if isOwner(request.resource.data.publisher.id) &&
-        clientVerificationOk(request.resource.data);
+        clientVerificationOk(request.resource.data) &&
+        request.resource.data.keys().size() <= 40;
       allow update: if isAdmin() || isServiceAccount() || (
         isOwner(resource.data.publisher.id) &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['verification', 'publisher'])
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['verification', 'publisher']) &&
+        request.resource.data.keys().size() <= 40
       );
       allow delete: if isAdmin();
     }
@@ -284,10 +286,12 @@ service cloud.firestore {
       // touch either, or a publisher could self-verify (which makes the doc
       // public above) or hand the doc to someone else.
       allow create: if isOwner(request.resource.data.publisher.id) &&
-        clientVerificationOk(request.resource.data);
+        clientVerificationOk(request.resource.data) &&
+        request.resource.data.keys().size() <= 40;
       allow update: if isAdmin() || isServiceAccount() || (
         isOwner(resource.data.publisher.id) &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['verification', 'publisher'])
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['verification', 'publisher']) &&
+        request.resource.data.keys().size() <= 40
       );
       allow delete: if isAdmin();
     }
@@ -300,11 +304,13 @@ service cloud.firestore {
       // Users can only read their own installations
       allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
       // Users can install items for themselves
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid &&
+        request.resource.data.keys().size() <= 30;
       // Users can update their own installations (enable/disable), but not
       // move one onto someone else's account
       allow update: if isOwner(resource.data.userId) &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId']);
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId']) &&
+        request.resource.data.keys().size() <= 30;
       // Users can uninstall their own items
       allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
       // Service accounts can manage all installations
@@ -370,9 +376,11 @@ service cloud.firestore {
       // Publishers create and update their own profile, but `verified` is set
       // by the server (Admin SDK) only
       allow create: if isOwner(publisherId) &&
-        request.resource.data.get('verified', false) == false;
+        request.resource.data.get('verified', false) == false &&
+        request.resource.data.keys().size() <= 30;
       allow update: if isOwner(publisherId) &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['verified']);
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['verified']) &&
+        request.resource.data.keys().size() <= 30;
       // Only admins can delete publishers
       allow delete: if isAdmin();
     }

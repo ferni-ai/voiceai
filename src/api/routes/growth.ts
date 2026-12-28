@@ -17,6 +17,47 @@ import { requireUserId, sendJSON, sendJSONCached } from '../helpers.js';
 
 const log = createLogger({ module: 'GrowthAPI' });
 
+function formatEvidenceText(evidence: unknown): string {
+  if (!Array.isArray(evidence)) return '';
+  return evidence
+    .map((item: unknown) => {
+      if (typeof item === 'string') return item.trim();
+      if (item && typeof item === 'object' && 'description' in item) {
+        const desc = (item as { description?: unknown }).description;
+        if (typeof desc === 'string') return desc.trim();
+      }
+      return '';
+    })
+    .filter(Boolean)
+    .join(' ');
+}
+
+function serializeInsightDate(value: unknown): string {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? '' : value.toISOString();
+  }
+  if (value && typeof value === 'object' && 'toDate' in value) {
+    const toDate = (value as { toDate?: unknown }).toDate;
+    if (typeof toDate === 'function') {
+      const converted = (toDate as (this: unknown) => unknown).call(value);
+      if (converted instanceof Date && !Number.isNaN(converted.getTime())) {
+        return converted.toISOString();
+      }
+    }
+    return '';
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed && !Number.isNaN(Date.parse(trimmed)) ? trimmed : '';
+  }
+  return '';
+}
+
+function parseTimestampMs(dateStr: string): number {
+  const ms = Date.parse(dateStr);
+  return Number.isNaN(ms) ? -Infinity : ms;
+}
+
 /**
  * GET /api/journal/growth - Auto-generated growth journal entries
  */
@@ -43,7 +84,9 @@ async function handleGetJournalEntries(
         entryType = 'pattern';
       } else if (insight.type === 'self_awareness' || insight.type === 'depth_increase') {
         const insightData = insight as GrowthInsight & { reactions?: { resonated?: boolean } };
-        entryType = insightData.reactions?.resonated ? 'celebration' : 'insight';
+        const resonated =
+          insight.userReaction === 'resonated' || Boolean(insightData.reactions?.resonated);
+        entryType = resonated ? 'celebration' : 'insight';
       }
 
       const titles: Record<GrowthType, string> = {
@@ -56,23 +99,33 @@ async function handleGetJournalEntries(
         self_awareness: 'Noticing something about yourself',
       };
 
+      const evidenceText = formatEvidenceText(insight.evidence);
+      const before = typeof insight.before === 'string' ? insight.before.trim() : '';
+      const after = typeof insight.after === 'string' ? insight.after.trim() : '';
+      const beforeAfter = before && after ? `${before} → ${after}` : '';
+      const reflection = typeof insight.reflection === 'string' ? insight.reflection.trim() : '';
+      const area = typeof insight.area === 'string' ? insight.area.trim() : '';
+      const content = reflection || evidenceText || beforeAfter || area;
+      const endDate = serializeInsightDate(insight.timespan?.end);
+
       return {
         id: insight.id,
-        date: insight.timespan.end,
+        date: endDate,
         title: titles[insight.type] || 'A moment of growth',
-        content: insight.evidence.join(' '),
+        content,
         type: entryType,
-        tags: [insight.area, insight.type.replace(/_/g, ' ')],
+        tags: [area, insight.type.replace(/_/g, ' ')].filter(Boolean),
         personaId: 'ferni',
       };
     });
 
-    entries.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    entries.sort((a, b) => parseTimestampMs(b.date) - parseTimestampMs(a.date));
     const limitedEntries = entries.slice(0, 20);
 
     let streakDays = 0;
     const today = new Date();
     const sortedDates = entries
+      .filter((e) => !Number.isNaN(Date.parse(e.date)))
       .map((e) => new Date(e.date).toDateString())
       .filter((v, i, a) => a.indexOf(v) === i);
 

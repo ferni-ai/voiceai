@@ -96,33 +96,33 @@ describe('firestoreForgetStore.deleteFacts', () => {
     expect(indexRemoved).toEqual(['conversation:fact_d1', 'fact:fact_u1_d1']);
   });
 
-  it('hands back a fact the graph may have copied, untouched, for marking', async () => {
+  it('deletes historical dynamic_facts even when syncedToSpanner was previously true', async () => {
     const kept = await firestoreForgetStore.deleteFacts!('u1', [
       refOf('dynamic_facts', 'd1'),
       refOf('dynamic_facts', 'd2'),
     ]);
-    expect(kept.map((r) => r.id)).toEqual(['d2']);
+    expect(kept).toEqual([]);
     expect(docs.has(at('dynamic_facts', 'd1'))).toBe(false);
-    expect(docs.get(at('dynamic_facts', 'd2'))).toEqual({
-      key: 'divorce lawyer',
-      syncedToSpanner: true,
-    });
-    expect(indexRemoved).toEqual(['conversation:fact_d1', 'fact:fact_u1_d1']);
+    expect(docs.has(at('dynamic_facts', 'd2'))).toBe(false);
+    expect(indexRemoved).toEqual([
+      'conversation:fact_d1',
+      'fact:fact_u1_d1',
+      'conversation:fact_d2',
+      'fact:fact_u1_d2',
+    ]);
   });
 });
 
 describe('firestoreForgetStore.deleteFacts decides on the fact as it is at the write', () => {
-  it('marks, never deletes, a fact the graph sync copied after the forget read it', async () => {
-    const stale = refOf('dynamic_facts', 'd1'); // read while syncedToSpanner was false
-    docs.set(at('dynamic_facts', 'd1'), { key: 'divorce', syncedToSpanner: true }); // the sync ran
+  it('deletes a fact even if legacy syncedToSpanner flips to true after read', async () => {
+    const stale = refOf('dynamic_facts', 'd1');
+    docs.set(at('dynamic_facts', 'd1'), { key: 'divorce', syncedToSpanner: true });
 
     const kept = await firestoreForgetStore.deleteFacts!('u1', [stale]);
 
-    expect(kept).toEqual([
-      { collection: 'dynamic_facts', id: 'd1', data: { key: 'divorce', syncedToSpanner: true } },
-    ]);
-    expect(docs.get(at('dynamic_facts', 'd1'))).toEqual({ key: 'divorce', syncedToSpanner: true });
-    expect(indexRemoved).toEqual([]);
+    expect(kept).toEqual([]);
+    expect(docs.has(at('dynamic_facts', 'd1'))).toBe(false);
+    expect(indexRemoved).toEqual(['conversation:fact_d1', 'fact:fact_u1_d1']);
   });
 
   it('marks, never deletes, a fact edited after the forget read it', async () => {
@@ -170,13 +170,15 @@ describe('firestoreForgetStore.deleteFacts decides on the fact as it is at the w
     });
   });
 
-  it('forget that: a fact synced between the read and the write is hidden, and he does not say deleted', async () => {
+  it('forget that: a fact edited between the read and the write is hidden, and he does not say deleted', async () => {
     const topics: string[] = [];
     const store: ForgetStore = {
-      // The snapshot the forget matches on; the graph sync copies d1 right after it.
       facts: async () => {
         const snapshot = [refOf('dynamic_facts', 'd1'), refOf('extracted_facts', 'e1')];
-        docs.set(at('dynamic_facts', 'd1'), { key: 'divorce', syncedToSpanner: true });
+        docs.set(at('dynamic_facts', 'd1'), {
+          key: 'divorce',
+          value: 'Edited concurrently with new detail',
+        });
         return snapshot;
       },
       markForgotten: firestoreForgetStore.markForgotten,
@@ -193,7 +195,6 @@ describe('firestoreForgetStore.deleteFacts decides on the fact as it is at the w
     expect(docs.has(at('extracted_facts', 'e1'))).toBe(false);
     const d1 = docs.get(at('dynamic_facts', 'd1'));
     expect(typeof d1?.forgottenAt).toBe('string');
-    expect(d1?.syncedToSpanner).toBe(false); // the sync takes its copy back out
     if (result.kind !== 'forgotten') throw new Error('not forgotten');
     expect(forgetDone(result)).toBe("I won't bring that up again.");
   });

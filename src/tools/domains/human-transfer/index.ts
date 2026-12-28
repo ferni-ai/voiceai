@@ -24,7 +24,7 @@ import {
   buildTransferAwarenessContext,
   type EscalationType,
 } from '../../../services/human-transfer/index.js';
-import { EMERGENCY_NUMBER, crisisLines } from '../../../services/safety/index.js';
+import { EMERGENCY_NUMBER, crisisLines, safetyFallback } from '../../../services/safety/index.js';
 
 const log = getLogger();
 
@@ -114,12 +114,12 @@ However, always listen for:
           log.error({ error: String(error) }, 'Error evaluating human transfer');
 
           // Always return crisis resources on error
-          return `**Assessment Error** - Returning default crisis resources:
+          return safetyFallback(`**Assessment Error** - Returning default crisis resources:
 
 📞 **${crisisLines.LIFELINE_988.name}** - Call or text ${crisisLines.LIFELINE_988.phone} (24/7)
 📱 **${crisisLines.CRISIS_TEXT_LINE.name}** - ${crisisLines.CRISIS_TEXT_LINE.text} (24/7)
 
-If there's any concern about safety, please surface these resources to the user.`;
+If there's any concern about safety, please surface these resources to the user.`);
         }
       },
     });
@@ -305,13 +305,13 @@ I can continue supporting you, and a dedicated coach could add another layer of 
           log.error({ error: String(error) }, 'Error initiating human transfer');
 
           // Always return crisis resources
-          return `I encountered an issue, but here are resources that can help:
+          return safetyFallback(`I encountered an issue, but here are resources that can help:
 
 📞 **${crisisLines.LIFELINE_988.phone}** - Crisis support (24/7)
 📱 **211** - Local services
 🌐 **psychologytoday.com** - Find therapists
 
-I'm still here with you.`;
+I'm still here with you.`);
         }
       },
     });

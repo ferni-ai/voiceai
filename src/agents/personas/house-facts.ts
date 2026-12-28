@@ -105,7 +105,7 @@ export async function withHouseFactsGuard<T>(
   let grounded: ReturnType<typeof groundedAddresses> | undefined;
   const verdict = (sentence: string): Verdict => {
     if (judgeAddresses(sentence, facts) === 'ok') return 'ok';
-    grounded ??= groundedAddresses(chatCtx, houseFacts(env), who);
+    grounded ??= groundedAddresses(chatCtx, houseFacts(env), who, env);
     return judgeAddresses(sentence, grounded.trusted, grounded.online);
   };
   const reader = stream.getReader();

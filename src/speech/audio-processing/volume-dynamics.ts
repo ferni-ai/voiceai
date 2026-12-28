@@ -245,7 +245,25 @@ export class VolumeDynamicsTracker {
 
     const startDb = calculateRMS(0, segmentSize);
     const endDb = calculateRMS(samples.length - segmentSize, segmentSize);
-    const averageDb = calculateRMS(0, samples.length);
+    // Compute active-speech RMS over 20 ms frames above -50 dBFS so leading/trailing silence
+    // does not pull normal conversational speech down into "soft" / "Voice quieter".
+    const frameLen = Math.max(1, Math.floor((sampleRate || 16_000) * 0.02));
+    let activeSqSum = 0;
+    let activeSamples = 0;
+    for (let i = 0; i + frameLen <= samples.length; i += frameLen) {
+      let frameSq = 0;
+      for (let j = i; j < i + frameLen; j++) frameSq += samples[j] * samples[j];
+      const frameRms = Math.sqrt(frameSq / frameLen);
+      if (frameRms > 0.003162) {
+        // > -50 dBFS
+        activeSqSum += frameSq;
+        activeSamples += frameLen;
+      }
+    }
+    const averageDb =
+      activeSamples > 0
+        ? 20 * Math.log10(Math.sqrt(activeSqSum / activeSamples))
+        : calculateRMS(0, samples.length);
 
     // Find peak
     let peak = 0;

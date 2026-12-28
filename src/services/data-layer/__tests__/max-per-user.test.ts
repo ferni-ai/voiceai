@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIST_PAGE_SIZE } from '../../../memory/firestore-vector-store/types.js';
 import { getEntityPolicy } from '../indexing-policy.js';
 import {
@@ -192,12 +192,11 @@ describe('maxPerUser enforcement', () => {
   });
 });
 
-describe('maxPerUser eviction cap per write (MAX_PER_USER_EVICT_CAP)', () => {
+describe('maxPerUser eviction cap per write', () => {
   const OVER = 50;
   const oldestIds = (k: number) => Array.from({ length: k }, (_, i) => `s_${TYPE}_${i}`);
 
   beforeEach(() => resetMaxPerUserCache());
-  afterEach(() => vi.unstubAllEnvs());
 
   it('caps at two', () => {
     expect(MAX_EVICTIONS_PER_WRITE).toBe(2);
@@ -205,7 +204,7 @@ describe('maxPerUser eviction cap per write (MAX_PER_USER_EVICT_CAP)', () => {
 
   for (const onlyType of [false, true]) {
     const read = onlyType ? 'a read narrowed to the type' : 'a read of every type';
-    it(`on by default: ${OVER} over the cap, a new doc removes only the oldest two (${read})`, async () => {
+    it(`${OVER} over the cap, a new doc removes only the oldest two (${read})`, async () => {
       const s = store(MAX + OVER, { onlyType });
       expect(s.removeDocument).not.toHaveBeenCalled();
       const removed = await enforceMaxPerUser(s, 'u1', TYPE, `s_${TYPE}_new`, T0);
@@ -214,7 +213,7 @@ describe('maxPerUser eviction cap per write (MAX_PER_USER_EVICT_CAP)', () => {
     });
   }
 
-  it('on: an over-cap user drains by one doc per write, oldest first', async () => {
+  it('an over-cap user drains by one doc per write, oldest first', async () => {
     const s = store(MAX + OVER);
     expect(await enforceMaxPerUser(s, 'u1', TYPE, `s_${TYPE}_new1`, T0)).toEqual(oldestIds(2));
     expect(await enforceMaxPerUser(s, 'u1', TYPE, `s_${TYPE}_new2`, T0 + 1)).toEqual([
@@ -224,26 +223,18 @@ describe('maxPerUser eviction cap per write (MAX_PER_USER_EVICT_CAP)', () => {
     expect(s.removeDocument).toHaveBeenCalledTimes(4);
   });
 
-  it('off: every excess doc goes in one write, as before', async () => {
-    vi.stubEnv('MAX_PER_USER_EVICT_CAP', 'off');
-    const s = store(MAX + OVER);
-    const removed = await enforceMaxPerUser(s, 'u1', TYPE, `s_${TYPE}_new`, T0);
-    expect(removed).toEqual(oldestIds(OVER + 1));
-    expect(s.removeDocument).toHaveBeenCalledTimes(OVER + 1);
-  });
-
-  it('on, at the cap exactly: a new doc removes one', async () => {
+  it('at the cap exactly: a new doc removes one', async () => {
     const s = store(MAX);
     expect(await enforceMaxPerUser(s, 'u1', TYPE, `s_${TYPE}_new`, T0)).toEqual(oldestIds(1));
   });
 
-  it('on, under the cap: a new doc removes nothing', async () => {
+  it('under the cap: a new doc removes nothing', async () => {
     const s = store(MAX - 1);
     expect(await enforceMaxPerUser(s, 'u1', TYPE, `s_${TYPE}_new`, T0)).toEqual([]);
     expect(s.removeDocument).not.toHaveBeenCalled();
   });
 
-  it('on, over the cap: re-indexing a known doc removes nothing', async () => {
+  it('over the cap: re-indexing a known doc removes nothing', async () => {
     const s = store(MAX + OVER);
     expect(await enforceMaxPerUser(s, 'u1', TYPE, `s_${TYPE}_7`, T0)).toEqual([]);
     expect(s.removeDocument).not.toHaveBeenCalled();

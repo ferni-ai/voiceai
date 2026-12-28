@@ -43,6 +43,49 @@ import {
 
 const log = getLogger();
 
+/**
+ * Clipping is judged per window, not per call: a single full-scale frame early in a call
+ * used to flag the rest of the call as clipping.
+ */
+const CLIP_WINDOW_FRAMES = 100;
+/** Share of a window's frames at full scale that makes it a clipping burst. */
+const CLIP_BURST_RATIO = 0.05;
+
+interface ClippingWindow {
+  /** Counts one frame; true only on the frame where a new clipping burst begins. */
+  observe: (clipped: boolean) => boolean;
+  snapshot: () => Pick<PreSTTAudioAnalysis, 'clippingDetected' | 'clippedFramesInWindow'>;
+  reset: () => void;
+}
+
+function createClippingWindow(): ClippingWindow {
+  let frames = 0;
+  let clipped = 0;
+  let lastWindowClipped = 0;
+  let inBurst = false;
+  return {
+    observe: (isClipped) => {
+      frames++;
+      if (isClipped) clipped++;
+      if (frames < CLIP_WINDOW_FRAMES) return false;
+      const burst = clipped / frames >= CLIP_BURST_RATIO;
+      const started = burst && !inBurst;
+      inBurst = burst;
+      lastWindowClipped = clipped;
+      frames = 0;
+      clipped = 0;
+      return started;
+    },
+    snapshot: () => ({ clippingDetected: inBurst, clippedFramesInWindow: lastWindowClipped }),
+    reset: () => {
+      frames = 0;
+      clipped = 0;
+      lastWindowClipped = 0;
+      inBurst = false;
+    },
+  };
+}
+
 // ============================================================================
 // TYPES
 // ============================================================================
@@ -56,8 +99,12 @@ export interface PreSTTAudioAnalysis {
   noiseFloor: number;
   /** Peak level detected (0-1) */
   peakLevel: number;
-  /** Whether clipping was detected */
+  /** Whether the last full window was a clipping burst (clears once a window is clean) */
   clippingDetected: boolean;
+  /** True only on the frame where a new clipping burst is first seen: warn on this */
+  clippingBurstStarted: boolean;
+  /** Clipped frames in the last full window */
+  clippedFramesInWindow: number;
   /** Whether audio appears to be 8kHz (Twilio) */
   isTelephonyAudio: boolean;
   /** Sample rate of input audio */
@@ -111,7 +158,7 @@ export interface PreSTTIntegrationResult {
  *
  * // In your audio processing loop:
  * const analysis = preStt.processFrame(frame);
- * if (analysis?.clippingDetected) {
+ * if (analysis?.clippingBurstStarted) {
  *   log.warn({ sessionId }, 'Audio clipping detected');
  * }
  *
@@ -135,6 +182,7 @@ export async function initializePreSTTIntegration(
   let framesProcessed = 0;
   let lastPeakLevel = 0;
   let clippingCount = 0;
+  const clipping = createClippingWindow();
   let lastInputSampleRate = 16000;
   let totalProcessingTimeMs = 0;
   let isTelephonyDetected = isTelephony;
@@ -183,10 +231,11 @@ export async function initializePreSTTIntegration(
         }
         lastPeakLevel = maxSample / 32768;
 
-        // Detect clipping (samples at max value)
+        // Detect clipping (samples at max value), judged once per full window
         if (lastPeakLevel > 0.99) {
           clippingCount++;
         }
+        const clippingBurstStarted = clipping.observe(lastPeakLevel > 0.99);
 
         framesProcessed++;
         const processingTime = performance.now() - startTime;
@@ -200,7 +249,8 @@ export async function initializePreSTTIntegration(
           agcGainDb: stats.agcGain,
           noiseFloor: 0, // Would need additional tracking
           peakLevel: lastPeakLevel,
-          clippingDetected: clippingCount > 0,
+          ...clipping.snapshot(),
+          clippingBurstStarted,
           isTelephonyAudio: isTelephonyDetected,
           inputSampleRate: lastInputSampleRate,
           processingLatencyMs: processingTime,
@@ -235,7 +285,8 @@ export async function initializePreSTTIntegration(
         agcGainDb: stats.agcGain,
         noiseFloor: 0,
         peakLevel: lastPeakLevel,
-        clippingDetected: clippingCount > 0,
+        ...clipping.snapshot(),
+        clippingBurstStarted: false,
         isTelephonyAudio: isTelephonyDetected,
         inputSampleRate: lastInputSampleRate,
         processingLatencyMs: framesProcessed > 0 ? totalProcessingTimeMs / framesProcessed : 0,
@@ -249,6 +300,7 @@ export async function initializePreSTTIntegration(
       framesProcessed = 0;
       lastPeakLevel = 0;
       clippingCount = 0;
+      clipping.reset();
       totalProcessingTimeMs = 0;
       log.debug({ sessionId }, '🎤 Pre-STT analysis reset');
     },

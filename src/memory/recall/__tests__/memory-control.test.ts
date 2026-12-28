@@ -28,6 +28,7 @@ function memoryStore(
     forgotten: async () => forgotten,
     forget: async (_u, id, _d, at) => {
       state.rows[id] = { ...state.rows[id], forgottenAt: at };
+      return true;
     },
     correct: async (_u, wrongIds, right, at) => {
       if (state.rows[right.id]) throw new Error('exists');
@@ -35,6 +36,7 @@ function memoryStore(
       for (const wrongId of wrongIds) {
         state.rows[wrongId] = { ...state.rows[wrongId], forgottenAt: at, correctedBy: right.id };
       }
+      return true;
     },
   };
   return { store, state };

@@ -20,10 +20,12 @@ import {
   unregisterDevice,
 } from '../../../services/push-devices.js';
 import { recipientTag } from '../../../services/ios-push.js';
+import { sendIosLiveActivityStart } from '../../../services/ios-live-activity-push.js';
 import { getPushNotificationsService } from '../../../services/push-notifications.js';
 import { isAllowedWebPushEndpoint } from '../../../services/web-push-endpoint.js';
 import { isWebPushDeliverable } from '../../../services/web-push-loader.js';
 import { createLogger } from '../../../utils/safe-logger.js';
+import { isSharedPlaceholderId } from '../../../utils/synthetic-user.js';
 import { onBodyEnd } from '../request-failure.js';
 
 const log = createLogger({ module: 'PushRoutes' });
@@ -102,6 +104,39 @@ async function handleDevices(req: IncomingMessage, res: ServerResponse): Promise
   }
 }
 
+/** POST triggers an iOS ActivityKit Live Activity push-to-start (admin only). */
+async function handleLiveActivityStart(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const auth = await requireAdmin(req, res);
+  if (!auth) return;
+  if (rateLimit(req, res, { maxRequests: 10, windowMs: 60000, keyPrefix: 'push-la-start' })) return;
+  const body = await readJson<{ userId?: unknown; personaId?: unknown }>(req, res);
+  if (!body) return;
+  if (typeof body.userId !== 'string' || !body.userId || isSharedPlaceholderId(body.userId)) {
+    sendError(res, 'userId is required', 400);
+    return;
+  }
+  const personaId = typeof body.personaId === 'string' ? body.personaId : undefined;
+  const sent = await sendIosLiveActivityStart(body.userId, { personaId });
+  sendJSON(res, { success: sent });
+}
+
+/** GET returns the VAPID public key when web push is deliverable. */
+async function handleVapidKey(res: ServerResponse): Promise<void> {
+  if (!VAPID_PUBLIC_KEY || !(await isWebPushDeliverable())) {
+    log.warn('Web push not deliverable (VAPID keys or web-push module missing)');
+    sendJSON(
+      res,
+      {
+        error: 'Push notifications not configured',
+        message: 'Web push needs VAPID keys and the web-push module.',
+      },
+      503
+    );
+    return;
+  }
+  sendJSON(res, { publicKey: VAPID_PUBLIC_KEY });
+}
+
 /**
  * Handle push notification routes
  */
@@ -112,21 +147,7 @@ export async function handlePushRoutes(
 ): Promise<boolean> {
   // GET /api/push/vapid-key - Get VAPID public key
   if (pathname === '/api/push/vapid-key' && req.method === 'GET') {
-    // Don't hand out a key (and let the browser subscribe) when nothing could be delivered.
-    if (!VAPID_PUBLIC_KEY || !(await isWebPushDeliverable())) {
-      log.warn('Web push not deliverable (VAPID keys or web-push module missing)');
-      res.writeHead(503, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: 'Push notifications not configured',
-          message: 'Web push needs VAPID keys and the web-push module.',
-        })
-      );
-      return true;
-    }
-
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ publicKey: VAPID_PUBLIC_KEY }));
+    await handleVapidKey(res);
     return true;
   }
 
@@ -248,6 +269,11 @@ export async function handlePushRoutes(
             type?: string;
           };
 
+          if (typeof userId !== 'string' || isSharedPlaceholderId(userId)) {
+            sendError(res, 'userId is required', 400);
+            return resolve(true);
+          }
+
           // Try to use backend service if available
           try {
             const service = getPushNotificationsService();
@@ -265,7 +291,7 @@ export async function handlePushRoutes(
             const notificationType: NotificationType = validTypes.includes(type as NotificationType)
               ? (type as NotificationType)
               : 'general';
-            const success = await service.sendNotification(userId || 'anonymous', {
+            const success = await service.sendNotification(userId, {
               title: title || 'Test Notification',
               body: notificationBody || 'This is a test notification',
               type: notificationType,
@@ -294,6 +320,12 @@ export async function handlePushRoutes(
         resolve(true);
       });
     });
+  }
+
+  // POST /api/push/live-activity-start - Trigger an iOS Live Activity push-to-start (ADMIN ONLY)
+  if (pathname === '/api/push/live-activity-start' && req.method === 'POST') {
+    await handleLiveActivityStart(req, res);
+    return true;
   }
 
   return false;

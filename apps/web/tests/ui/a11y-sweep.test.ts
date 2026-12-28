@@ -70,11 +70,12 @@ describe('Trust & Growth tab bar', () => {
 });
 
 describe('Our Story So Far', () => {
-  it('shows the stage percentage with the tagline, not drawn over it', () => {
+  it('shows the stage tagline cleanly without a gamified percentage progress bar', () => {
     const styles = src('ui/your-story/styles-core.ts');
     const sections = src('ui/your-story/sections.ts');
     expect(styles).not.toMatch(/\.your-story__stage-progress::after\s*\{[^}]*content:\s*attr\(data-progress\)/);
-    expect(sections).toContain('stageTagline.textContent = `${data.stage.tagline} · ${progressPercent}%`');
+    expect(sections).toContain('stageTagline.textContent = data.stage.tagline');
+    expect(sections).not.toContain('your-story__stage-progress');
   });
 
   it('stat cards use a themed surface, not the undefined glass token with a white fallback', () => {

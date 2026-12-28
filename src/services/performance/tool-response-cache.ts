@@ -1,25 +1,5 @@
 /**
- * Tool Response Cache
- *
- * PERFORMANCE OPTIMIZATION: Cache responses from read-only tools to reduce
- * latency for frequently requested information within a session.
- *
- * Features:
- * - Session-scoped caching (cleared on session end)
- * - Configurable TTL per tool type
- * - Cache key includes relevant args
- * - Automatic cache invalidation on write operations
- * - Redis backing for persistence across restarts (when available)
- * - In-memory L1 cache for sub-millisecond access
- *
- * Read-only tools eligible for caching:
- * - Weather (30s TTL - weather updates slowly)
- * - Time (1s TTL - still useful for rapid queries)
- * - News (60s TTL - news doesn't change per-second)
- * - Market data (15s TTL - markets move, but not that fast)
- * - Calendar (30s TTL - rare intra-session changes)
- * - Home status (10s TTL - sensor data)
- *
+ * Tool Response Cache — session-scoped L1/L2 cache for read-only tools.
  * @module performance/tool-response-cache
  */
 
@@ -66,21 +46,15 @@ export interface ToolCacheMetrics {
 // TTL CONFIGURATION BY TOOL
 // ============================================================================
 
-/**
- * TTL configuration for cacheable tools.
- * Only tools listed here are cached. All others bypass cache.
- *
- * PERF OPTIMIZATION Dec 2024: Extended TTLs for read-only tools
- * - Weather/news data doesn't change second-to-second
- * - User context is stable within a session
- * - Extended TTLs save ~200-300ms per repeated call
- */
+/** TTL (ms) for cacheable read-only tools. */
 export const TTL_BY_TOOL: Record<string, number> = {
   // Time & Weather - relatively stable
   getweather: 300_000, // 5 minutes (was 30s - weather updates slowly)
+  getweatherforecast: 300_000,
   weather_current: 300_000, // 5 minutes (semantic router alias)
   getcurrenttime: 5_000, // 5 seconds (was 1s - still fresh enough)
   gettimezone: 300_000, // 5 minutes (was 1min - timezones don't change)
+  getcurrentcontext: 30_000,
 
   // News - changes slowly
   getnews: 180_000, // 3 minutes (was 1min - news doesn't change per-second)
@@ -98,6 +72,7 @@ export const TTL_BY_TOOL: Record<string, number> = {
 
   // Tasks & Lists - moderate TTL
   gettasks: 60_000, // 1 minute (was 20s)
+  getreminders: 60_000,
   getnotes: 60_000, // 1 minute (was 20s)
   getbills: 180_000, // 3 minutes (was 1min)
 
@@ -185,7 +160,7 @@ class ToolResponseCache {
     };
 
     // Initialize Redis in background (non-blocking)
-    this.initializeRedis();
+    void this.initializeRedis();
   }
 
   /**
@@ -335,13 +310,23 @@ class ToolResponseCache {
   /**
    * Cache a tool response (writes to L1 memory and L2 Redis)
    */
-  set(sessionId: string, fn: string, args: Record<string, unknown>, result: unknown): void {
+  set(
+    sessionId: string,
+    fn: string,
+    args: Record<string, unknown>,
+    result: unknown,
+    ttlMsOverride?: number
+  ): void {
     if (!this.isCacheable(fn)) return;
 
     const cache = this.getSessionCache(sessionId);
     const key = this.getCacheKey(fn, args);
     const fnLower = fn.toLowerCase();
-    const ttlMs = TTL_BY_TOOL[fnLower] ?? this.config.defaultTtlMs;
+    const defaultTtl = TTL_BY_TOOL[fnLower] ?? this.config.defaultTtlMs;
+    const ttlMs =
+      ttlMsOverride !== undefined && ttlMsOverride > 0
+        ? Math.min(ttlMsOverride, defaultTtl)
+        : defaultTtl;
 
     const cachedResponse: CachedToolResponse = {
       result,
@@ -351,7 +336,7 @@ class ToolResponseCache {
     };
 
     // L1: Always set in memory cache (synchronous)
-    cache.set(key, cachedResponse);
+    cache.set(key, cachedResponse, { ttl: ttlMs });
     this.metrics.cacheSize = cache.size;
 
     // L2: Write to Redis in background (non-blocking)
@@ -513,9 +498,21 @@ export function cacheToolResult(
   sessionId: string,
   fn: string,
   args: Record<string, unknown>,
-  result: unknown
+  result: unknown,
+  ttlMsOverride?: number
 ): void {
-  getToolResponseCache().set(sessionId, fn, args, result);
+  getToolResponseCache().set(sessionId, fn, args, result, ttlMsOverride);
+}
+
+/** Populate the tool response cache (e.g. from speculative read-only prefetch). */
+export function setToolCache(
+  sessionId: string,
+  fn: string,
+  args: Record<string, unknown>,
+  result: unknown,
+  ttlMsOverride?: number
+): void {
+  getToolResponseCache().set(sessionId, fn, args, result, ttlMsOverride);
 }
 
 /**

@@ -83,7 +83,7 @@ struct ConsentView: View {
     static let body = """
         When you talk with Ferni, your voice and what you say are sent to companies \
         that help Ferni hear, think and speak: Google (Gemini), Anthropic (Claude), \
-        Cartesia (speech) and LiveKit (the call itself). They process it to answer you.
+        OpenAI (fallback), Cartesia (speech) and LiveKit (the call itself). They process it to answer you.
 
         I keep notes from our talks so I can remember you. You can see, change or \
         delete them, and you can take back this agreement any time in Settings.

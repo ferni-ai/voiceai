@@ -8,7 +8,7 @@
  */
 import { readFileSync } from 'fs';
 import {
-  cosine,
+  dotOfUnitVectors,
   embedAll,
   exportedFunctions,
   jaccard,
@@ -49,7 +49,7 @@ export async function scorePairs(
   const vectors = await embedAll(fns.flat(), embed);
   return fns.map(([a, b], i) => {
     const pair = pairs[i] as LabelledPair;
-    const c = cosine(vectors.get(a) ?? NONE, vectors.get(b) ?? NONE);
+    const c = dotOfUnitVectors(vectors.get(a) ?? NONE, vectors.get(b) ?? NONE);
     const j = jaccard(shingles(a.tokens), shingles(b.tokens));
     const flagged =
       sized(a) && sized(b) && !related(a, b) && (c >= thresholds.cosine || j >= thresholds.jaccard);

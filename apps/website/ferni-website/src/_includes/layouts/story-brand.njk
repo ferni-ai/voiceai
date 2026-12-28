@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{ title }}{% if not (title and (title.startsWith('Ferni') or title.endsWith('Ferni'))) %} | Ferni{% endif %}</title>
+  {% set metaTitle = title if (title and (title.startsWith('Ferni') or title.endsWith('Ferni'))) else ((title or 'Ferni') + (' | Ferni' if title else '')) %}
+  <title>{{ metaTitle }}</title>
   <meta name="description" content="{{ description or site.tagline }}">
   
   {# ====== PRECONNECT (Performance) ====== #}
@@ -13,6 +14,9 @@
   {% include "partials/fonts.njk" %}
   
   {# ====== FAVICONS ====== #}
+  <link rel="icon" href="/images/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/svg+xml" href="/images/favicon.svg">
+  <link rel="icon" type="image/svg+xml" href="/images/favicon-animated.svg" media="(prefers-reduced-motion: no-preference)">
   <link rel="icon" href="/images/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="/images/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.json">
@@ -20,16 +24,25 @@
   <meta name="theme-color" content="#14110e" media="(prefers-color-scheme: dark)">
   
   {# ====== STYLES (with cache-busting) ====== #}
-  {# CRITICAL: tokens.css MUST come first - defines all CSS variables #}
+  {# CRITICAL: tokens.css & _tokens.css load in parallel before story-brand.css (no @import waterfall) #}
   <link rel="stylesheet" href="/css/tokens.css?v=20261005">
-  <link rel="stylesheet" href="/css/story-brand.css?v=20261021">
+  <link rel="stylesheet" href="/css/_tokens.css?v=20261219">
+  {# Pages whose body uses Tailwind utilities (w-8, mx-auto, pt-32, ...) set
+     `tailwind: true` in front matter. Without the build those SVG icons fill
+     the viewport and the hero sits under the fixed nav (/give/, /contact/). #}
+  {% if tailwind %}
+  <link rel="stylesheet" href="/css/styles.css">
+  {# bg-white cards turn dark with the text in dark mode (see the file) #}
+  <link rel="stylesheet" href="/css/dark-mode-pages.css" media="(prefers-color-scheme: dark)">
+  {% endif %}
+  <link rel="stylesheet" href="/css/story-brand.css?v=20261222">
   <link rel="stylesheet" href="/css/components.css?v=20251224">
   <link rel="stylesheet" href="/css/sections/footer.css?v=20251231">
   {# Non-critical sheets load without blocking first paint: they style
      below-the-fold sections, JS-added states or the hidden waitlist modal.
      media="print" + onload swaps them in once loaded; they keep their place
      in the cascade. Sheets that style the hero (pixar-animations,
-     better-than-human .reveal, ferni-showcase avatar) stay blocking. #}
+     better-than-human.css .reveal, ferni-showcase avatar) stay blocking. #}
   <link rel="stylesheet" href="/css/landing-intelligence.css?v=20251224" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/css/ai-copy-magic.css?v=20251224" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/css/ai-storytelling.css?v=20251224" media="print" onload="this.media='all'">
@@ -40,6 +53,8 @@
   <link rel="stylesheet" href="/css/better-than-human.css?v=20260103">
   <link rel="stylesheet" href="/css/ferni-eq.css?v=20251231" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/css/ferni-showcase.css?v=20251230">
+  <link rel="stylesheet" href="/css/two-am-calm.css?v=20261216">
+  <link rel="stylesheet" href="/css/hero-voice-orb.css?v=20261216" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/css/waitlist-modal.css?v=20251225" media="print" onload="this.media='all'">
   {# Every rule in this file sits inside @media (prefers-color-scheme: dark). #}
   <link rel="stylesheet" href="/css/dark-mode-surfaces.css?v=20261011" media="(prefers-color-scheme: dark)">
@@ -51,10 +66,24 @@
     <link rel="stylesheet" href="/css/waitlist-modal.css?v=20251225">
   </noscript>
   
+  {# ====== HREFLANG (International SEO for localized homepages) ====== #}
+  {% if page.url == "/" %}
+  {% for localeItem in locales %}
+  {% if localeItem.default %}
+  <link rel="alternate" hreflang="{{ localeItem.code }}" href="https://ferni.ai/">
+  <link rel="alternate" hreflang="x-default" href="https://ferni.ai/">
+  {% else %}
+  <link rel="alternate" hreflang="{{ localeItem.code }}" href="https://ferni.ai/{{ localeItem.code }}/">
+  {% endif %}
+  {% endfor %}
+  {% endif %}
+
   {# ====== OPEN GRAPH ====== #}
-  <meta property="og:title" content="{{ title }} | Ferni">
+  <meta property="og:title" content="{{ metaTitle }}">
   <meta property="og:description" content="{{ description or site.tagline }}">
   <meta property="og:image" content="https://ferni.ai/images/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
   <meta property="og:url" content="https://ferni.ai{{ page.url }}">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Ferni">
@@ -64,7 +93,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:site" content="@ferniAI">
   <meta name="twitter:creator" content="@ferniAI">
-  <meta name="twitter:title" content="{{ title }} | Ferni">
+  <meta name="twitter:title" content="{{ metaTitle }}">
   <meta name="twitter:description" content="{{ description or site.tagline }}">
   <meta name="twitter:image" content="https://ferni.ai/images/og-image.jpg">
   
@@ -91,7 +120,10 @@
         },
         "description": "{{ site.tagline }}",
         "sameAs": [
-          "{{ site.social.twitter }}"
+          "{{ site.social.twitter }}",
+          "{{ site.social.linkedin }}",
+          "{{ site.social.instagram }}",
+          "{{ site.social.youtube }}"
         ],
         "contactPoint": {
           "@type": "ContactPoint",
@@ -112,8 +144,8 @@
       {
         "@type": "SoftwareApplication",
         "@id": "https://ferni.ai/#product",
-        "name": "Ferni AI Life Coach",
-        "applicationCategory": "HealthApplication",
+        "name": "Ferni",
+        "applicationCategory": "LifestyleApplication",
         "operatingSystem": "Web, iOS, Android",
         "offers": [
           {
@@ -123,7 +155,7 @@
             "priceCurrency": "USD"
           }
         ],
-        "description": "Six AI specialists who actually listen, remember everything, and help you grow. Available 24/7 via voice, text, or app."
+        "description": "Six specialists who actually listen, remember what matters, and help you grow. Available 24/7 via voice, text, or app."
       },
       {
         "@type": "FAQPage",
@@ -150,7 +182,7 @@
             "name": "How does the phone call feature work?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Just call {{ site.phone }} from any phone—no app needed. For now, each phone call starts fresh. To have Ferni remember you from one conversation to the next, talk in the app while you're signed in."
+              "text": "Call {{ site.phone }} from any phone in the US, no app needed. For now, each phone call starts fresh. To have Ferni remember you from one conversation to the next, talk in the app while you're signed in."
             }
           },
           {
@@ -195,6 +227,9 @@
     </div>
   </div>
   
+  {# ====== VISIT MEMORY (counts a visit once per session, after consent; read by the scripts below) ====== #}
+  <script defer src="/js/visit-memory.js"></script>
+
   {# ====== ANIMATION SYSTEM ====== #}
   <script defer src="/js/landing-animations.js"></script>
   <script defer src="/js/memory-story-animations.js"></script>
@@ -206,7 +241,7 @@
   {# ====== FERNI AWAKENING SEQUENCE (Cinematic Intro) ====== #}
   <script defer src="/js/ferni-awakens.js"></script>
   
-  {# ====== FERNI EQ SYSTEM (Superhuman Emotional Intelligence) ====== #}
+  {# ====== FERNI EQ SYSTEM (emotional attunement) ====== #}
   <script defer src="/js/better-than-human.js"></script>
   <script defer src="/js/ferni-sentience.js"></script>
   <script defer src="/js/ferni-sounds.js"></script>
@@ -238,7 +273,7 @@
   {# Time-aware hero, adaptive CTAs, hover insights, persona voices #}
   <script defer src="/js/ai-copy-magic.js"></script>
   
-  {# ====== AI STORYTELLING - Superhuman narrative generation ====== #}
+  {# ====== AI STORYTELLING - narrative generation ====== #}
   {# Memory timeline, showcase chat, use case voices, journey stories #}
   <script defer src="/js/ai-storytelling.js"></script>
   
@@ -253,7 +288,7 @@
     'use strict';
     
     // ========== SCROLL REVEAL ==========
-    const revealElements = document.querySelectorAll('.reveal, .reveal-stagger');
+    const revealElements = document.querySelectorAll('.reveal, .reveal-stagger, .content-grid');
     
     // Immediately show elements in viewport
     const showIfVisible = (el) => {
@@ -292,33 +327,6 @@
           scrollIndicator.style.opacity = scrolled ? '0' : '1';
         }
       }, { passive: true });
-    }
-    
-    // ========== MOBILE MENU ==========
-    const mobileToggle = document.getElementById('mobileMenuToggle');
-    const mobileMenu = document.getElementById('mobileMenu');
-    const mobileClose = document.querySelector('.mobile-menu__close');
-    
-    if (mobileToggle && mobileMenu) {
-      mobileToggle.addEventListener('click', () => {
-        mobileMenu.classList.add('is-open');
-        document.body.style.overflow = 'hidden';
-      });
-      
-      if (mobileClose) {
-        mobileClose.addEventListener('click', () => {
-          mobileMenu.classList.remove('is-open');
-          document.body.style.overflow = '';
-        });
-      }
-      
-      // Close on link click
-      mobileMenu.querySelectorAll('a').forEach(link => {
-        link.addEventListener('click', () => {
-          mobileMenu.classList.remove('is-open');
-          document.body.style.overflow = '';
-        });
-      });
     }
     
     // ========== MOBILE CTA VISIBILITY ==========
@@ -426,91 +434,9 @@
         trackEvent('Contact', 'phone_click', 'Call Ferni');
       });
     });
-    
-    // ========== INLINE TRY FERNI DEMO ==========
-    const tryFerniBtn = document.getElementById('tryFerniBtn');
-    const tryFerniDemo = document.getElementById('tryFerniDemo');
-    
-    if (tryFerniBtn && tryFerniDemo) {
-      tryFerniBtn.addEventListener('click', () => {
-        // Track the demo click
-        trackEvent('Demo', 'inline_try_click', 'Hero');
-        
-        // Create inline demo panel if it doesn't exist
-        let demoPanel = document.getElementById('heroDemoPanel');
-        if (!demoPanel) {
-          demoPanel = document.createElement('div');
-          demoPanel.id = 'heroDemoPanel';
-          demoPanel.className = 'hero__demo-panel';
-          demoPanel.innerHTML = `
-            <div class="hero__demo-avatar" id="demoAvatar"><svg class="ferni-eyes-svg" viewBox="0 0 100 100"><ellipse cx="36" cy="50" rx="10" ry="12" fill="white"/><circle cx="33" cy="45" r="2.5" fill="white" opacity="0.9"/><ellipse cx="64" cy="50" rx="10" ry="12" fill="white"/><circle cx="61" cy="45" r="2.5" fill="white" opacity="0.9"/></svg></div>
-            <p class="hero__demo-status" id="demoStatus">Click below to start talking</p>
-            <div class="hero__demo-action">
-              <button class="btn btn--primary" id="demoStartBtn">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
-                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
-                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-                </svg>
-                Start Talking
-              </button>
-              <button class="btn btn--secondary" id="demoCloseBtn">Maybe Later</button>
-            </div>
-            <p style="margin-top: var(--space-4); font-size: 13px; color: var(--color-text-muted); text-align: center;">
-              Or <a href="tel:+18885983952" style="color: var(--color-ferni-green); text-decoration: underline;">call (888) 598-3952</a> directly
-            </p>
-          `;
-          tryFerniDemo.appendChild(demoPanel);
-          
-          // Handle close
-          document.getElementById('demoCloseBtn').addEventListener('click', () => {
-            demoPanel.classList.remove('is-open');
-            tryFerniBtn.style.display = '';
-          });
-          
-          // Handle start - redirect to app with demo mode
-          document.getElementById('demoStartBtn').addEventListener('click', async () => {
-            const avatar = document.getElementById('demoAvatar');
-            const status = document.getElementById('demoStatus');
-            const startBtn = document.getElementById('demoStartBtn');
-            
-            avatar.classList.add('listening');
-            status.textContent = 'Connecting to Ferni...';
-            startBtn.disabled = true;
-            startBtn.innerHTML = '<span class="loading-dots">...</span> Connecting';
-            
-            trackEvent('Demo', 'start_click', 'Hero');
-            
-            // Small delay for effect, then redirect to app
-            setTimeout(() => {
-              window.location.href = 'https://app.ferni.ai?demo=true&source=landing';
-            }, 800);
-          });
-        }
-        
-        // Show panel, hide button
-        demoPanel.classList.add('is-open');
-        tryFerniBtn.style.display = 'none';
-      });
-    }
-    
-    // ========== CURSOR-AWARE AVATAR ==========
-    // Make Ferni's orb subtly "look at" the cursor
-    const heroOrb = document.querySelector('.hero-ferni__orb');
-    if (heroOrb && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      document.addEventListener('mousemove', (e) => {
-        const rect = heroOrb.getBoundingClientRect();
-        const orbCenterX = rect.left + rect.width / 2;
-        const orbCenterY = rect.top + rect.height / 2;
-        
-        // Calculate offset (subtle - max 3px)
-        const deltaX = (e.clientX - orbCenterX) / window.innerWidth * 3;
-        const deltaY = (e.clientY - orbCenterY) / window.innerHeight * 3;
-        
-        heroOrb.style.transform = `translate(${deltaX}px, ${deltaY}px)`;
-      }, { passive: true });
-    }
-    
+
   })();
   </script>
+  <script defer src="/js/mobile-menu.js"></script>
 </body>
 </html>

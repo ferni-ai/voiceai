@@ -130,26 +130,44 @@ async function collectVectorDeletes(
   toDelete: DocumentReference[]
 ): Promise<number> {
   let count = 0;
-  const snap = await cascadeStep('vectors', async () =>
-    db.collection('vectors').where('metadata.userId', '==', userId).get()
-  );
   const idList = [...deletedSourceIds];
-  for (const doc of snap.docs) {
-    const data = (doc.data() ?? {}) as Record<string, unknown>;
-    const meta =
-      data.metadata && typeof data.metadata === 'object'
-        ? (data.metadata as Record<string, unknown>)
-        : {};
-    const linked = [doc.id, meta.sourceId, meta.factId, meta.summaryId, meta.openLoopId].some(
-      (v) => typeof v === 'string' && idList.some((id) => v === id || v.endsWith(`_${id}`))
+  for (const colName of ['vectors', 'memory_vectors'] as const) {
+    const snap = await cascadeStep(colName, async () =>
+      db.collection(colName).where('metadata.userId', '==', userId).get()
     );
-    if (linked || about(docSearchText(data))) {
-      toDelete.push(doc.ref);
-      count++;
+    for (const doc of snap.docs) {
+      const data = (doc.data() ?? {}) as Record<string, unknown>;
+      const meta =
+        data.metadata && typeof data.metadata === 'object'
+          ? (data.metadata as Record<string, unknown>)
+          : {};
+      const linked = [doc.id, meta.sourceId, meta.factId, meta.summaryId, meta.openLoopId].some(
+        (v) => typeof v === 'string' && idList.some((id) => v === id || v.endsWith(`_${id}`))
+      );
+      if (linked || about(docSearchText(data))) {
+        toDelete.push(doc.ref);
+        count++;
+      }
     }
   }
   return count;
 }
+
+const SECONDARY_USER_COLLECTIONS = [
+  'unified_memories',
+  'memories',
+  'consolidated_memories',
+  'promoted_entities',
+  'emotional_arcs',
+  'topic_patterns',
+  'memory_capsules',
+  'ontology_entities',
+  'ontology_edges',
+  'ontology_hyperedges',
+  'ontology_topics',
+  'ontology_predictions',
+  'ontology_concepts',
+] as const;
 
 const sourceRefDocs = (
   bogleUser: DocumentReference,
@@ -250,6 +268,21 @@ export async function runForgetHardDeleteCascade(
     bogleUser.collection('teammate_notes'),
   ])
     teammateNotes += await collectMatchingCollection(col, about, toDelete, deletedSourceIds);
+  let secondaryStores = 0;
+  for (const colName of SECONDARY_USER_COLLECTIONS) {
+    secondaryStores += await collectMatchingCollection(
+      bogleUser.collection(colName),
+      about,
+      toDelete,
+      deletedSourceIds
+    );
+  }
+  secondaryStores += await collectMatchingCollection(
+    db.collection('entity_store').doc(userId).collection('entities'),
+    about,
+    toDelete,
+    deletedSourceIds
+  );
   const embeddings = await collectVectorDeletes(db, userId, about, deletedSourceIds, toDelete);
 
   await removeIndexCopiesFirst(
@@ -268,8 +301,19 @@ export async function runForgetHardDeleteCascade(
     embeddings,
     openLoops,
     teammateNotes,
+    secondaryStores,
   };
-  if (facts + sourceRefs + worldFacts + summaries + embeddings + openLoops + teammateNotes > 0) {
+  if (
+    facts +
+      sourceRefs +
+      worldFacts +
+      summaries +
+      embeddings +
+      openLoops +
+      teammateNotes +
+      secondaryStores >
+    0
+  ) {
     await bumpForgetGeneration(db, userId);
   }
   log.info(

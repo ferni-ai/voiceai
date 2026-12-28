@@ -30,7 +30,7 @@ import type { ContactGroup } from '../../../../types/contacts.js';
 
 // Outreach services
 import { onBehalfNotSent, textOnBehalf } from '../../../../services/outreach/guarded-text.js';
-import { sendEmail } from '../../../../services/outreach/delivery/email-delivery.js';
+import { sendGatedEmail } from '../../../../services/gated-outbound.js';
 import { callWithPersonaVoice } from '../../../../services/voice/voice-call.js';
 import { makeConversationalCall } from '../../../../services/outreach/conversational-calls.js';
 import type { OutboundCallContext } from '../../../../services/outreach/conversational-calls.js';
@@ -381,7 +381,7 @@ async function executeOutreach(
       }
 
       const subject = generateSubject(purpose, contact.name);
-      const result = await sendEmail({
+      const result = await sendGatedEmail({
         to: contact.email,
         subject,
         body: message,

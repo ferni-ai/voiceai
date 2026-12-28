@@ -7,7 +7,7 @@
  * met is kept as typed.
  */
 
-import type { ContactRelationship } from '../services/contacts/contact-relationship-service.js';
+import type { ContactRelationship } from '../services/contacts/index.js';
 
 type NewContact = Partial<ContactRelationship> & { name: string; contactId: string };
 type ImportantDate = NonNullable<ContactRelationship['importantDates']>[number];

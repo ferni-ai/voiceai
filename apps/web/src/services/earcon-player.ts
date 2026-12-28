@@ -17,6 +17,7 @@
  * @module services/earcon-player
  */
 
+import { getSharedAudioContext } from './shared-audio-context.js';
 import { createLogger } from '../utils/logger.js';
 import { proceduralSounds } from './procedural-sounds.service.js';
 
@@ -78,10 +79,7 @@ export function unlockEarcons(): boolean {
     return true;
   }
   try {
-    const Ctx =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new Ctx();
+    const ctx = getSharedAudioContext();
     const master = ctx.createGain();
     master.gain.value = EARCON_MASTER_GAIN;
     master.connect(ctx.destination);

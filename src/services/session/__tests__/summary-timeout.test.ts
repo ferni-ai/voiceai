@@ -76,6 +76,16 @@ describe('trackJsonReply', () => {
     expect(tracked.gotJson()).toBe(expected);
   });
 
+  it('reads the first question only: the summary, not one asked beside it', async () => {
+    const run = async (...replies: string[]) => {
+      const tracked = trackJsonReply(async (i) => replies[Number(i)]);
+      await Promise.all(replies.map(async (_, i) => tracked.call(String(i))));
+      return tracked.gotJson();
+    };
+    expect(await run(JSON_REPLY, 'none')).toBe(true);
+    expect(await run('none', JSON_REPLY)).toBe(false);
+  });
+
   it('agrees with summarizeWithLLM about which source produced the summary', async () => {
     const turns = [
       { role: 'user' as const, content: 'my brother is coming to the coast next week' },

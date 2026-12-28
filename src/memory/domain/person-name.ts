@@ -8,7 +8,7 @@
  * @module memory/domain/person-name
  */
 
-import { relationOf } from './person-key.js';
+import { isCallerName, relationOf } from './person-key.js';
 
 /** A word that only stands in for someone or something ("someone", "unknown"). */
 export const PLACEHOLDER = new Set(
@@ -85,4 +85,36 @@ export const CLAUSE_WORDS = new Set(
 export function nameAsSaid(word: string | undefined): string | null {
   if (!word || CLAUSE_WORDS.has(word.toLowerCase()) || !couldBePerson(word)) return null;
   return /^\p{Lu}/u.test(word) ? word : null;
+}
+
+/** The caller's own subjects: "I", "we", "our" (the caller's household). */
+const CALLER_OWN = /^(?:i|me|my|myself|we|us|our|ourselves)$/i;
+/** A noun that, after a placeholder, still names no one: "unnamed entities", "unknown person". */
+const STAND_IN_NOUN =
+  /^(?:entity|entities|person|people|individual|individuals|thing|things|item|items|one|ones|name|names|party|parties)$/;
+/** A leading article, skipped before the placeholder test: "an unnamed entity". */
+const LEADING_ARTICLE = /^(?:a|an|the|some|any)\s+(?=\S)/i;
+/** A year ("2020") is a time, not a stand-in. */
+const YEAR = /^(?:1[89]|20)\d\d$/;
+
+/**
+ * Whether a fact's subject stands in for nobody in particular: a lone pronoun other than the
+ * caller's own ("They", "He"), a placeholder on its own or before a stand-in noun ("someone",
+ * "unnamed entities", "Unknown person"), a bare generic noun ("the item") or a number other
+ * than a year. Such a fact can't be about anyone the caller could recognise. The caller's own
+ * subjects ("User", "I", "we") and names that only start with a placeholder word
+ * ("Everybody Loves Raymond", "unknown mom") are never stand-ins.
+ * Prod 2026-12-21: What Ferni Knows listed "They" and "unnamed entities" under People.
+ */
+export function isStandInSubject(name: string): boolean {
+  // Skip a leading article only when a word follows it: "an unnamed entity", but "An" is a name
+  const raw = name.trim();
+  const trimmed = raw.replace(LEADING_ARTICLE, '');
+  if (isCallerName(trimmed) || CALLER_OWN.test(trimmed) || YEAR.test(trimmed)) return false;
+  if (!trimmed || /^[\d\s.,:/#%$-]+$/.test(trimmed) || GENERIC.test(raw)) return true;
+  const words = wordsOf(trimmed);
+  const [first = '', second = ''] = words;
+  if (words.length === 0) return true;
+  if (words.length === 1) return NOT_A_NAME.has(first) || PLACEHOLDER.has(first);
+  return words.length === 2 && PLACEHOLDER.has(first) && STAND_IN_NOUN.test(second);
 }

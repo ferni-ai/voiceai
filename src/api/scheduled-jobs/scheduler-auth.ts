@@ -60,7 +60,8 @@ export async function verifySchedulerRequest(
   opts: { env?: Record<string, string | undefined>; verify?: IdTokenVerifier } = {}
 ): Promise<SchedulerAuthResult> {
   const env = opts.env ?? process.env;
-  if (env.SCHEDULED_JOBS_AUTH === 'off') return { ok: true, caller: 'auth-disabled' };
+  const isProd = env.NODE_ENV === 'production' || Boolean(env.K_SERVICE);
+  if (!isProd && env.SCHEDULED_JOBS_AUTH === 'off') return { ok: true, caller: 'auth-disabled' };
 
   const header = req.headers.authorization;
   const token = typeof header === 'string' && /^Bearer\s+/i.test(header) ? header.replace(/^Bearer\s+/i, '') : '';

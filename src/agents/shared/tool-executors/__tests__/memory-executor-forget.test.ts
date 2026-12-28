@@ -29,7 +29,7 @@ vi.mock('../../../../memory/semantic-rag.js', () => ({
 }));
 const extracted = [
   {
-    fact: 'Pete moved to Denver for work',
+    fact: 'Milo moved to Denver for work',
     extractedAt: { toDate: () => new Date() },
     forgottenAt: '2026-01-07',
   },

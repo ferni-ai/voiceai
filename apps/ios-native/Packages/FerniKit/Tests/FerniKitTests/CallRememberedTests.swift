@@ -71,6 +71,15 @@ final class CallRememberedTests: XCTestCase {
         XCTAssertEqual(sent, ["value": "Biscotti"])
     }
 
+    /// #2868 item 27: when the server deliberately drops a correction (e.g. looks like a code),
+    /// it answers 200 {"success":true,"status":"not-kept"} with no fact. Treat it as removed, not failed.
+    func testNotQuiteTreatsNotKeptAsRemoved() async {
+        let server = Server()
+        server.body = #"{"success":true,"status":"not-kept"}"#
+        let result = await client(server).applyCorrection(item, to: "123456")
+        XCTAssertEqual(result, .removed)
+    }
+
     /// What the server would refuse never goes out.
     func testAnEmptyOrTooLongCorrectionIsNeverSent() async {
         let server = Server()

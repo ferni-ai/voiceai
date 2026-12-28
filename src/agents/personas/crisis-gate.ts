@@ -72,11 +72,13 @@ import {
 import { noteCrisisReleased, noteReplyGateTurn } from '../../utils/crisis-memory-hold.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { scriptRead, scriptReply, type ScriptRead } from './crisis-script-imminent.js';
+import { withCrisisToolLine } from './crisis-tool-line.js';
 import {
   checkin,
   guideLineOf,
   logLoneImminentShadow,
   mainOf,
+  payingOwedLine,
   shadowGrade,
   withGuidedLine,
 } from '../../services/safety/index.js';
@@ -112,7 +114,7 @@ import { getDeliberator } from './deliberation.js';
 import { brightOpenerInvited } from './ferni-playful.js';
 import { noteTurn } from './move-log.js';
 import { withTrailingCallerTurn } from './caller-turn.js';
-import { firstNameOf, withNameGate, type HistoryItem } from './name-gate.js';
+import { firstNameOf, withLeadInGate, withNameGate, type HistoryItem } from './name-gate.js';
 import { withoutPastLeadIns, withToolLeadIn } from './tool-lead-in.js';
 import { withLookupBridge } from './lookup-bridge.js';
 import { tapToolCalls, withTurnReminder } from './turn-request.js';
@@ -378,7 +380,8 @@ function holdAfterCrisis(session: object): void {
  * patterns call for it) and held until the classifier clears it. The opener
  * gate trims the model's words only, never a crisis script; a look-up the
  * model called without a word gets a short spoken lead-in (tool-lead-in.ts),
- * and the model never sees an earlier turn's lead-in.
+ * and the model never sees an earlier turn's lead-in. After a crisis tool, a reply
+ * that says nothing gets the tool's 988 words (crisis-tool-line.ts).
  */
 export async function gatedReply(
   request: llm.ChatContext,
@@ -412,10 +415,12 @@ export async function gatedReply(
   if (gate?.escalation) noteCrisisVerdictPending(session, gate.escalation);
   if (gate && gate.decision.action !== 'pass') holdAfterCrisis(session);
   const script = (text: string): string => crisisScriptFor(text, chatCtx, risk, env);
+  const paid = payingOwedLine(risk, gate, env); // CRISIS_LINE_OWED_AFTER_CUT: a cut line, said last
+  const tooled = <T>(s: ReadableStream<T> | null) => paid(withCrisisToolLine(request, s, env));
   if (gate?.decision.action === 'replace') {
     // A turn with no moves, so the script isn't counted as the last reply's (move-log.ts).
     noteTurn(session, callerWords(chatCtx).latest, undefined);
-    return scriptReply(script(gate.decision.script), gate.read, script, env);
+    return paid(scriptReply(script(gate.decision.script), gate.read, script, env));
   }
 
   // A reply with crisis guidance keeps the plain style reminder: a per-turn shape ("six words at
@@ -461,8 +466,9 @@ export async function gatedReply(
       history: chatCtx.items as readonly HistoryItem[],
       env,
     });
-    // COMMITMENT_INVITE: on the invite turn, no step named for them (commitment-invite-reply.ts).
-    const led = withToolLeadIn(withInviteReplyCheck(trimmed, session), chatCtx, session, env);
+    // LEAD_IN_GATE (lead-in-gate.ts); COMMITMENT_INVITE: no step named on the invite turn.
+    const plainer = withLeadInGate(trimmed, { history: chatCtx.items, guided, env });
+    const led = withToolLeadIn(withInviteReplyCheck(plainer, session), chatCtx, session, env);
     // LOOKUP_BRIDGE: no dead air before the answer to a look-up (lookup-bridge.ts); never on
     // a call with crisis risk noted, as THINK_ALOUD stays out of those (#2265).
     const call = sessionScope(session.userData);
@@ -475,7 +481,7 @@ export async function gatedReply(
   const reply = asking(
     gate?.decision.action === 'guide' ? withGuidedLine(first, gate.decision, env) : first
   );
-  if (!gate?.escalation) return reply;
+  if (!gate?.escalation) return tooled(reply); // CRISIS_TOOL_NEVER_SILENT
   // No first reply: an empty one, so a release still speaks its question.
   const held = holdFor(env)(reply ?? textReply(''), gate.escalation, async (decision) => {
     if (decision.action !== 'pass') holdAfterCrisis(session);
@@ -490,5 +496,5 @@ export async function gatedReply(
     );
     return asking(guided, decision.guidance === GROUNDED_LIGHT_TOUCH);
   });
-  return checkin.guided(held, gate.ends, callerWords(chatCtx));
+  return tooled(checkin.guided(held, gate.ends, callerWords(chatCtx)));
 }

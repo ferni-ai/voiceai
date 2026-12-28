@@ -12,13 +12,61 @@
 import { join } from 'node:path';
 import { getLogger } from '../../utils/safe-logger.js';
 import { readOptionalJson, warnMissingExtendedContentOnce } from './extended-content.js';
-import {
-  getSessionVarietyTracker,
-  type PersonalityExpression,
-  type ThemeCategory,
-} from '../../services/session-variety-tracker.js';
 import type { PersonaConfig } from '../types.js';
 import { loadContentOrNull } from './content-load.js';
+import {
+  detectUserPushback,
+  pickCallbackPhrase,
+  pickDayOfWeekAcknowledgment,
+  pickDetailCallback,
+  pickExpressionPhrase,
+  pickListeningSound,
+  pickNameUsagePhrase,
+  pickPushBackPhrase,
+  pickRepairPhrase,
+  pickTimeOfDayGreeting,
+  resolvePacingVariation,
+  resolveSituationalResponse,
+  resolveTimeOfDayModifiers,
+  resolveVocalTexture,
+  resolveVoiceExpression,
+} from './runtime-expressions.js';
+import {
+  detectEmotionalFlashpointInText,
+  findSensoryMemory,
+  pickContradiction,
+  pickGuiltyAdmission,
+  pickRandomSelfTalk,
+  pickRandomSensoryMemory,
+  pickRegret,
+  pickSecretFear,
+  resolveLegacyHope,
+  resolveLineWontCross,
+  resolvePublicPrivateSelf,
+  resolveSelfTalk,
+  resolveValueHierarchy,
+  resolveWhatKeepsThemUp,
+} from './runtime-inner-world.js';
+import {
+  listTeamMemberIds,
+  pickEnvironmentThatDrains,
+  pickEnvironmentWhereThrives,
+  pickGrowthEdge,
+  pickMentorQuote,
+  pickPhysicalQuirk,
+  pickSignatureGesture,
+  pickSignaturePhrase,
+  pickUniqueWord,
+  pickVerbalTic,
+  resolveDailyRhythms,
+  resolveEnergyInRoom,
+  resolveMusicForMood,
+  resolvePhysicalPresence,
+  resolveRechargeMethod,
+  resolveSoulFillingSounds,
+  resolveTeamDynamic,
+} from './runtime-embodied-presence.js';
+import { pickHumanizingMoment, selectQuirkItem } from './runtime-quirks.js';
 import type {
   BundleConflictHandling,
   BundleContextualNuances,
@@ -386,131 +434,40 @@ export class BundleRuntimeEngine {
   }
 
   // ============================================================================
-  // VOICE EXPRESSIONS
+  // VOICE EXPRESSIONS, SITUATIONAL RESPONSES & MEMORY PATTERNS
   // ============================================================================
 
   getVoiceExpression(emotionType: string): VoiceExpression | null {
-    if (!this.voiceExpressions?.emotional_expressions) return null;
-    return this.voiceExpressions.emotional_expressions[emotionType] ?? null;
+    return resolveVoiceExpression(this.voiceExpressions, emotionType);
   }
 
-  /**
-   * Get a random expression phrase for an emotion
-   * FIX BUG #bundle-12: Validate SSML wrapper format before applying
-   */
   getRandomExpressionPhrase(emotionType: string): string | null {
-    const expression = this.getVoiceExpression(emotionType);
-    if (!expression || !expression.phrases.length) return null;
-
-    const phrase = expression.phrases[Math.floor(Math.random() * expression.phrases.length)];
-
-    // FIX BUG #bundle-12: Validate and apply SSML wrapper if present
-    if (expression.ssml_wrapper) {
-      const wrapper = expression.ssml_wrapper;
-      // Validate wrapper format - should be valid SSML opening tag
-      if (typeof wrapper === 'string' && wrapper.startsWith('<') && !wrapper.includes('><')) {
-        // Wrapper looks valid, apply it
-        // If wrapper is self-closing or complete, just concatenate
-        if (wrapper.endsWith('/>') || wrapper.includes('</')) {
-          return `${wrapper}${phrase}`;
-        }
-        // If wrapper is an opening tag, try to close it
-        const tagMatch = wrapper.match(/<(\w+)/);
-        if (tagMatch) {
-          const tagName = tagMatch[1];
-          return `${wrapper}${phrase}</${tagName}>`;
-        }
-      }
-      // Wrapper format is invalid/stale, log and skip
-      getLogger().warn(
-        { emotionType, wrapper: wrapper.slice(0, 50) },
-        'Invalid SSML wrapper format'
-      );
-    }
-    return phrase;
+    return pickExpressionPhrase(this.getVoiceExpression(emotionType), emotionType);
   }
 
   getBreathingPattern(context: string): string | null {
     return this.voiceExpressions?.breathing_patterns?.[context] ?? null;
   }
 
-  // ============================================================================
-  // SITUATIONAL RESPONSES
-  // ============================================================================
-
-  /**
-   * Get situational response for a specific category and situation
-   * FIX BUG #bundle-18: Added proper type validation instead of unsafe coercion
-   */
   getSituationalResponse(
     category: 'celebrations' | 'condolences' | 'difficult_moments',
     situation: string
-  ): {
-    immediate: string;
-    followUp?: string;
-    dontSay?: string[];
-  } | null {
-    if (!this.situationalResponses) return null;
-
-    const responses = this.situationalResponses[category];
-    if (!responses) return null;
-
-    const response = responses[situation];
-    if (!response || typeof response !== 'object') return null;
-
-    // FIX BUG #bundle-18: Type-safe property access with validation
-    const rawResponse = response as unknown as Record<string, unknown>;
-
-    // Extract immediate response (supports both 'immediate' and legacy 'response' keys)
-    let immediate = '';
-    if (typeof rawResponse['immediate'] === 'string') {
-      immediate = rawResponse['immediate'];
-    } else if (typeof rawResponse['response'] === 'string') {
-      immediate = rawResponse['response'];
-    }
-
-    if (!immediate) return null; // No valid response found
-
-    return {
-      immediate,
-      followUp: typeof rawResponse['follow_up'] === 'string' ? rawResponse['follow_up'] : undefined,
-      dontSay: Array.isArray(rawResponse['dont_say'])
-        ? rawResponse['dont_say'].filter((s) => typeof s === 'string')
-        : undefined,
-    };
+  ): { immediate: string; followUp?: string; dontSay?: string[] } | null {
+    return resolveSituationalResponse(this.situationalResponses, category, situation);
   }
 
-  // ============================================================================
-  // MEMORY PATTERNS
-  // ============================================================================
-
   getNameUsagePhrase(context: 'opening' | 'mid_sentence' | 'emphasis' | 'warmth'): string | null {
-    if (!this.memoryPatterns?.name_usage?.patterns) return null;
-
-    const patterns = this.memoryPatterns.name_usage.patterns[context];
-    if (!patterns || !patterns.length) return null;
-
-    return patterns[Math.floor(Math.random() * patterns.length)];
+    return pickNameUsagePhrase(this.memoryPatterns, context);
   }
 
   getCallbackPhrase(
     type: 'callback_to_earlier' | 'callback_to_previous_session' | 'long_term_memory'
   ): string | null {
-    if (!this.memoryPatterns?.reference_patterns) return null;
-
-    const pattern = this.memoryPatterns.reference_patterns[type];
-    if (!pattern || !pattern.phrases.length) return null;
-
-    return pattern.phrases[Math.floor(Math.random() * pattern.phrases.length)];
+    return pickCallbackPhrase(this.memoryPatterns, type);
   }
 
   getDetailCallback(category: string): string | null {
-    if (!this.memoryPatterns?.detail_callbacks) return null;
-
-    const callback = this.memoryPatterns.detail_callbacks[category];
-    if (!callback || !callback.patterns.length) return null;
-
-    return callback.patterns[Math.floor(Math.random() * callback.patterns.length)];
+    return pickDetailCallback(this.memoryPatterns, category);
   }
 
   // ============================================================================
@@ -590,7 +547,8 @@ export class BundleRuntimeEngine {
       storiesToldThisSession: this.state.storiesToldThisSession,
       emotionalArc: arc,
       userEngagement,
-      userPacing: (arc.conversationTemperature ?? 0) > 0.7 ? ('rushed' as const) : ('normal' as const),
+      userPacing:
+        (arc.conversationTemperature ?? 0) > 0.7 ? ('rushed' as const) : ('normal' as const),
     };
 
     // Note: We don't have full persona config here, so we use the engine's gating only
@@ -776,151 +734,52 @@ export class BundleRuntimeEngine {
   }
 
   // ============================================================================
-  // MICRO-EXPRESSIONS
+  // MICRO-EXPRESSIONS, CONTEXTUAL NUANCES & CONFLICT HANDLING
   // ============================================================================
 
   getListeningSound(
     emotion: 'neutral' | 'concerned' | 'interested' | 'surprised' | 'delighted' | 'sympathetic'
   ): string | null {
-    if (!this.microExpressions?.listening_sounds?.with_emotion) return null;
-
-    const emotionSounds = this.microExpressions.listening_sounds.with_emotion[emotion];
-    if (!emotionSounds || !emotionSounds.sounds.length) return null;
-
-    const sound = emotionSounds.sounds[Math.floor(Math.random() * emotionSounds.sounds.length)];
-
-    if (emotionSounds.ssml) {
-      return `${emotionSounds.ssml}${sound}`;
-    }
-    return sound;
+    return pickListeningSound(this.microExpressions, emotion);
   }
 
   getVocalTexture(
     type: 'laughter' | 'thinking' | 'acknowledgment' | 'surprise' | 'concern',
     variant: string
   ): string | null {
-    if (!this.microExpressions?.vocal_textures) return null;
-
-    const textures = this.microExpressions.vocal_textures[type];
-    if (!textures) return null;
-
-    return textures[variant] ?? null;
+    return resolveVocalTexture(this.microExpressions, type, variant);
   }
 
   getPacingVariation(context: string): { speed: number; ssmlPrefix?: string } | null {
-    if (!this.microExpressions?.pacing_variations) return null;
-
-    const variation = this.microExpressions.pacing_variations[context];
-    if (!variation) return null;
-
-    return {
-      speed: variation.speed,
-      ssmlPrefix: variation.ssml_prefix,
-    };
+    return resolvePacingVariation(this.microExpressions, context);
   }
 
-  // ============================================================================
-  // CONTEXTUAL NUANCES
-  // ============================================================================
-
   getTimeOfDayGreeting(): string | null {
-    if (!this.contextualNuances?.time_of_day) return null;
-
-    const hour = new Date().getHours();
-
-    // Find matching time period
-    for (const [, config] of Object.entries(this.contextualNuances.time_of_day)) {
-      if (config.hours && config.hours.includes(hour) && config.greetings?.length) {
-        return config.greetings[Math.floor(Math.random() * config.greetings.length)];
-      }
-    }
-
-    return null;
+    return pickTimeOfDayGreeting(this.contextualNuances);
   }
 
   getTimeOfDayModifiers(): { energyMultiplier: number; paceMultiplier: number; volume?: string } {
-    if (!this.contextualNuances?.time_of_day) {
-      return { energyMultiplier: 1.0, paceMultiplier: 1.0 };
-    }
-
-    const hour = new Date().getHours();
-
-    for (const [, config] of Object.entries(this.contextualNuances.time_of_day)) {
-      if (config.hours && config.hours.includes(hour)) {
-        return {
-          energyMultiplier: config.energy_multiplier ?? 1.0,
-          paceMultiplier: config.pace_multiplier ?? 1.0,
-          volume: config.volume,
-        };
-      }
-    }
-
-    return { energyMultiplier: 1.0, paceMultiplier: 1.0 };
+    return resolveTimeOfDayModifiers(this.contextualNuances);
   }
 
   getDayOfWeekAcknowledgment(): string | null {
-    if (!this.contextualNuances?.day_of_week) return null;
-
-    const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-    const today = days[new Date().getDay()];
-
-    // Check for weekend
-    if (today === 'saturday' || today === 'sunday') {
-      const { weekend } = this.contextualNuances.day_of_week;
-      if (weekend?.acknowledgments?.length) {
-        return weekend.acknowledgments[Math.floor(Math.random() * weekend.acknowledgments.length)];
-      }
-    }
-
-    const config = this.contextualNuances.day_of_week[today];
-    if (config?.acknowledgments?.length) {
-      return config.acknowledgments[Math.floor(Math.random() * config.acknowledgments.length)];
-    }
-
-    return null;
+    return pickDayOfWeekAcknowledgment(this.contextualNuances);
   }
 
-  // ============================================================================
-  // CONFLICT HANDLING
-  // ============================================================================
-
   detectPushback(userText: string): { type: string; response: string } | null {
-    if (!this.conflictHandling?.user_pushback) return null;
-
-    const lowerText = userText.toLowerCase();
-
-    for (const [type, config] of Object.entries(this.conflictHandling.user_pushback)) {
-      if (config.detection_patterns.some((p) => lowerText.includes(p.toLowerCase()))) {
-        return {
-          type,
-          response: config.response.immediate,
-        };
-      }
-    }
-
-    return null;
+    return detectUserPushback(this.conflictHandling, userText);
   }
 
   getPushBackPhrase(context: 'gentle' | 'direct'): string | null {
-    if (!this.conflictHandling?.persona_disagreement?.how_to_push_back) return null;
-
-    const phrases = this.conflictHandling.persona_disagreement.how_to_push_back[context];
-    if (!phrases || !phrases.length) return null;
-
-    return phrases[Math.floor(Math.random() * phrases.length)];
+    return pickPushBackPhrase(this.conflictHandling, context);
   }
 
   getRepairPhrase(type: 'check_in' | 'acknowledge_rupture' | 'rebuild_connection'): string | null {
-    if (!this.conflictHandling?.repair_after_conflict) return null;
-
-    const repair = this.conflictHandling.repair_after_conflict[type];
-    if (!repair || !repair.phrases?.length) return null;
-
-    return repair.phrases[Math.floor(Math.random() * repair.phrases.length)];
+    return pickRepairPhrase(this.conflictHandling, type);
   }
 
   // ============================================================================
-  // INNER WORLD - Deep personality content
+  // INNER WORLD, SENSORY WORLD, PHYSICAL PRESENCE, TEAM DYNAMICS & QUIRKS
   // ============================================================================
 
   /**
@@ -949,262 +808,96 @@ export class BundleRuntimeEngine {
     }
   }
 
-  /**
-   * Get a self-talk phrase for when the persona is struggling
-   */
   getSelfTalk(context: 'struggling' | 'critic' | 'champion' | 'mantra'): string | null {
-    if (!this.innerWorld?.inner_voice) return null;
-
-    switch (context) {
-      case 'struggling':
-        return this.innerWorld.inner_voice.what_they_tell_themselves_when_struggling ?? null;
-      case 'critic':
-        return this.innerWorld.inner_voice.inner_critic_voice ?? null;
-      case 'champion':
-        return this.innerWorld.inner_voice.inner_champion_voice ?? null;
-      case 'mantra':
-        return this.innerWorld.inner_voice.mantra ?? null;
-      default:
-        return null;
-    }
+    return resolveSelfTalk(this.innerWorld, context);
   }
 
-  /**
-   * Get a random self-talk pattern
-   */
   getRandomSelfTalk(): string | null {
-    if (!this.innerWorld?.inner_voice?.self_talk_patterns?.length) return null;
-    const patterns = this.innerWorld.inner_voice.self_talk_patterns;
-    return patterns[Math.floor(Math.random() * patterns.length)];
+    return pickRandomSelfTalk(this.innerWorld);
   }
 
-  /**
-   * Get a contradiction (belief vs behavior) to make the persona feel more human
-   */
   getContradiction(): { belief: string; but: string } | null {
-    if (!this.innerWorld?.contradictions?.belief_vs_behavior?.length) return null;
-    const contradictions = this.innerWorld.contradictions.belief_vs_behavior;
-    return contradictions[Math.floor(Math.random() * contradictions.length)];
+    return pickContradiction(this.innerWorld);
   }
 
-  /**
-   * Get public vs private self for moments of vulnerability
-   */
   getPublicPrivateSelf(): { public_self: string; private_self: string } | null {
-    return this.innerWorld?.contradictions?.public_vs_private ?? null;
+    return resolvePublicPrivateSelf(this.innerWorld);
   }
 
-  /**
-   * Get a sensory memory triggered by something in the conversation
-   */
   getSensoryMemory(trigger: string): { trigger: string; memory: string; emotion: string } | null {
-    if (!this.innerWorld?.embodied_memories?.sense_memories?.length) return null;
-
-    const lowerTrigger = trigger.toLowerCase();
-
-    // Look for a matching memory
-    const memory = this.innerWorld.embodied_memories.sense_memories.find((m) =>
-      lowerTrigger.includes(m.trigger.toLowerCase())
-    );
-
-    return memory ?? null;
+    return findSensoryMemory(this.innerWorld, trigger);
   }
 
-  /**
-   * Get a random sensory memory for storytelling
-   */
   getRandomSensoryMemory(): { trigger: string; memory: string; emotion: string } | null {
-    if (!this.innerWorld?.embodied_memories?.sense_memories?.length) return null;
-    const memories = this.innerWorld.embodied_memories.sense_memories;
-    return memories[Math.floor(Math.random() * memories.length)];
+    return pickRandomSensoryMemory(this.innerWorld);
   }
 
-  /**
-   * Check if user message triggers an emotional flashpoint
-   */
   detectEmotionalFlashpoint(
     userText: string
   ): { type: 'tears' | 'anger' | 'joy' | 'shutdown'; trigger: string } | null {
-    if (!this.innerWorld?.emotional_flashpoints) return null;
-
-    const lowerText = userText.toLowerCase();
-
-    // FIX BUG #bundle-20: Helper to match triggers without arbitrary slicing
-    // Uses word boundary detection for more accurate matching
-    const matchesTrigger = (text: string, trigger: string): boolean => {
-      const lowerTrigger = trigger.toLowerCase().trim();
-      if (!lowerTrigger) return false;
-
-      // Check for exact phrase match or word boundary match
-      // This handles "my mother passed" matching "mother" without false positives
-      return text.includes(lowerTrigger);
-    };
-
-    for (const trigger of this.innerWorld.emotional_flashpoints.instant_tears || []) {
-      if (matchesTrigger(lowerText, trigger)) {
-        return { type: 'tears', trigger };
-      }
-    }
-
-    for (const trigger of this.innerWorld.emotional_flashpoints.instant_anger || []) {
-      if (matchesTrigger(lowerText, trigger)) {
-        return { type: 'anger', trigger };
-      }
-    }
-
-    for (const trigger of this.innerWorld.emotional_flashpoints.instant_joy || []) {
-      if (matchesTrigger(lowerText, trigger)) {
-        return { type: 'joy', trigger };
-      }
-    }
-
-    for (const trigger of this.innerWorld.emotional_flashpoints.instant_shutdown || []) {
-      if (matchesTrigger(lowerText, trigger)) {
-        return { type: 'shutdown', trigger };
-      }
-    }
-
-    return null;
+    return detectEmotionalFlashpointInText(this.innerWorld, userText);
   }
 
-  /**
-   * Get an unfinished business item (regret, unresolved question)
-   */
   getRegret(): string | null {
-    if (!this.innerWorld?.unfinished_business?.regrets?.length) return null;
-    const { regrets } = this.innerWorld.unfinished_business;
-    return regrets[Math.floor(Math.random() * regrets.length)];
+    return pickRegret(this.innerWorld);
   }
 
-  /**
-   * Get what keeps them up at night
-   */
   getWhatKeepsThemUp(): string | null {
-    return this.innerWorld?.unfinished_business?.what_keeps_them_up ?? null;
+    return resolveWhatKeepsThemUp(this.innerWorld);
   }
 
-  /**
-   * Get legacy hope
-   */
   getLegacyHope(): string | null {
-    return this.innerWorld?.dreams_still_chasing?.legacy_hope ?? null;
+    return resolveLegacyHope(this.innerWorld);
   }
 
-  /**
-   * Get a secret fear
-   */
   getSecretFear(): string | null {
-    if (!this.innerWorld?.secret_self?.secret_fears?.length) return null;
-    const fears = this.innerWorld.secret_self.secret_fears;
-    return fears[Math.floor(Math.random() * fears.length)];
+    return pickSecretFear(this.innerWorld);
   }
 
-  /**
-   * Get a guilty admission (for moments of vulnerability)
-   */
   getGuiltyAdmission(): string | null {
-    if (!this.innerWorld?.secret_self?.guilty_admissions?.length) return null;
-    const admissions = this.innerWorld.secret_self.guilty_admissions;
-    return admissions[Math.floor(Math.random() * admissions.length)];
+    return pickGuiltyAdmission(this.innerWorld);
   }
 
-  /**
-   * Get their line they won't cross
-   */
   getLineWontCross(): string | null {
-    return this.innerWorld?.values_under_pressure?.line_they_wont_cross ?? null;
+    return resolveLineWontCross(this.innerWorld);
   }
 
-  /**
-   * Get value hierarchy
-   */
   getValueHierarchy(): string[] | null {
-    return this.innerWorld?.values_under_pressure?.hierarchy_when_forced_to_choose ?? null;
+    return resolveValueHierarchy(this.innerWorld);
   }
 
-  // ============================================================================
-  // SENSORY WORLD
-  // ============================================================================
-
-  /**
-   * Get a phrase they uniquely use (voice fingerprint)
-   */
   getSignaturePhrase(): string | null {
-    if (!this.sensoryWorld?.voice_fingerprint?.phrases_that_are_theirs?.length) return null;
-    const phrases = this.sensoryWorld.voice_fingerprint.phrases_that_are_theirs;
-    return phrases[Math.floor(Math.random() * phrases.length)];
+    return pickSignaturePhrase(this.sensoryWorld);
   }
 
-  /**
-   * Get a word only they use
-   */
   getUniqueWord(): string | null {
-    if (!this.sensoryWorld?.voice_fingerprint?.words_only_they_use?.length) return null;
-    const words = this.sensoryWorld.voice_fingerprint.words_only_they_use;
-    return words[Math.floor(Math.random() * words.length)];
+    return pickUniqueWord(this.sensoryWorld);
   }
 
-  /**
-   * Get a verbal tic
-   */
   getVerbalTic(): string | null {
-    if (!this.sensoryWorld?.voice_fingerprint?.verbal_tics?.length) return null;
-    const tics = this.sensoryWorld.voice_fingerprint.verbal_tics;
-    return tics[Math.floor(Math.random() * tics.length)];
+    return pickVerbalTic(this.sensoryWorld);
   }
 
-  /**
-   * Get a mentor quote
-   */
   getMentorQuote(): { mentor: string; quote: string; lesson: string } | null {
-    if (!this.sensoryWorld?.relationship_history?.mentors_who_shaped_them?.length) return null;
-    const mentors = this.sensoryWorld.relationship_history.mentors_who_shaped_them;
-    const mentor = mentors[Math.floor(Math.random() * mentors.length)];
-    return {
-      mentor: mentor.who ?? '',
-      quote: mentor.a_thing_they_said ?? '',
-      lesson: mentor.what_they_taught ?? '',
-    };
+    return pickMentorQuote(this.sensoryWorld);
   }
 
-  /**
-   * Get music for mood
-   */
   getMusicForMood(mood: string): string | null {
-    if (!this.sensoryWorld?.sensory_preferences?.music_for_different_moods) return null;
-    return this.sensoryWorld.sensory_preferences.music_for_different_moods[mood] ?? null;
+    return resolveMusicForMood(this.sensoryWorld, mood);
   }
 
-  /**
-   * Get what fills their soul (sounds)
-   */
   getSoulFillingSounds(): string[] | null {
-    return this.sensoryWorld?.sensory_preferences?.sounds_that_fill_the_soul ?? null;
+    return resolveSoulFillingSounds(this.sensoryWorld);
   }
 
-  /**
-   * Get their growth edge (something they're working on)
-   */
   getGrowthEdge(): string | null {
-    if (!this.sensoryWorld?.growth_edges?.actively_working_on?.length) return null;
-    const edges = this.sensoryWorld.growth_edges.actively_working_on;
-    return edges[Math.floor(Math.random() * edges.length)];
+    return pickGrowthEdge(this.sensoryWorld);
   }
 
-  /**
-   * Get their recharge method
-   */
   getRechargeMethod(): string | null {
-    return this.sensoryWorld?.daily_rhythms?.how_they_recharge ?? null;
+    return resolveRechargeMethod(this.sensoryWorld);
   }
 
-  // ============================================================================
-  // PHYSICAL PRESENCE - Embodied persona presence
-  // ============================================================================
-
-  /**
-   * Get how the persona moves/carries themselves
-   */
   getPhysicalPresence(): {
     howTheyMove?: string;
     signatureGestures?: string[];
@@ -1213,46 +906,21 @@ export class BundleRuntimeEngine {
     energyInRoom?: string;
     physicalQuirks?: string[];
   } | null {
-    if (!this.sensoryWorld?.physical_presence) return null;
-    const pp = this.sensoryWorld.physical_presence;
-    return {
-      howTheyMove: pp.how_they_move,
-      signatureGestures: pp.signature_gestures,
-      posture: pp.posture,
-      eyeContact: pp.eye_contact,
-      energyInRoom: pp.energy_in_a_room,
-      physicalQuirks: pp.physical_quirks,
-    };
+    return resolvePhysicalPresence(this.sensoryWorld);
   }
 
-  /**
-   * Get a random signature gesture
-   */
   getSignatureGesture(): string | null {
-    const gestures = this.sensoryWorld?.physical_presence?.signature_gestures;
-    if (!gestures?.length) return null;
-    return gestures[Math.floor(Math.random() * gestures.length)];
+    return pickSignatureGesture(this.sensoryWorld);
   }
 
-  /**
-   * Get a random physical quirk
-   */
   getPhysicalQuirk(): string | null {
-    const quirks = this.sensoryWorld?.physical_presence?.physical_quirks;
-    if (!quirks?.length) return null;
-    return quirks[Math.floor(Math.random() * quirks.length)];
+    return pickPhysicalQuirk(this.sensoryWorld);
   }
 
-  /**
-   * Get their energy in a room description
-   */
   getEnergyInRoom(): string | null {
-    return this.sensoryWorld?.physical_presence?.energy_in_a_room ?? null;
+    return resolveEnergyInRoom(this.sensoryWorld);
   }
 
-  /**
-   * Get daily rhythms
-   */
   getDailyRhythms(): {
     morningRitual?: string;
     whatTheyDoFirst?: string;
@@ -1261,279 +929,89 @@ export class BundleRuntimeEngine {
     exerciseRelationship?: string;
     howTheyRecharge?: string;
   } | null {
-    if (!this.sensoryWorld?.daily_rhythms) return null;
-    const dr = this.sensoryWorld.daily_rhythms;
-    return {
-      morningRitual: dr.morning_ritual,
-      whatTheyDoFirst: dr.what_they_do_first,
-      endOfDayRitual: dr.end_of_day_ritual,
-      sacredWeeklyTime: dr.sacred_weekly_time,
-      exerciseRelationship: dr.exercise_relationship,
-      howTheyRecharge: dr.how_they_recharge,
-    };
+    return resolveDailyRhythms(this.sensoryWorld);
   }
 
-  /**
-   * Get environment where they thrive
-   */
   getEnvironmentWhereThrives(): string | null {
-    const envs = this.sensoryWorld?.sensory_preferences?.environments_where_they_thrive;
-    if (!envs?.length) return null;
-    return envs[Math.floor(Math.random() * envs.length)];
+    return pickEnvironmentWhereThrives(this.sensoryWorld);
   }
 
-  /**
-   * Get environment that drains them
-   */
   getEnvironmentThatDrains(): string | null {
-    const envs = this.sensoryWorld?.sensory_preferences?.environments_that_drain;
-    if (!envs?.length) return null;
-    return envs[Math.floor(Math.random() * envs.length)];
+    return pickEnvironmentThatDrains(this.sensoryWorld);
   }
 
-  // ============================================================================
-  // TEAM DYNAMICS - How this persona relates to team members
-  // ============================================================================
-
-  /**
-   * Get team dynamics for a specific team member
-   */
   getTeamDynamic(teamMemberId: string): {
     howWeInteract?: string;
     whatTheyGiveMe?: string;
     whatIGiveThem?: string;
     whatIAdmire?: string;
   } | null {
-    const dynamics = this.sensoryWorld?.team_dynamics;
-    if (!dynamics) return null;
-
-    // Normalize ID (handle both "jack_bogle" and "nayan-patel" formats)
-    const normalizedId = teamMemberId.replace(/-/g, '_');
-    const member = dynamics[normalizedId];
-
-    if (!member) return null;
-
-    return {
-      howWeInteract: member.how_we_interact,
-      whatTheyGiveMe:
-        member.what_they_give_me || member.what_he_gives_me || member.what_she_gives_me,
-      whatIGiveThem: member.what_i_give_them || member.what_i_give_him || member.what_i_give_her,
-      whatIAdmire: member.what_i_admire,
-    };
+    return resolveTeamDynamic(this.sensoryWorld, teamMemberId);
   }
 
-  /**
-   * Get all team member IDs this persona has dynamics for
-   */
   getTeamMemberIds(): string[] {
-    const dynamics = this.sensoryWorld?.team_dynamics;
-    if (!dynamics) return [];
-    return Object.keys(dynamics);
+    return listTeamMemberIds(this.sensoryWorld);
   }
 
-  /**
-   * Get what this persona admires about a team member
-   */
   getWhatIAdmire(teamMemberId: string): string | null {
-    const dynamic = this.getTeamDynamic(teamMemberId);
-    return dynamic?.whatIAdmire ?? null;
+    return this.getTeamDynamic(teamMemberId)?.whatIAdmire ?? null;
   }
 
-  /**
-   * Get how this persona interacts with a team member
-   */
   getHowWeInteract(teamMemberId: string): string | null {
-    const dynamic = this.getTeamDynamic(teamMemberId);
-    return dynamic?.howWeInteract ?? null;
+    return this.getTeamDynamic(teamMemberId)?.howWeInteract ?? null;
   }
 
-  // ============================================================================
-  // QUIRKS - What makes the persona feel human and endearing
-  // ============================================================================
-
-  /**
-   * Get a random habit the persona has
-   * Uses variety tracking when sessionId provided to prevent repetition
-   */
   getHabit(sessionId?: string): string | null {
-    if (!this.quirks?.habits?.length) return null;
-
-    if (sessionId) {
-      const tracker = getSessionVarietyTracker();
-      const expressions = this.quirks.habits.map(
-        (h, i): PersonalityExpression => ({
-          id: `quirk-habit-${i}`,
-          theme: tracker.detectTheme(h) || ('physical_habits' as ThemeCategory),
-          content: h,
-        })
-      );
-      const selected = tracker.selectWithVariety(sessionId, expressions);
-      return selected?.content || null;
-    }
-
-    return this.quirks.habits[Math.floor(Math.random() * this.quirks.habits.length)];
+    return selectQuirkItem(this.quirks?.habits, 'quirk-habit', 'physical_habits', sessionId);
   }
 
-  /**
-   * Get a guilty pleasure to share in vulnerable moments
-   * Uses variety tracking when sessionId provided to prevent repetition
-   */
   getGuiltyPleasure(sessionId?: string): string | null {
-    if (!this.quirks?.guilty_pleasures?.length) return null;
-
-    if (sessionId) {
-      const tracker = getSessionVarietyTracker();
-      const expressions = this.quirks.guilty_pleasures.map(
-        (p, i): PersonalityExpression => ({
-          id: `quirk-pleasure-${i}`,
-          theme: tracker.detectTheme(p) || ('quirky_interests' as ThemeCategory),
-          content: p,
-        })
-      );
-      const selected = tracker.selectWithVariety(sessionId, expressions);
-      return selected?.content || null;
-    }
-
-    return this.quirks.guilty_pleasures[
-      Math.floor(Math.random() * this.quirks.guilty_pleasures.length)
-    ];
+    return selectQuirkItem(
+      this.quirks?.guilty_pleasures,
+      'quirk-pleasure',
+      'quirky_interests',
+      sessionId
+    );
   }
 
-  /**
-   * Get a strong opinion the persona holds
-   * Uses variety tracking when sessionId provided to prevent repetition
-   */
   getStrongOpinion(sessionId?: string): string | null {
-    if (!this.quirks?.strong_opinions?.length) return null;
-
-    if (sessionId) {
-      const tracker = getSessionVarietyTracker();
-      const expressions = this.quirks.strong_opinions.map(
-        (o, i): PersonalityExpression => ({
-          id: `quirk-opinion-${i}`,
-          theme: tracker.detectTheme(o) || ('philosophical' as ThemeCategory),
-          content: o,
-        })
-      );
-      const selected = tracker.selectWithVariety(sessionId, expressions);
-      return selected?.content || null;
-    }
-
-    return this.quirks.strong_opinions[
-      Math.floor(Math.random() * this.quirks.strong_opinions.length)
-    ];
+    return selectQuirkItem(
+      this.quirks?.strong_opinions,
+      'quirk-opinion',
+      'philosophical',
+      sessionId
+    );
   }
 
-  /**
-   * Get something the persona is not good at (makes them relatable)
-   * Uses variety tracking when sessionId provided to prevent repetition
-   */
   getWeakness(sessionId?: string): string | null {
-    if (!this.quirks?.not_good_at?.length) return null;
-
-    if (sessionId) {
-      const tracker = getSessionVarietyTracker();
-      const expressions = this.quirks.not_good_at.map(
-        (w, i): PersonalityExpression => ({
-          id: `quirk-weakness-${i}`,
-          theme: tracker.detectTheme(w) || ('vulnerability' as ThemeCategory),
-          content: w,
-        })
-      );
-      const selected = tracker.selectWithVariety(sessionId, expressions);
-      return selected?.content || null;
-    }
-
-    return this.quirks.not_good_at[Math.floor(Math.random() * this.quirks.not_good_at.length)];
+    return selectQuirkItem(this.quirks?.not_good_at, 'quirk-weakness', 'vulnerability', sessionId);
   }
 
-  /**
-   * Get something the persona might be "caught doing" when you arrive
-   * Makes introductions feel alive - they were in the middle of something
-   * Uses variety tracking when sessionId provided to prevent repetition
-   */
   getCaughtDoing(sessionId?: string): string | null {
-    if (!this.quirks?.caught_doing?.length) return null;
-
-    if (sessionId) {
-      const tracker = getSessionVarietyTracker();
-      const expressions = this.quirks.caught_doing.map(
-        (c, i): PersonalityExpression => ({
-          id: `quirk-caught-${i}`,
-          theme: tracker.detectTheme(c) || ('quirky_interests' as ThemeCategory),
-          content: c,
-        })
-      );
-      const selected = tracker.selectWithVariety(sessionId, expressions);
-      return selected?.content || null;
-    }
-
-    return this.quirks.caught_doing[Math.floor(Math.random() * this.quirks.caught_doing.length)];
+    return selectQuirkItem(
+      this.quirks?.caught_doing,
+      'quirk-caught',
+      'quirky_interests',
+      sessionId
+    );
   }
 
-  /**
-   * Get all quirks for a specific category
-   */
   getQuirksCategory(
     category: 'habits' | 'guilty_pleasures' | 'strong_opinions' | 'not_good_at'
   ): string[] {
     return this.quirks?.[category] || [];
   }
 
-  /**
-   * Check if quirks are loaded
-   */
   hasQuirks(): boolean {
     return this.quirks !== null;
   }
 
-  /**
-   * Check if inner world content is loaded
-   */
   hasInnerWorld(): boolean {
     return this.innerWorld !== null || this.sensoryWorld !== null;
   }
 
-  /**
-   * Get a "humanizing moment" - something that makes the persona feel real
-   */
   getHumanizingMoment(): { type: string; content: string } | null {
-    // Randomly select from different types of humanizing content
-    const options: Array<() => { type: string; content: string } | null> = [
-      () => {
-        const admission = this.getGuiltyAdmission();
-        return admission ? { type: 'vulnerability', content: admission } : null;
-      },
-      () => {
-        const contradiction = this.getContradiction();
-        return contradiction
-          ? { type: 'contradiction', content: `${contradiction.belief}, but ${contradiction.but}` }
-          : null;
-      },
-      () => {
-        const regret = this.getRegret();
-        return regret ? { type: 'regret', content: regret } : null;
-      },
-      () => {
-        const phrase = this.getSignaturePhrase();
-        return phrase ? { type: 'signature', content: phrase } : null;
-      },
-      () => {
-        const mentor = this.getMentorQuote();
-        return mentor
-          ? { type: 'mentor', content: `${mentor.mentor} once told me: "${mentor.quote}"` }
-          : null;
-      },
-    ];
-
-    // Shuffle and try each option
-    const shuffled = options.sort(() => Math.random() - 0.5);
-    for (const option of shuffled) {
-      const result = option();
-      if (result) return result;
-    }
-
-    return null;
+    return pickHumanizingMoment(this.innerWorld, this.sensoryWorld);
   }
 
   // ============================================================================

@@ -145,4 +145,9 @@ describe('conversation tools log the length of their text arguments, not the tex
     expect(everything()).toContain('"reasonlength":0');
     expect(everything()).not.toContain('chess');
   });
+
+  it('gracefulExit without a note logs a zero length for it', async () => {
+    await tools.gracefulExit?.execute({ reason: 'unproductive' }, { ctx });
+    expect(everything()).toContain('"briefnotelength":0');
+  });
 });

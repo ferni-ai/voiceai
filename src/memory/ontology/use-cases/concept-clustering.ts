@@ -9,6 +9,7 @@
 
 import type { ConceptEntityTarget, SlotSchema } from '../domain/concept.js';
 import { normalizeOpenLabel, type ConceptId, type OntologyDomain } from '../domain/primitives.js';
+import { cosineSimilarity } from '../../domain/vector-similarity.js';
 
 export const MIN_GLOBAL_DISTINCT_CALLERS = 10;
 export const DEFAULT_CLUSTER_COSINE_THRESHOLD = 0.82;
@@ -60,24 +61,6 @@ const POSSESSIVE_SLUG_RE =
 const FIRST_PERSON_UTTERANCE_RE =
   /\b(?:i|we)\s+(?:told|said|hate|love|feel|called|texted|met|went|have|am|was)\b/i;
 const CALLER_ID_RE = /\b(?:u-[a-z0-9_-]{3,}|uid:[a-z0-9_-]+|user:[a-z0-9_-]+)\b/i;
-
-/** Computes cosine similarity in [-1, 1] for two equal-length finite vectors; returns 0 otherwise. */
-export function cosineSimilarity(a: readonly number[], b: readonly number[]): number {
-  if (a.length === 0 || a.length !== b.length) return 0;
-  let dot = 0;
-  let normA = 0;
-  let normB = 0;
-  for (let i = 0; i < a.length; i++) {
-    const va = a[i] ?? 0;
-    const vb = b[i] ?? 0;
-    if (!Number.isFinite(va) || !Number.isFinite(vb)) return 0;
-    dot += va * vb;
-    normA += va * va;
-    normB += vb * vb;
-  }
-  if (normA === 0 || normB === 0) return 0;
-  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
-}
 
 function escapeRegExp(literal: string): string {
   return literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

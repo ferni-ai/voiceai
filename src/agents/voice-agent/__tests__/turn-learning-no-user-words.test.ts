@@ -10,7 +10,9 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('../index.js', () => ({ recordTrustSystemsData: vi.fn(async () => undefined) }));
+vi.mock('../trust-recording-handler.js', () => ({
+  recordTrustSystemsData: vi.fn(async () => undefined),
+}));
 vi.mock('../../../intelligence/context-builders/intelligence/temporal-intelligence.js', () => ({
   learnTemporalPattern: vi.fn(async () => undefined),
 }));
