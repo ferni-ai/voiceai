@@ -236,6 +236,8 @@ export interface CrisisDetection {
   subject?: CrisisSubject;
   /** 'es' when the crisis language was Spanish */
   language?: 'en' | 'es';
+  /** The call told of abuse: no warm presence lines (withAbuseOnCall, abuse-outreach-hold.ts) */
+  callAbuseTold?: true;
 }
 
 // ============================================================================

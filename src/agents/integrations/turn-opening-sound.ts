@@ -94,18 +94,39 @@ const HARD =
   /\b(?:stress\w*|exhaust\w*|tired|rough|awful|terrible|overwhelm\w*|fired|laid off|broke up|divorce|sick|hurt|anxious|worried|scared|lonely|sad|long day)\b/i;
 
 /**
+ * They named someone he remembers (recognition-sound.ts): "Ohh!", even on a short turn. Never on
+ * a grave moment, grief or hard news. Undefined when there is no recognition take for the turn.
+ */
+function recognitionClip(
+  transcript: string,
+  lastClip: string | null,
+  heavy: boolean,
+  recognition: readonly string[]
+): string | null | undefined {
+  if (recognition.length === 0 || heavy || GRIEF.test(transcript) || HARD.test(transcript)) {
+    return undefined;
+  }
+  return recognition.find((clip) => clip !== lastClip) ?? null;
+}
+
+/**
  * Early mode's clip for these words, or null: none for a laugh (a laugh-along
  * answers that), a short turn ("okay", "how are you?") or a repeat of the last
  * clip. On a grave moment (`heavy`, callIsGrave in presence-heavy.ts) only "Mm".
+ * `recognition`: they named someone he remembers, so one of these takes instead.
  * Clips are the persona's cached backchannels (conversational-audio-cache.ts).
  */
 export function earlyOpeningClip(
   transcript: string,
   lastClip: string | null,
-  heavy = false
+  heavy = false,
+  recognition: readonly string[] = []
 ): string | null {
   const words = transcript.trim().split(/\s+/).filter(Boolean);
-  if (words.length < 3 || LAUGH.test(transcript)) return null;
+  if (LAUGH.test(transcript)) return null;
+  const recognized = recognitionClip(transcript, lastClip, heavy, recognition);
+  if (recognized !== undefined) return recognized;
+  if (words.length < 3) return null;
   const question = /\?\s*$/.test(transcript.trim());
   const options =
     heavy || GRIEF.test(transcript)
@@ -158,6 +179,8 @@ export interface EarlyOpening {
   consecutiveSlowWaitMs?: number;
   /** Logged with each early clip and skip, so a night's logs can join them to the hold's lines. */
   sessionId?: string;
+  /** MEMORY_RECOGNITION_SOUND: this turn's recognition takes, or none (recognition-sound.ts). */
+  recognitionTakes?: () => readonly string[];
 }
 
 export interface TurnOpeningMoment {
@@ -247,6 +270,9 @@ export function attachTurnOpeningSound(
     userStartedAt = Date.now();
     cancel();
   };
+  // MEMORY_RECOGNITION_SOUND: asked only on a turn that is not grave, so a grave turn takes nothing.
+  const recognitionFor = (grave: boolean): readonly string[] =>
+    grave ? [] : (early?.recognitionTakes?.() ?? []);
   const playEarly = (thinkingAt: number, skipTurn: boolean, consecutiveFallback: boolean): void => {
     // Words already at TTS *after* commit mean audio in ~120 ms: a clip would only delay it.
     // Check from `thinkingAt` (not `userStartedAt`) so pre-commit speculative/preemptive tokens
@@ -262,7 +288,8 @@ export function attachTurnOpeningSound(
       );
       return;
     }
-    const text = earlyOpeningClip(lastUserTranscript(), lastClip, heavy());
+    const grave = heavy();
+    const text = earlyOpeningClip(lastUserTranscript(), lastClip, grave, recognitionFor(grave));
     playedLastTurn = text !== null && clips.playClip(text);
     if (!playedLastTurn || text === null) return;
     lastClip = text;

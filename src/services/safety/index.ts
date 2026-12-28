@@ -72,8 +72,9 @@ export { emergencyDialRefusal } from '../../utils/dialable-number.js';
 export { crisisQuietNow } from './crisis-quiet-now.js';
 // A turn whose crisis read the provider blocked (CRISIS_CLASSIFIER_BLOCKED_SIGNAL, turn-crisis.ts).
 export { blockedReadGuidance } from './crisis-classifier-blocked.js';
-// A failed crisis read on safety words: the check-in (CRISIS_TIMEOUT_CHECKIN, crisis-gate.ts).
-export { checkin, holdsCheckinWords } from './crisis-timeout-checkin.js';
+// A failed crisis read on safety words: the check-in (CRISIS_TIMEOUT_CHECKIN, crisis-gate.ts), and
+// its word read and question for a text (SMS_CRISIS_TIMEOUT_CHECKIN, sms-crisis-screen.ts).
+export { checkin, holdsCheckinWords, SAFETY_QUESTION } from './crisis-timeout-checkin.js';
 // CRISIS_GATE_TURN_READS: a pipeline read that starts after the gate's (crisis-gate-turn-reads.ts).
 export { nextTurnRead } from './crisis-turn-read-arrival.js';
 // CRISIS_GUIDED_LINE_FLOOR: a crisis guide's reply always names its line
@@ -159,7 +160,12 @@ export {
   withAbuseRead,
 } from './abuse-disclosure-turn.js';
 export { abuseOnlyRead } from './abuse-disclosure.js';
-export { abuseHoldNow, abuseHoldsOutreach, trackAbuseRead } from './abuse-outreach-hold.js';
+export {
+  abuseHoldNow,
+  abuseHoldsOutreach,
+  trackAbuseRead,
+  withAbuseOnCall,
+} from './abuse-outreach-hold.js';
 // Whether a stored todo is a safety item by its kind, so outreach never drops or closes it (safety-item.ts).
 export { isSafetyItem } from './safety-item.js';
 

@@ -21,10 +21,16 @@ import { PhoneInUseError } from './phone-in-use-error.js';
 import type { HolderProof } from './holder-proof.js';
 import { holderProofOf, keptHolderProof, withoutHolderProof } from './holder-proof.js';
 import { getGCPProjectId } from '../../config/environment.js';
-import { removeUndefined, cleanForFirestore, toSafeDate, toSafeDateOptional } from '../../utils/firestore-utils.js';
+import {
+  removeUndefined,
+  cleanForFirestore,
+  toSafeDate,
+  toSafeDateOptional,
+} from '../../utils/firestore-utils.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { normalizePhoneNumber, isValidPhoneNumber } from './user-identification.js';
 import { getAdminFirestore } from '../../utils/firebase-admin-app.js';
+import { voiceprintConsentRequired } from '../voice/voiceprint-consent.js';
 import {
   InvalidSponsoredIdentityUpdateError,
   assertSponsorStatusMove,
@@ -801,21 +807,13 @@ export async function startPhoneVoiceEnrollment(identityId: string): Promise<{
   prompts: string[];
   error?: string;
 }> {
-  const identity = await getSponsoredIdentity(identityId);
-  if (!identity) {
-    return {
-      success: false,
-      prompts: [],
-      error: 'Identity not found',
-    };
-  }
+  // Before any audio is collected: a call has no way to record consent yet (#6313)
+  if (voiceprintConsentRequired()) return { success: false, prompts: [], error: 'Consent needed' };
 
+  const identity = await getSponsoredIdentity(identityId);
+  if (!identity) return { success: false, prompts: [], error: 'Identity not found' };
   if (identity.voiceEnrolled) {
-    return {
-      success: false,
-      prompts: [],
-      error: 'Voice already enrolled',
-    };
+    return { success: false, prompts: [], error: 'Voice already enrolled' };
   }
 
   // Create enrollment session

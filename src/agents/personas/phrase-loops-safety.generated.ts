@@ -146,6 +146,7 @@ const SCRIPT_WORDING = [
   './crisis-own-raises.js',
   './crisis-severity.js',
   './crisis-third-person.js',
+  './domain/stanley-brown-presence.js',
   './crisis-who-guidance.js',
   './crisis-patterns.js',
   './emergency-number.js',

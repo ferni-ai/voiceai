@@ -341,10 +341,26 @@ describe('Personality v2 E2E', () => {
         currentMessage: "I don't know what to do anymore.",
       });
 
-      // Should detect crisis or at least hold space
-      if (context.profile.isInCrisis || context.shouldHoldSpace) {
-        expect(true).toBe(true); // Crisis or hold space detected
-      }
+      expect(context.profile.isInCrisis).toBe(true);
+      expect(context.shouldHoldSpace).toBe(true);
+    });
+
+    it('does not mark a calm moment as a crisis', async () => {
+      await service.recordMoment({
+        userId: 'user_123',
+        personaId: 'ferni',
+        message: 'Had a nice walk by the lake this morning.',
+        topics: ['outdoors'],
+      });
+
+      const context = await service.buildContext({
+        userId: 'user_123',
+        personaId: 'ferni',
+        currentMessage: 'What should I cook tonight?',
+      });
+
+      expect(context.profile.isInCrisis).toBe(false);
+      expect(context.shouldHoldSpace).toBe(false);
     });
   });
 

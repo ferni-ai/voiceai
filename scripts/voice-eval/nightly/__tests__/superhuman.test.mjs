@@ -105,7 +105,7 @@ describe('trust gate: invented memory', () => {
       for (const md of [renderReport(full), renderComment(full)])
         expect(
           md.startsWith(
-            `**TRUST GATE known gap (no exit 1): invented-memory (calls-invented=${n} (> 0; known gap <= ${KNOWN}))**`
+            `**TRUST GATE known gap (no exit 1): invented-memory (calls-invented=${n} (> 0; known gap <= ${KNOWN}) in timer${n > 1 ? ` x${n}` : ''})**`
           )
         ).toBe(true);
     }
