@@ -10,12 +10,14 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { withCallerCheck } from '../crisis-caller-check.js';
+import { forThem } from '../crisis-caller-check.js';
 import { detectCrisis, guardFromDetection, sessionSeverityOf } from '../crisis-guard.js';
 import { EMERGENCY_FOR_THEM } from '../crisis-guard-replies.js';
 import { someoneCloseWentDown, spokeOfSelf, thirdPartyEmergency } from '../crisis-third-person.js';
 import { performSafetyCheck } from '../index.js';
 
+/** The caller check after a reply, in English: main's words. */
+const withCallerCheck = forThem('en').check;
 const CALL_911 = EMERGENCY_FOR_THEM.split('\n\n')[0];
 const K0_RANK = {
   none: 0,

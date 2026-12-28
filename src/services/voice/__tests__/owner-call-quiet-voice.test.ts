@@ -6,7 +6,7 @@
  * to the owner's own number does not ring, a reminder's call included (a reminder carries no proof
  * of who set it); a call to someone else does. `askedFor` alone is no exemption.
  *
- * The real dialers, hadCrisisWithin and userReach run over an in-memory Firestore; only Twilio
+ * The real dialers, readRecentCrisis and userReach run over an in-memory Firestore; only Twilio
  * (REST and SDK), LiveKit, the stream bridge, Firebase Auth, the APNs transport and the contact
  * search are faked. All records are fictional.
  */

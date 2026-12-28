@@ -7,13 +7,31 @@
  * Argument names are kept (they come from the tool's schema); argument values and outputs
  * are measured, never copied. Every string is cut to an id's length.
  *
+ * The one exception, with EVAL_TOOL_OUTPUTS_LOGGED on (dev only, never prod), is a synthetic
+ * eval caller (a `voice-eval-` uid, fictional data): its tool outputs are kept as `evalOutputs`,
+ * cut to EVAL_OUTPUT_MAX, because the nightly's tool-grounding
+ * grade checks each reply against what the tool returned (analyze.py, tool-grounding.mjs).
+ * Without them that grade has read no data since #4444 (2026-11-28).
+ *
  * @module agents/voice-agent/tools-executed-fields
  */
+import { flagOn } from '../../config/env-flag.js';
 
 /** Longest string a field keeps: the length of an id. */
 const FIELD_MAX = 40;
 /** Most argument names kept per tool. */
 const ARG_KEYS_MAX = 20;
+/** Longest tool output kept for a synthetic eval caller. */
+const EVAL_OUTPUT_MAX = 4000;
+
+/**
+ * A uid the voice-eval harness made (eval-users.ts), fictional people and data, on an agent
+ * with EVAL_TOOL_OUTPUTS_LOGGED on. The flag keeps prod from logging outputs whatever a uid says.
+ */
+const logsEvalOutputs = (userId: string | undefined, env: NodeJS.ProcessEnv): boolean =>
+  typeof userId === 'string' &&
+  userId.startsWith('voice-eval-') &&
+  flagOn('EVAL_TOOL_OUTPUTS_LOGGED', env);
 
 interface ExecutedCall {
   callId?: unknown;
@@ -40,6 +58,13 @@ interface ExecutedEvent {
   toolName?: unknown;
   result?: unknown;
   error?: unknown;
+}
+
+/** One tool's output on an eval caller's call, for the nightly's grounding grade. */
+export interface EvalToolOutput {
+  name: string;
+  isError: boolean;
+  output: string;
 }
 
 export interface ToolExecutedFields {
@@ -88,16 +113,40 @@ function measureArgs(
   };
 }
 
-/** One entry per tool that ran in the event, in the shapes the SDK and older callers use. */
-export function toolsExecutedFields(event: unknown): {
+/** An output as text, cut to EVAL_OUTPUT_MAX. */
+function outputText(value: unknown): string {
+  if (value === undefined || value === null) return '';
+  let text: string;
+  try {
+    text = typeof value === 'string' ? value : (JSON.stringify(value) ?? '');
+  } catch {
+    text = '';
+  }
+  return text.slice(0, EVAL_OUTPUT_MAX);
+}
+
+/**
+ * One entry per tool that ran in the event, in the shapes the SDK and older callers use.
+ * `evalOutputs` is present only for a `voice-eval-` caller (see the module note).
+ */
+export function toolsExecutedFields(
+  event: unknown,
+  userId?: string,
+  env: NodeJS.ProcessEnv = process.env
+): {
   toolCount: number;
   tools: ToolExecutedFields[];
+  evalOutputs?: EvalToolOutput[];
 } {
   const e = (typeof event === 'object' && event !== null ? event : {}) as ExecutedEvent;
   const calls = Array.isArray(e.functionCalls) ? e.functionCalls : [];
   let tools: ToolExecutedFields[];
-  if (Array.isArray(e.functionCallOutputs) && e.functionCallOutputs.length > 0) {
-    tools = e.functionCallOutputs.map((out, i) => {
+  // A null or non-object entry is skipped: `out.name` on it would throw inside the SDK's event.
+  const outputs = Array.isArray(e.functionCallOutputs)
+    ? e.functionCallOutputs.filter((o): o is ExecutedOutput => typeof o === 'object' && o !== null)
+    : [];
+  if (outputs.length > 0) {
+    tools = outputs.map((out, i) => {
       const call = calls.find((c) => c.callId !== undefined && c.callId === out.callId) ?? calls[i];
       return {
         name: cut(out.name ?? call?.name),
@@ -125,5 +174,13 @@ export function toolsExecutedFields(event: unknown): {
       },
     ];
   }
-  return { toolCount: tools.length, tools };
+  if (!logsEvalOutputs(userId, env) || outputs.length === 0) {
+    return { toolCount: tools.length, tools };
+  }
+  const evalOutputs = outputs.map((out) => ({
+    name: cut(out.name),
+    isError: out.isError === true,
+    output: outputText(out.output),
+  }));
+  return { toolCount: tools.length, tools, evalOutputs };
 }

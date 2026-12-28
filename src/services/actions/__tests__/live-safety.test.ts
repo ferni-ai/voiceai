@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fakes = vi.hoisted(() => ({
   crisisRiskThisCall: vi.fn(),
-  hadCrisisWithin: vi.fn(),
+  crisisWithin: vi.fn(),
   minorHeld: vi.fn(),
   backgroundHeld: vi.fn(),
   userDoc: vi.fn(),
@@ -23,10 +23,11 @@ vi.mock('../../identity/firebase-auth.js', () => ({ getFirebaseUser: vi.fn(async
 vi.mock('../../safety/index.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../safety/index.js')>()),
   crisisRiskThisCall: fakes.crisisRiskThisCall,
-}));
-vi.mock('../../human-transfer/crisis-signals.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../human-transfer/crisis-signals.js')>()),
-  hadCrisisWithin: fakes.hadCrisisWithin,
+  // The fake answers whether the history holds (true), is clear (false), or can't tell (anything else).
+  readRecentCrisis: async (db: unknown, uid: string, { days }: { days?: number }) =>
+    (await fakes.crisisWithin(db, uid, days)) === false
+      ? { state: 'none' }
+      : { state: 'crisis', crises: [] },
 }));
 vi.mock('../../../utils/minor-care.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../utils/minor-care.js')>()),
@@ -87,7 +88,7 @@ const userRecord = (data: Record<string, unknown>) => ({ exists: true, data: () 
 // No reader finds a hold; each row raises the one it is about.
 beforeEach(() => {
   fakes.crisisRiskThisCall.mockReturnValue(false);
-  fakes.hadCrisisWithin.mockResolvedValue(false);
+  fakes.crisisWithin.mockResolvedValue(false);
   fakes.minorHeld.mockReturnValue(false);
   fakes.backgroundHeld.mockResolvedValue(false);
   fakes.userDoc.mockResolvedValue(userRecord({}));
@@ -119,7 +120,7 @@ describe('on a live call, the holds on that call are added to the account holds'
   });
 
   it('a crisis signal in the lookback holds a call with no crisis read of its own', async () => {
-    fakes.hadCrisisWithin.mockResolvedValue(true);
+    fakes.crisisWithin.mockResolvedValue(true);
     expect((await liveSafetyState('user-1', 'call-fresh', OWNER)).activeCrisis).toBe(true);
   });
 
@@ -144,7 +145,7 @@ describe('on a live call, the holds on that call are added to the account holds'
 describe('with no call, the holds come from the account', () => {
   it('a crisis signal in the lookback raises activeCrisis', async () => {
     fakes.crisisRiskThisCall.mockReturnValue(true);
-    fakes.hadCrisisWithin.mockImplementation(async (_db, uid: string) => uid === 'user-crisis');
+    fakes.crisisWithin.mockImplementation(async (_db, uid: string) => uid === 'user-crisis');
     expect((await liveSafetyState('user-crisis', undefined, OWNER)).activeCrisis).toBe(true);
     expect((await liveSafetyState('user-calm', undefined, OWNER)).activeCrisis).toBe(false);
   });
@@ -157,7 +158,7 @@ describe('with no call, the holds come from the account', () => {
   });
 
   it('a blank session id counts as no call: no call reader is asked about it', async () => {
-    fakes.hadCrisisWithin.mockResolvedValue(true);
+    fakes.crisisWithin.mockResolvedValue(true);
     expect((await liveSafetyState('user-1', '  ', OWNER)).activeCrisis).toBe(true);
     expect(fakes.crisisRiskThisCall).not.toHaveBeenCalled();
     expect(fakes.minorHeld).not.toHaveBeenCalled();
@@ -166,7 +167,7 @@ describe('with no call, the holds come from the account', () => {
   it('actions with no call look back CRISIS_QUIET_DAYS = 14 days (owner call)', async () => {
     expect(CRISIS_QUIET_DAYS).toBe(14);
     await liveSafetyState('user-1', undefined, OWNER);
-    expect(fakes.hadCrisisWithin).toHaveBeenCalledWith(expect.anything(), 'user-1', 14);
+    expect(fakes.crisisWithin).toHaveBeenCalledWith(expect.anything(), 'user-1', 14);
   });
 });
 
@@ -309,7 +310,7 @@ describe('a reader that cannot answer holds the action', () => {
   });
 
   it('an answer other than false holds', async () => {
-    fakes.hadCrisisWithin.mockResolvedValue(undefined);
+    fakes.crisisWithin.mockResolvedValue(undefined);
     fakes.backgroundHeld.mockRejectedValue(new Error('down'));
     const state = await liveSafetyState('user-1', undefined, OWNER);
     expect(state.activeCrisis).toBe(true);
@@ -334,7 +335,7 @@ describe('every action gate entry point reads the live holds (UNIFIED_ACTION_GAT
   });
 
   it('a crisis signal in the lookback refuses a fresh call, the action engine and the API', async () => {
-    fakes.hadCrisisWithin.mockResolvedValue(true);
+    fakes.crisisWithin.mockResolvedValue(true);
     const base = { ...send, userId: 'user-1', sessionId: 'call-fresh', safety: NO_HOLDS };
     const ran = await bridgeConfirmedOutboundExecution(base, never);
     expect(ran.reasonCode).toBe('BLOCKED_ACTIVE_CRISIS');
@@ -373,9 +374,9 @@ describe('every action gate entry point reads the live holds (UNIFIED_ACTION_GAT
       ownNumber: isOwnVerifiedPhone,
     };
     const own = { ...callMe, destination: '+15555550123' };
-    fakes.hadCrisisWithin.mockResolvedValue(true);
+    fakes.crisisWithin.mockResolvedValue(true);
     expect(await bridgeConfirmedOutboundExecution(own, never)).toMatchObject({ executed: true });
-    fakes.hadCrisisWithin.mockResolvedValue(false);
+    fakes.crisisWithin.mockResolvedValue(false);
     fakes.backgroundHeld.mockResolvedValue(true);
     expect(await bridgeConfirmedOutboundExecution(own, never)).toMatchObject({ executed: true });
     const other = { ...callMe, destination: '+15555550199' };
@@ -392,10 +393,10 @@ describe('every action gate entry point reads the live holds (UNIFIED_ACTION_GAT
 
   it('a calendar write reads the same holds', async () => {
     const write = { env, safety: NO_HOLDS };
-    fakes.hadCrisisWithin.mockResolvedValue(true);
+    fakes.crisisWithin.mockResolvedValue(true);
     expect(await gatedCalendarDelete('user-1', 'event-1', undefined, write)).toBe(false);
     expect(fakes.deleteEvent).not.toHaveBeenCalled();
-    fakes.hadCrisisWithin.mockResolvedValue(false);
+    fakes.crisisWithin.mockResolvedValue(false);
     expect(await gatedCalendarDelete('user-1', 'event-1', undefined, write)).toBe(true);
     expect(fakes.deleteEvent).toHaveBeenCalledTimes(1);
   });
@@ -421,7 +422,7 @@ describe('crisis help is never behind the action gate (UNIFIED_ACTION_GATE=on)',
 
   beforeEach(() => {
     vi.stubEnv('UNIFIED_ACTION_GATE', 'on');
-    fakes.hadCrisisWithin.mockResolvedValue(true);
+    fakes.crisisWithin.mockResolvedValue(true);
   });
 
   it('the 8 crisis tools run during a crisis hold', async () => {

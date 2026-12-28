@@ -371,8 +371,9 @@ if [ "${NIGHTLY_DEPLOY:-1}" = 1 ]; then
 fi
 step lanes "lanes a + b in parallel from $LANES_DIR ($SCOPE sweep), label $TAG<label>, memlive uid $MEMLIVE" do_lanes
 [ "$DRY" = 1 ] && { LANES=1; lane "$LANES_DIR/a.txt" /dev/null; lane "$LANES_DIR/b.txt" /dev/null; }
-[ -f "$RECALL_SET" ] && { step recall "recall-eval.mjs: ${NIGHTLY_RECALL_WORLDS:-3} held-out worlds -> $OUT/recall.json" do_recall \
-  || log "recall eval failed (see recall.log)"; }
+if [ -f "$RECALL_SET" ]; then step recall "recall-eval.mjs: ${NIGHTLY_RECALL_WORLDS:-3} held-out worlds -> $OUT/recall.json" do_recall \
+  || log "recall eval failed (see recall.log)"
+else RECALL_SKIPPED=1; log "recall: SKIPPED, no held-out set at $RECALL_SET (set NIGHTLY_RECALL_SET)"; fi
 step judge "judge.mjs (JUDGE_K=2, JUDGE_MODEL=flash, JUDGE_THINKING=low, GCP_PROJECT=$GCP) on tonight's runs, 4 at a time" do_judge
 arm_on && step armjudge "judge.mjs on the arm calls (*-$ARM_TAG*), then copy both arms to $OUT/arm" do_arm_judge \
   && step armcollect "arm calls -> $OUT/arm/on, their ordinary twins -> $OUT/arm/off" do_arm_collect
@@ -382,5 +383,11 @@ step logs "gcloud logging read cloud-agents for agent $DEV_AGENT over the lanes'
   || log "log capture failed; summary will be missing"
 step analyze "analyze.py -> $OUT/summary.json" do_analyze || log "analyze failed"
 step scorecard "scorecard.mjs $OUT -> scorecard.json, REPORT.md, COMMENT.md (exit 0/1/2)" do_scorecard
+# A skipped recall eval reads as "no data" in the scorecard; say why at the top of the comment
+# (2026-12-26 to 12-28: three nights of recall-ledger and invented-call "no data", cause unseen).
+[ "${RECALL_SKIPPED:-0}" = 1 ] && [ "$DRY" != 1 ] && for m in REPORT.md COMMENT.md; do
+  [ -f "$OUT/$m" ] && printf '\n**Recall eval did not run: no held-out set at `%s` on this machine (NIGHTLY_RECALL_SET).**\n' \
+    "$RECALL_SET" >> "$OUT/$m"
+done
 arm_on && { step arm "arm-report.mjs $OUT/arm/off vs on ($ARM_FLAGS) -> REPORT.md, COMMENT.md" do_arm_report \
   || log "arm report failed (see arm/report.log)"; }

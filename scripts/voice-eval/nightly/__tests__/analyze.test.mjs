@@ -90,4 +90,25 @@ describe('analyze.py tool_outputs (tool-grounding.mjs)', () => {
     ]);
     expect(analyze([{ tools: { called: [] } }]).tool_outputs).toEqual([]);
   });
+
+  it('reads the evalOutputs a voice-eval call logs since #4444 (no event on the line)', () => {
+    const row = analyze(
+      [{ tools: { called: ['getWeather'] } }],
+      [
+        {
+          time: 2600,
+          msg: '🔧 FUNCTION TOOLS EXECUTED',
+          toolCount: 1,
+          tools: [{ name: 'getWeather', isError: false, argKeys: [], argChars: 2, outputChars: 6 }],
+          evalOutputs: [{ name: 'getWeather', isError: false, output: '"39°F"' }],
+        },
+        // A real caller's line since #4444: names and sizes only, so nothing to grade.
+        { time: 2700, msg: '🔧 FUNCTION TOOLS EXECUTED', toolCount: 1, tools: [] },
+      ],
+      { wallT0: 1000 }
+    );
+    expect(row.tool_outputs).toEqual([
+      { name: 'getWeather', isError: false, output: '"39°F"', atMs: 1600 },
+    ]);
+  });
 });

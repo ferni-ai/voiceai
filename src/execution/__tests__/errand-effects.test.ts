@@ -4,9 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // minor hold and the user record (a missing record counts as erasing). Those sources are faked
 // here; the reader rules stay real. Ids in `records.users` have a record, none marked erasing.
 const records = vi.hoisted(() => ({ users: new Set<string>() }));
-vi.mock('../../services/human-transfer/crisis-signals.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/human-transfer/crisis-signals.js')>()),
-  hadCrisisWithin: vi.fn(async () => false),
+vi.mock('../../services/safety/recent-crisis.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/safety/recent-crisis.js')>()),
+  readRecentCrisis: vi.fn(async () => ({ state: 'none' })),
 }));
 vi.mock('../../utils/minor-care-background-hold.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../utils/minor-care-background-hold.js')>()),
