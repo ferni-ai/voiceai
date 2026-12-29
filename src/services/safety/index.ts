@@ -57,11 +57,13 @@ export { noteMeansInHandShadow, readsImminentLive } from './crisis-means-shadow.
 // Risk noted on a call, reads in flight aside: the outreach gate holds outbound (consent-send.ts).
 // Whether a call has crisis risk noted, settled reads only: crisis replies get no recalled memory.
 // Note risk on a call: the reply gate's fail-closed settle (crisis-gate-failure.ts).
+// A turn's finished crisis read was none or low (turnReadLow): a note that follows only a calm read.
 export {
   crisisReadInFlight,
   crisisRiskNoted,
   crisisRiskThisCall,
   noteCrisisRisk,
+  turnReadLow,
 } from './crisis-call-risk.js';
 // A crisis pattern holds the call's memory before capture (transcript-handler.ts).
 export { holdOnCrisisPattern } from './crisis-pattern-hold.js';
