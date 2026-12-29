@@ -26,7 +26,7 @@ export const BQ_ENUMS = {
   kind: [
     ...['promise', 'follow_up', 'planned_checkin', 'hard_news', 'world_due', 'reminder'],
     ...['checkin', 'follow-up', 'message', 'on-behalf', 'morning-brief', 'call-result'],
-    ...['opt-in', 'proactive', 'coach-media', 'done-report'],
+    ...['opt-in', 'proactive', 'coach-media', 'done-report', 'care_call'],
   ],
   outcome: [
     ...['pending', 'sent', 'replied', 'ignored', 'failed'],

@@ -33,6 +33,7 @@ import { isValidTimezone, localMinutes } from '../call-hours-guard.js';
 import { savedQuietHours } from '../quiet-hours.js';
 import type { WorldDueItem } from './more-triggers.js';
 import { collectTriggers } from './triggers.js';
+import { careCallTriggers } from './care-call-triggers.js';
 import { PONDERED_NOTES_FLAG, ponderedTriggers } from './pondered-triggers.js';
 import { chooseChannel, type ChannelChoice, type PolicyInput } from './channel-policy.js';
 import {
@@ -151,6 +152,19 @@ async function checkInTriggers(
   });
 }
 
+/** Today's care call, if they are in the pilot; a failed read skips it this minute. */
+async function careCalls(
+  userId: string,
+  user: Record<string, unknown>,
+  now: Date
+): Promise<ProactiveTrigger[]> {
+  const ctx = { now, timezone: timezoneOf(user), prefs: user.outreachPreferences };
+  return careCallTriggers(userId, ctx).catch((error: unknown) => {
+    log.warn({ error: String(error), userId }, 'Care call not read');
+    return [];
+  });
+}
+
 /**
  * The first trigger that hasn't gone out yet, in priority order; notesOnly: pondered notes only.
  * None: 'no-trigger' when nothing was due, 'nothing-new' when every one found had gone out.
@@ -163,6 +177,8 @@ async function nextTrigger(
   notesOnly: boolean
 ): Promise<ProactiveTrigger | 'no-trigger' | 'nothing-new'> {
   const found = [
+    // The daily care call (DAILY_CARE_CALL pilot) goes first.
+    ...(notesOnly ? [] : await careCalls(userId, user, now)),
     ...(notesOnly ? [] : await checkInTriggers(userId, user, now, deps)),
     // Pondered follow-ups backed by the caller's own words (OUTREACH_PONDERED_NOTES).
     // A failed read skips them this minute; the triggers above still go out.
@@ -185,7 +201,7 @@ interface Delivered {
   channel: ProactiveChannel;
   ok: boolean;
   fallbackFrom?: ProactiveChannel;
-  /** A call that couldn't be placed: where its words went instead. */
+  /** A call that couldn't be placed, or a missed care call: where its words went instead. */
   fallbackChannel?: ProactiveChannel;
   /** How a call ended. */
   outcome?: CallOutcome;
@@ -232,7 +248,16 @@ async function call(
     const sent = await deliver(userId, trigger, instead === 'sms' ? 'sms' : 'in_app', phone, deps);
     return { channel: 'voice_call', ok: sent.ok, outcome, fallbackChannel: sent.channel };
   }
-  if (outcome !== 'answered') await deps.sendInApp(userId, trigger);
+  if (outcome !== 'answered') {
+    // A missed care call: its words go once by text where texts are on, else to the app.
+    const instead =
+      trigger.kind === 'care_call' ? chooseChannel({ ...policy, canCall: false }).channel : null;
+    const texted = instead === 'sms' && (await deliver(userId, trigger, 'sms', phone, deps));
+    if (texted && texted.channel === 'sms') {
+      return { channel: 'voice_call', ok: true, outcome, fallbackChannel: 'sms' };
+    }
+    if (!texted) await deps.sendInApp(userId, trigger);
+  }
   return { channel: 'voice_call', ok: true, outcome };
 }
 
