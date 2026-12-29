@@ -11,6 +11,9 @@
  * - handoff: the persona's own procedural chime (its register and timbre),
  *   trimmed to the same loudness and routed into the same gain.
  *
+ * - memory chime: the cameo's gentle two-note rise (E4 to G4), trimmed to
+ *   about -32 LUFS, a few dB under the call's moments: a small sign, not an event.
+ *
  * The audio context starts on the first tap or key after the director is on
  * (browsers only start audio from a gesture), and loads both files then.
  *
@@ -49,6 +52,14 @@ export const HANDOFF_TRIM_DB: Readonly<Record<string, number>> = {
   alex: -5.4,
   nayan: -7.6,
 };
+
+/**
+ * Trim (dB) for the memory chime. The cameo rise renders at about -28.8 LUFS
+ * before the master gain (rendered 2026-12-28 from playCameoArrive's notes,
+ * envelope and harmonics, measured with ffmpeg ebur128), so -3.2 dB puts it
+ * at -32 LUFS, 4 LU under the -28 LUFS call moments.
+ */
+export const MEMORY_CHIME_TRIM_DB = -3.2;
 
 interface Output {
   ctx: AudioContext;
@@ -118,6 +129,18 @@ export async function playEarcon(earcon: Earcon, personaId = 'ferni'): Promise<v
   source.buffer = buffer;
   source.connect(out.master);
   source.start();
+}
+
+/** Plays the memory chime through the master gain (sound-director.ts decides when). */
+export async function playMemoryChime(): Promise<void> {
+  if (!output && !unlockEarcons()) return;
+  const out = output;
+  if (!out) return;
+  if (out.ctx.state !== 'running') await out.ctx.resume().catch(() => {});
+  // The director keeps every other earcon at least MIN_EARCON_GAP_MS away, so
+  // the shared procedural gain is free to take the chime's trim.
+  out.handoff.gain.value = dbToGain(MEMORY_CHIME_TRIM_DB);
+  await proceduralSounds.playCameoArrive();
 }
 
 const GESTURES = ['touchend', 'click', 'keydown'] as const;
