@@ -23,7 +23,7 @@ import { DURATION } from '../config/animation-constants.js';
 import { CRISIS_CALM_FACES } from '../config/crisis-faces.js';
 import type { DataMessage } from '../types/events.js';
 import { coachUI } from '../ui/coach.ui.js';
-import { noteCallCrisis } from './call-crisis-latch.js';
+import { noteCallCrisis } from '../state/call-crisis-latch.js';
 import { holdCrisisFace } from '../ui/face/crisis-face-hold.js';
 import { ferniExpressions } from '../ui/ferni-expressions.ui.js';
 import * as luxoExpressions from '../ui/luxo-expressions.ui.js';

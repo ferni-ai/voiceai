@@ -2,7 +2,7 @@
  * No optional asks on the after-call card after a crisis call.
  *
  * A crisis or safety message mid-call (observeCrisisSignal, app/crisis-face.ts)
- * sets a per-call latch (app/call-crisis-latch.ts). It outlives the call's end,
+ * sets a per-call latch (state/call-crisis-latch.ts). It outlives the call's end,
  * so the card that follows skips the push ask and the phone ask. Only the next
  * call's start clears it; an agent rejoining the same call does not.
  */
@@ -47,7 +47,7 @@ import {
   callRaisedCrisis,
   noteCallEndedForCrisis,
   noteCallStartedForCrisis,
-} from '../../src/app/call-crisis-latch.js';
+} from '../../src/state/call-crisis-latch.js';
 import { showPostCallCard } from '../../src/ui/after-call/post-call.js';
 import type { DataMessage } from '../../src/types/events.js';
 

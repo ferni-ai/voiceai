@@ -16,7 +16,7 @@ import { releaseHeldLean } from '../ui/avatar-motion/protective-lean.js';
 import { releaseCrisisFace } from '../ui/face/crisis-face-hold.js';
 import { ferniExpressions } from '../ui/ferni-expressions.ui.js';
 import { createLogger } from '../utils/logger.js';
-import { noteCallEndedForCrisis, noteCallStartedForCrisis } from './call-crisis-latch.js';
+import { noteCallEndedForCrisis, noteCallStartedForCrisis } from '../state/call-crisis-latch.js';
 import { holdToastsPastCard } from './call-end-paths.js';
 import { isCallWrapUpEnabled } from '../config/call-wrap-up-flag.js';
 

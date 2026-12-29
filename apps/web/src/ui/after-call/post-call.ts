@@ -11,7 +11,7 @@
  * @module ui/after-call/post-call
  */
 
-import { callRaisedCrisis } from '../../app/call-crisis-latch.js';
+import { callRaisedCrisis } from '../../state/call-crisis-latch.js';
 import { conversationTracker } from '../../services/conversation-tracker.service.js';
 import { createLogger } from '../../utils/logger.js';
 import { REACTIONS } from '../contextual-feedback.ui.js';

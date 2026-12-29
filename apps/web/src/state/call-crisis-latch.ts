@@ -12,7 +12,7 @@
  * The after-call card skips its optional asks (push-ask.ts, phone-ask.ts)
  * while it is set.
  *
- * @module app/call-crisis-latch
+ * @module state/call-crisis-latch
  */
 
 let raised = false;
