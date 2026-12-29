@@ -38,7 +38,7 @@ const MAX_ITEMS = 8;
 const WHY_FIELD = `
 - why: only when the caller said why this plan matters to them (their reason, not the plan or how they'll do it): the shortest run of their own words that says it, copied exactly from ONE of their turns ("so I can keep up with my grandkids" from "I'll walk every morning, so I can keep up with my grandkids"). Omit it when they gave no reason. Never Ferni's words, never your guess at a reason`;
 
-export interface JudgeOptions {
+interface JudgeOptions {
   /** FOLLOW_THROUGH_REASONS: ask for and keep `why`. Off: prompt and items as before. */
   reasons?: boolean;
 }
