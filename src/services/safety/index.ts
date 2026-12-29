@@ -469,7 +469,7 @@ setReferralCountStore({
     await db
       .collection('crisis_referral_counts')
       .doc(month)
-      .set({ ...inc, updatedAt: new Date() }, { merge: true });
+      .set(removeUndefined({ ...inc, updatedAt: new Date() }), { merge: true });
   },
 });
 
