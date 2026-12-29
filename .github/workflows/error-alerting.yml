@@ -78,12 +78,17 @@ jobs:
       - name: Check UI Server errors
         id: ui-errors
         run: |
-          COUNT=$(gcloud logging read \
-            'resource.type="cloud_run_revision" AND resource.labels.service_name="john-bogle-ui" AND severity>=ERROR' \
+          set -euo pipefail
+          # The UI server logs pino JSON to stderr with no Cloud Logging severity, so
+          # severity>=ERROR alone never matched an app error. Count pino error and fatal
+          # lines (level 50/60) as well. No `|| echo 0`: a failed query fails this step.
+          LINES=$(gcloud logging read \
+            'resource.type="cloud_run_revision" AND resource.labels.service_name="john-bogle-ui" AND (severity>=ERROR OR jsonPayload.level>=50)' \
             --limit=1000 \
             --freshness=15m \
             --format="value(timestamp)" \
-            --project=${{ env.GCP_PROJECT_ID }} 2>/dev/null | wc -l || echo "0")
+            --project=${{ env.GCP_PROJECT_ID }})
+          COUNT=$(printf '%s' "$LINES" | grep -c . || true)
 
           echo "count=$COUNT" >> $GITHUB_OUTPUT
           echo "UI Server errors (15m): $COUNT"
