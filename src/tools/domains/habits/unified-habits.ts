@@ -39,6 +39,7 @@ import {
   type HabitData,
   type HabitLogData,
 } from '../../../services/stores/productivity-store.js';
+import { isPlannedOn } from '../../../services/habits/index.js';
 
 // ============================================================================
 // TYPES
@@ -182,26 +183,6 @@ export const TENDENCY_STRATEGIES: Record<
 // ============================================================================
 // HELPER FUNCTIONS
 // ============================================================================
-
-function shouldTrackOnDay(habit: EnhancedHabit | HabitData, date: Date): boolean {
-  const dayOfWeek = date.getDay();
-  const frequency = habit.frequency as HabitFrequency;
-
-  switch (frequency) {
-    case 'daily':
-      return true;
-    case 'weekdays':
-      return dayOfWeek >= 1 && dayOfWeek <= 5;
-    case 'weekends':
-      return dayOfWeek === 0 || dayOfWeek === 6;
-    case 'weekly':
-      return dayOfWeek === new Date(habit.createdAt).getDay();
-    case 'custom':
-      return (habit.customDays || []).includes(dayOfWeek);
-    default:
-      return true;
-  }
-}
 
 function calculateStreak(habitId: string, logs: HabitLogData[]): number {
   const habitLogs = logs
@@ -360,7 +341,7 @@ export const logHabitDef: ToolDefinition = {
           habitId: habit.id,
           date: new Date().toISOString(),
           completed: true,
-          count: count || 1,
+          count: count !== undefined && count > 0 ? count : 1,
           notes,
         };
 
@@ -480,7 +461,7 @@ export const getDueHabitsDef: ToolDefinition = {
         today.setHours(0, 0, 0, 0);
 
         const dueHabits = userHabits.filter((habit) => {
-          if (!shouldTrackOnDay(habit, today)) return false;
+          if (!isPlannedOn(habit, today)) return false;
 
           // Check if completed today
           const todayLog = logs.find((l) => {

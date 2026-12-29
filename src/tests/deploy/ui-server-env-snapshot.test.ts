@@ -37,6 +37,7 @@ const ENV = [
   'MORNING_BRIEF=on',
   'NODE_ENV=production',
   'ON_BEHALF_DNC_CHECK=on',
+  'PERSON_MODEL=on',
   'PONDERING=on',
   'PROACTIVE_CHANNELS=on',
   'PROMISES_PANEL=on',
@@ -48,6 +49,7 @@ const ENV = [
   'SMS_CRISIS_TIMEOUT_CHECKIN=on',
   'SMS_RATE_LIMIT_FIRESTORE=on',
   'SMS_REPLY=on',
+  'SMS_REPLY_UNVERIFIED=on',
   'TEAM_BY_NEED=on',
   'VOICE_DISTRIBUTED_TRACING=on',
 ];

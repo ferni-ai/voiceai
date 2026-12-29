@@ -14,6 +14,7 @@ const daysAgo = (n: number): Date => new Date(NOW.getTime() - n * 24 * 3600_000)
 const reads = {
   lastCrisisAt: vi.fn(),
   recall: vi.fn(),
+  remembered: vi.fn(),
   identity: vi.fn(),
   generate: vi.fn(),
   reserveReply: vi.fn(),
@@ -26,6 +27,7 @@ const answer = async (text: string, extra: object = {}): ReturnType<typeof answe
 beforeEach(() => {
   vi.resetAllMocks();
   reads.recall.mockResolvedValue({ note: 'Sam has a dog, Biscuit.', count: 1 });
+  reads.remembered.mockImplementation(async (_u: string, earlier: unknown[]) => [...earlier]);
   reads.identity.mockResolvedValue('You are Ferni.');
   reads.generate.mockResolvedValue('That sounds great.\n\nHow is Biscuit?');
   reads.reserveReply.mockResolvedValue(true);

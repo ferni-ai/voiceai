@@ -56,7 +56,10 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('copy-user on the emulator
           device: { pushToken: 'p', seenAt: AT },
         },
       ],
-      [`feature_flag_overrides/${ME}`, { flags: { SOME_FLAG: 'on' } }],
+      [
+        `feature_flag_overrides/${ME}`,
+        { flags: { SOME_FLAG: 'on', ODD: { note: 'x' } }, setBy: 'pat@example.invalid' },
+      ],
       // the person's memories: not on the allowlist, they stay in prod
       [`bogle_users/${ME}/memories/m1`, { text: 'a made-up memory', at: AT }],
       [`bogle_users/${ME}/memories/m1/notes/n1`, { deep: true }],
@@ -111,6 +114,8 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('copy-user on the emulator
     expect(profile).not.toHaveProperty('name');
     expect(profile).not.toHaveProperty('linkedInTokens');
     expect((profile?.createdAt as Timestamp).isEqual(AT)).toBe(true);
+    const override = (await dest.doc(`feature_flag_overrides/${ME}`).get()).data();
+    expect(override).toEqual({ flags: { SOME_FLAG: 'on' } });
     const memory = await dest.doc(`bogle_users/${ME}/routing_preferences/bandit`).get();
     const copied = memory.get('at');
     expect(copied).toBeInstanceOf(Timestamp);

@@ -1,0 +1,5 @@
+{
+  "exported": ["SpanishMeansHit", "spanishMeansOn", "spanishMeansRead"],
+  "screened": ["SpanishMeansHit", "spanishMeansOn", "spanishMeansRead"],
+  "previouslyScreened": ["SpanishMeansHit", "spanishMeansOn", "spanishMeansRead"]
+}

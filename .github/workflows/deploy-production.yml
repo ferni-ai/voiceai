@@ -39,7 +39,7 @@ name: Deploy Production (Blue-Green)
 # 4. Deploy   → Blue-green: green gets no traffic until it passes 5
 # 5. Verify   → Health check + smoke tests on green, freeze re-check; any
 #               failure removes green and keeps blue
-# 6. Notify   → Summary, Slack, DORA metrics (always)
+# 6. Notify   → Summary, DORA metrics (always)
 #
 # The voice agent is not deployed here: it runs on LiveKit Cloud and ships with
 # `lk agent deploy` (.claude/skills/deploy-agent/SKILL.md), which builds its own
@@ -818,46 +818,6 @@ jobs:
             echo "emoji=⏭️" >> $GITHUB_OUTPUT
             echo "color=warning" >> $GITHUB_OUTPUT
           fi
-
-      - name: Send Slack notification
-        if: ${{ always() && steps.guard.outputs.deploy != 'false' && env.SLACK_WEBHOOK_URL != '' }}
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-        run: |
-          curl --fail-with-body -X POST "$SLACK_WEBHOOK_URL" \
-            -H "Content-Type: application/json" \
-            -d '{
-              "attachments": [{
-                "color": "${{ steps.status.outputs.color }}",
-                "blocks": [
-                  {
-                    "type": "header",
-                    "text": {
-                      "type": "plain_text",
-                      "text": "${{ steps.status.outputs.emoji }} Ferni Deploy: ${{ steps.status.outputs.status }}"
-                    }
-                  },
-                  {
-                    "type": "section",
-                    "fields": [
-                      {"type": "mrkdwn", "text": "*UI:* ${{ job.status }}"},
-                      {"type": "mrkdwn", "text": "*Commit:* `${{ steps.meta.outputs.short_sha }}`"},
-                      {"type": "mrkdwn", "text": "*By:* ${{ github.actor }}"}
-                    ]
-                  },
-                  {
-                    "type": "actions",
-                    "elements": [
-                      {
-                        "type": "button",
-                        "text": {"type": "plain_text", "text": "View Run"},
-                        "url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-                      }
-                    ]
-                  }
-                ]
-              }]
-            }' || echo "::warning::Slack notify failed"
 
       - name: Track DORA metrics
         if: ${{ always() && steps.guard.outputs.deploy != 'false' && env.DORA_API_URL != '' && env.DORA_API_KEY != '' }}

@@ -117,7 +117,8 @@ jobs:
         id: probe
         run: |
           REPORT_PATH="$RUNNER_TEMP/canary-report-${CANARY_ENV}.json"
-          if node scripts/voice-canary/run-canary.mjs --env "$CANARY_ENV" > "$REPORT_PATH"; then
+          # --out, not a stdout redirect: the LiveKit client logs to stdout too.
+          if node scripts/voice-canary/run-canary.mjs --env "$CANARY_ENV" --out "$REPORT_PATH"; then
             PROBE_EXIT=0
           else
             PROBE_EXIT=$?

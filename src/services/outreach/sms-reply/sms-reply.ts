@@ -123,12 +123,13 @@ async function compose(
   if (read.action !== 'guide' && !(await reads.reserveReply(userId))) {
     return { outcome: 'rate-durable' };
   }
-  const [identity, recalled] = await Promise.all([
+  const [identity, shown, recalled] = await Promise.all([
     reads.identity(persona),
+    reads.remembered(userId, earlier),
     held ? { note: null, count: 0 } : reads.recall(userId, text),
   ]);
   const guidanceNote = read.action === 'guide' ? read.guidanceNote : undefined;
-  const parts = { identity, minorCare: held, recall: recalled.note, earlier, message: text };
+  const parts = { identity, minorCare: held, recall: recalled.note, earlier: shown, message: text };
   const prompt = words.smsReplyPrompt({ ...parts, guidanceNote });
   const written = await reads.generate(prompt.system, prompt.contents, signal);
   const lifeline = guidanceNote !== undefined;

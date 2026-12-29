@@ -376,7 +376,11 @@ describe('copyUser leaves credentials behind (fake Firestore)', () => {
       [`users/${REAL}/notes/n1`]: { note: 'a made-up note' },
       [`users/${REAL}/passkeys/p1`]: { publicKey: 'pk' },
       [`entity_store/${REAL}/entities/e1`]: { name: 'a made-up person' },
-      [`feature_flag_overrides/${REAL}`]: { flags: { SOME_FLAG: 'on' } },
+      [`feature_flag_overrides/${REAL}`]: {
+        flags: { SOME_FLAG: 'on', OTHER_FLAG: 'off', ODD_FLAG: 'Pat Example, 555-0142' },
+        setBy: 'pat@example.invalid',
+        reason: 'a made-up note about Pat',
+      },
     };
     for (const [path, data] of Object.entries(seed)) source.docs.set(path, data);
     const db = (fake: FakeDb) => fake as unknown as Firestore;
@@ -396,6 +400,10 @@ describe('copyUser leaves credentials behind (fake Firestore)', () => {
       ].sort()
     );
     expect(dest.docs.get(`bogle_users/${REAL}`)).toEqual({ timezone: 'America/Chicago' });
+    // a flag override keeps flag names to 'on' or 'off', nothing else
+    expect(dest.docs.get(`feature_flag_overrides/${REAL}`)).toEqual({
+      flags: { SOME_FLAG: 'on', OTHER_FLAG: 'off' },
+    });
     for (const field of PROFILE_TOKEN_FIELDS) {
       expect(source.docs.get(`bogle_users/${REAL}`)).toHaveProperty(field); // the source keeps it
     }

@@ -19,6 +19,7 @@
     "selfRiskThisCall",
     "trackCrisisRead",
     "turnReadInFlight",
+    "turnReadLow",
     "unexplainedCrisisRisk"
   ],
   "screened": [
@@ -41,6 +42,7 @@
     "selfRiskThisCall",
     "trackCrisisRead",
     "turnReadInFlight",
+    "turnReadLow",
     "unexplainedCrisisRisk"
   ],
   "previouslyScreened": [
@@ -63,6 +65,7 @@
     "selfRiskThisCall",
     "trackCrisisRead",
     "turnReadInFlight",
+    "turnReadLow",
     "unexplainedCrisisRisk"
   ]
 }

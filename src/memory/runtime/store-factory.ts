@@ -5,6 +5,7 @@
  * @module memory/runtime/store-factory
  */
 
+import { isDeployedService } from '../../config/environment.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import type { MemoryStore } from '../store.js';
 
@@ -22,7 +23,7 @@ export function detectStoreType(): StoreType {
     return explicit;
   }
 
-  if (process.env.NODE_ENV === 'production') {
+  if (isDeployedService()) {
     if (process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT) {
       return 'firestore';
     }
