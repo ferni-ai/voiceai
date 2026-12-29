@@ -89,9 +89,24 @@ describe('ferni waitlist, every subcommand through the real parser', () => {
     const { files, lines } = await ferniWaitlist(['export', '--output=/tmp/w.csv']);
     const csv = files['/tmp/w.csv'] ?? '';
     expect(csv.split('\n')[0]).toBe('email,status,source,phone,joinedAt');
-    expect(csv).toContain('"sam@example.test","pending","newsletter","","2026-10-05T00:00:00.000Z"');
+    expect(csv).toContain(
+      '"sam@example.test","pending","newsletter","","2026-10-05T00:00:00.000Z"'
+    );
     expect(csv).toContain(`"'=HYPERLINK(""x"")@example.test"`);
     expect(lines[0]).toMatch(/^wrote 4 entries to \/tmp\/w.csv/);
+  });
+
+  it('unsubscribe: a dry run, then --apply records unsubscribedAt on their entry', async () => {
+    const dry = await ferniWaitlist(['unsubscribe', 'sam@example.test']);
+    expect(dry.writes).toEqual([]);
+    expect(dry.lines[0]).toMatch(/^DRY RUN/);
+    const { writes } = await ferniWaitlist(['unsubscribe', 'Sam@Example.test', '--apply']);
+    expect(writes).toEqual([{ id: waitlistDocId('sam@example.test'), fields: { unsubscribedAt: NOW, updatedAt: NOW } }]); // prettier-ignore
+    // A reply from another spelling of the same inbox still finds the entry
+    const tagged = await ferniWaitlist(['unsubscribe', 'sam+reply@example.test', '--apply']);
+    expect(tagged.writes.map((w) => w.id)).toEqual([waitlistDocId('sam@example.test')]);
+    const missing = await ferniWaitlist(['unsubscribe', 'nobody@example.test', '--apply']);
+    expect(missing.writes).toEqual([]);
   });
 
   it('approve without --apply: a dry run, nothing written, no phone needed', async () => {

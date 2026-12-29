@@ -31,6 +31,7 @@ interface ImportMetaEnv {
   readonly VITE_WELCOME_FACE?: string;
   readonly VITE_MOOD_ACTING?: string;
   readonly VITE_MEMORY_CHIME?: string;
+  readonly VITE_PERSONA_MOTION?: string;
   /** "true" starts the seeds economy, toast and display (config/seeds-flag.ts). Off: seeds are cut. */
   readonly VITE_SEEDS?: string;
   /** "true" shows Cancel and Reschedule in When I'll Reach Out (config/reach-out-actions-flag.ts). */
