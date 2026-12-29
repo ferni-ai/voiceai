@@ -47,6 +47,13 @@ export const OWNER_CALL_HOLD: Readonly<Record<string, readonly MemoryOnlyRow[]>>
         'on: the returned error and every log line hold no crisis word, level or session',
       ],
     },
+    {
+      file: 'src/services/outreach/__tests__/unified-delivery-crisis-quiet.test.ts',
+      rows: [
+        'on: a daily check-in is held inside the quiet window',
+        'on: delivered when no crisis is in the window',
+      ],
+    },
   ],
   // The app's ring (voip-ring-push.ts reads the window through crisisQuietNow). With the
   // ring on, a crisis inside its window holds the ring: 7 days with the hold above off, the shared
