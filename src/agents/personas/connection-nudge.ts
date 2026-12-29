@@ -16,8 +16,9 @@
  * plainly warm sentence: good news by person-valence.ts toneOf, or a happy moment
  * they shared just now ("with my sister", "my sister and I", "my sister sent
  * me": laughed, coffee, a video), with nothing of missing, grief, worry,
- * remembering or "not" in it. A memory ("my mom's recipe") never counts. A sentence with no tone never counts: "I miss my mom" or "lit a
- * candle for my brother" may be about someone who died. Exes ("my ex wife"),
+ * remembering or "not" in it. A memory ("my mom's recipe") or a plain mention
+ * never counts: "I miss my mom" or "lit a candle for my brother" may be about
+ * someone who died. Exes ("my ex wife"),
  * former and late people are never matched, and a person named in any hard
  * sentence on the call is never suggested. The person is named the caller's
  * way, turned to "your". No question, no task, no follow-up
