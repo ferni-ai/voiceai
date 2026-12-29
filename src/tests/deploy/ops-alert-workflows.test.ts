@@ -30,7 +30,13 @@ describe('scripts/ci/ops-alert.sh', () => {
       'bash',
       [SCRIPT, 'cost:critical', 'Spend over threshold', '{"dailyCost":"12.34"}'],
       {
-        env: { ...process.env, GCLOUD: bin, GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '7' },
+        env: {
+          ...process.env,
+          GCLOUD: bin,
+          GITHUB_REPOSITORY: 'o/r',
+          GITHUB_RUN_ID: '7',
+          OPS_ALERT_EMAIL_LIVE: 'on',
+        },
       }
     );
     const args = JSON.parse(readFileSync(argsFile, 'utf8')) as string[];
@@ -44,6 +50,16 @@ describe('scripts/ci/ops-alert.sh', () => {
       dailyCost: '12.34',
       runUrl: 'https://github.com/o/r/actions/runs/7',
     });
+  });
+
+  it('writes the entry but fails the run while the email is not confirmed live', () => {
+    const { bin, argsFile } = fakeGcloud(0);
+    rmSync(argsFile, { force: true });
+    const r = spawnSync('bash', [SCRIPT, 'errors:spike', 'x'], {
+      env: { ...process.env, GCLOUD: bin, OPS_ALERT_EMAIL_LIVE: '' },
+    });
+    expect(r.status).toBe(1);
+    expect(JSON.parse(readFileSync(argsFile, 'utf8'))[2]).toBe('github-ops-alerts');
   });
 
   it('fails when the entry is not written', () => {
@@ -104,6 +120,33 @@ describe('alerting workflows email the operator instead of Slack', () => {
     }
   );
 
+  it.each(['cost-alerts.yml', 'error-alerting.yml', 'ferni-liveness.yml', 'slo-burn-monitor.yml'])(
+    '%s passes OPS_ALERT_EMAIL_LIVE to its alert step',
+    (file) => {
+      const steps = Object.values((parse(wf(file)) as Workflow).jobs).flatMap((j) => j.steps ?? []);
+      const alert = steps.find((s) => s.run?.includes('scripts/ci/ops-alert.sh')) as
+        (Step & { env?: Record<string, string> }) | undefined;
+      expect(alert?.env?.OPS_ALERT_EMAIL_LIVE).toBe('${{ vars.OPS_ALERT_EMAIL_LIVE }}');
+    }
+  );
+
+  it('cost-alerts.yml masks the spend before anything can print it', () => {
+    const run =
+      (parse(wf('cost-alerts.yml')) as Workflow).jobs['check-costs'].steps.find(
+        (s) => s.name === "Get yesterday's costs"
+      )?.run ?? '';
+    const lines = run.split('\n');
+    const mask = lines.findIndex((l) => l.includes('::add-mask::$COST'));
+    const firstUse = lines.findIndex(
+      (l, i) =>
+        i > lines.findIndex((x) => x.includes('COST=$(')) &&
+        /\$COST\b/.test(l) &&
+        !l.includes('add-mask')
+    );
+    expect(mask).toBeGreaterThan(-1);
+    expect(mask).toBeLessThan(firstUse);
+  });
+
   it('security-scan.yml fails a scheduled run on critical advisories and posts nowhere', () => {
     const text = wf('security-scan.yml');
     expect(text).not.toMatch(/SLACK|hooks\.slack\.com/);
@@ -120,7 +163,12 @@ describe('alerting workflows email the operator instead of Slack', () => {
     const printed = runs
       .split('\n')
       .filter((l) => /\becho\b/.test(l) && /\$\{?COST\b/.test(l))
-      .filter((l) => !l.includes('GITHUB_OUTPUT') && !l.includes('Could not read cost'));
+      .filter(
+        (l) =>
+          !l.includes('GITHUB_OUTPUT') &&
+          !l.includes('Could not read cost') &&
+          !l.includes('::add-mask::')
+      );
     expect(printed).toEqual([]);
   });
 });

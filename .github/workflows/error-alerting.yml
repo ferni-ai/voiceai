@@ -145,6 +145,7 @@ jobs:
       - name: Alert on error spike
         if: steps.spike.outputs.has_spike == 'true'
         env:
+          OPS_ALERT_EMAIL_LIVE: ${{ vars.OPS_ALERT_EMAIL_LIVE }}
           ALERTS: ${{ steps.spike.outputs.alerts }}
         run: |
           scripts/ci/ops-alert.sh errors:spike "Error spike over the 15-minute threshold" \

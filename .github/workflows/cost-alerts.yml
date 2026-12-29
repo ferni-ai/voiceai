@@ -73,6 +73,9 @@ jobs:
             "SELECT ROUND(IFNULL(SUM(cost), 0) + IFNULL(SUM((SELECT SUM(c.amount) FROM UNNEST(credits) c)), 0), 2)
              FROM \`$BILLING_EXPORT_TABLE\`
              WHERE DATE(usage_start_time) = '$YESTERDAY'" | tail -n 1)
+          # Masked before anything prints it: this repo is public, and GitHub shows each
+          # later step's env (COST is passed on below) in the log.
+          [ -z "$COST" ] || echo "::add-mask::$COST"
           if ! [[ "$COST" =~ ^-?[0-9]+(\.[0-9]+)?$ ]]; then
             echo "::error::Could not read cost from $BILLING_EXPORT_TABLE (got: $COST)"
             exit 1
@@ -110,6 +113,7 @@ jobs:
       - name: Alert on high costs
         if: steps.check.outputs.level == 'critical' || steps.check.outputs.level == 'warning'
         env:
+          OPS_ALERT_EMAIL_LIVE: ${{ vars.OPS_ALERT_EMAIL_LIVE }}
           LEVEL: ${{ steps.check.outputs.level }}
           COST: ${{ steps.costs.outputs.daily_cost }}
         run: |

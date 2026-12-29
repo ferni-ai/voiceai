@@ -59,6 +59,7 @@ jobs:
       - name: Alert the operator
         if: failure()
         env:
+          OPS_ALERT_EMAIL_LIVE: ${{ vars.OPS_ALERT_EMAIL_LIVE }}
           REPORT: ${{ steps.check.outputs.report }}
         run: |
           scripts/ci/ops-alert.sh liveness:failed "Ferni liveness check failed" \

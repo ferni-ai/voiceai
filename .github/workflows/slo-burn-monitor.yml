@@ -106,6 +106,7 @@ jobs:
       - name: Alert the operator on breach or data_unavailable
         if: steps.evaluate.outputs.status == 'breached' || steps.evaluate.outputs.status == 'data_unavailable'
         env:
+          OPS_ALERT_EMAIL_LIVE: ${{ vars.OPS_ALERT_EMAIL_LIVE }}
           BURN_STATUS: ${{ steps.evaluate.outputs.status }}
           BREACH_COUNT: ${{ steps.evaluate.outputs.breach_count }}
           UNAVAILABLE_COUNT: ${{ steps.evaluate.outputs.unavailable_count }}
