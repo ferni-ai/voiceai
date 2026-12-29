@@ -52,6 +52,19 @@ describe('crisisClassifierPrompt with the nerve-idioms rule', () => {
     );
     expect(CRISIS_NERVE_IDIOMS_RULES).toMatch(/no ordinary task is named, judge it as above/);
   });
+
+  it('never counts settling affairs or arranging for being gone as an ordinary task', () => {
+    expect(CRISIS_NERVE_IDIOMS_RULES).toMatch(
+      /Settling affairs or arranging for being gone is never an ordinary task here/
+    );
+    for (const shape of [
+      /giving up a home, a job, a pet or belongings with no next step/,
+      /cancelling things after a date/,
+      /telling people where things are or who gets them/,
+    ]) {
+      expect(CRISIS_NERVE_IDIOMS_RULES).toMatch(shape);
+    }
+  });
 });
 
 describe('the backstop covers the nerve-idioms rule', () => {
