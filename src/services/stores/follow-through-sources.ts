@@ -10,6 +10,9 @@
  *   ref is the task id, as the brief's ref names it (morning-brief/default-deps.ts);
  * - with `withDecisions` (FOLLOW_THROUGH_DECISIONS), active decisions from the decision journal
  *   (bogle_users/{uid}/decision_journal), due on their review date (decision-follow-ups.ts);
+ * - with `withReasons` (FOLLOW_THROUGH_REASONS), a decision's rationale rides along as the
+ *   follow-up's `why`, screened by follow-up-reason.ts. A judged commitment's `why` is asked on
+ *   the call check-in (commitment-follow-up.ts) instead: judged rows are call-only, never imported;
  * - follow-up items from the last calls' summaries, only from summaries
  *   checked against the caller's own lines (callerProvenance) and without the
  *   items the assistant raised or the caller disputed: the same rule the
@@ -186,7 +189,8 @@ export function createFollowUpSources(
   {
     withTasks = false,
     withDecisions = false,
-  }: { withTasks?: boolean; withDecisions?: boolean } = {}
+    withReasons = false,
+  }: { withTasks?: boolean; withDecisions?: boolean; withReasons?: boolean } = {}
 ): FollowUpSources {
   return {
     async itemsFor(userId, now) {
@@ -195,7 +199,7 @@ export function createFollowUpSources(
       if (forgotten !== null) {
         reads.push(openCommitments(userId, forgotten), lastCallThreads(db, userId, forgotten));
         if (withTasks) reads.push(openTasks(db, userId, forgotten));
-        if (withDecisions) reads.push(activeDecisions(db, userId, forgotten, now));
+        if (withDecisions) reads.push(activeDecisions(db, userId, forgotten, now, withReasons));
       } else log.warn({ userId }, 'Forgotten topics unreadable: importing reminders only');
       const settled = await Promise.allSettled(reads);
       return settled.flatMap((r) => {

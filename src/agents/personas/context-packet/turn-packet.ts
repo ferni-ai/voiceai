@@ -17,12 +17,14 @@ import { type MemoryRecall, type RecallAgent } from '../../multi-agent/memory-re
 import {
   addRecallNotes,
   dropForgottenNotes,
+  dropHeldReasons,
   dropSelfNotes,
   callerMemoryNote,
   recallNoteId,
   SELF_NOTE_ID_PREFIX,
   type RecallNote,
 } from '../../multi-agent/recall-note.js';
+import { reasonsHeldFor } from '../../multi-agent/reason-hold.js';
 import { sendGrowth } from '../persona-growth-note.js';
 import { forgottenCheckNow } from '../../../memory/recall/forget-every-reader.js';
 import { crisisRiskNoted, scoreCrisisLanguage } from '../../../services/safety/index.js';
@@ -148,6 +150,7 @@ export function sendRecall(
 ): void {
   const forgotten = forgottenCheckNow(userId);
   dropForgottenNotes(agent, forgotten, said);
+  if (reasonsHeldFor(userId)) dropHeldReasons(agent, said); // FOLLOW_THROUGH_REASONS
   sendGrowth(agent, recall, said);
   const self = recall.takeSelfNote();
   if (self.crisis) dropSelfNotes(agent, said);

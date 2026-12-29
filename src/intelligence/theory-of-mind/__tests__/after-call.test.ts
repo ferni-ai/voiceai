@@ -48,6 +48,33 @@ describe('theory of mind: after-call writer', () => {
     expect(stored).not.toContain('sympathy thing');
   });
 
+  it('reads an eval caller only when its own override armed it, so dev eval calls cost nothing', async () => {
+    const store = memoryMindStore();
+    const llm = replying(READING_1, READING_1);
+    const evalCall = {
+      userId: 'voice-eval-river-01',
+      sessionId: 's1',
+      turns: CALL_1,
+      summary: null,
+    };
+    expect(await updateTheoryOfMindAfterCall(evalCall, { store, llm, env: ON })).toBeNull();
+    expect(
+      await updateTheoryOfMindAfterCall(evalCall, { store, llm, env: ON, evalArmed: false })
+    ).toBeNull();
+    expect(llm).not.toHaveBeenCalled();
+    const armed = await updateTheoryOfMindAfterCall(evalCall, {
+      store,
+      llm,
+      env: ON,
+      evalArmed: true,
+    });
+    expect(armed?.calls).toBe(1);
+    expect(llm).toHaveBeenCalledTimes(1);
+    // A person is read whatever evalArmed says.
+    await updateTheoryOfMindAfterCall({ ...evalCall, userId: 'u1' }, { store, llm, env: ON });
+    expect(llm).toHaveBeenCalledTimes(2);
+  });
+
   it('skips a call with too little of the caller, and never throws when the model or store fails', async () => {
     const store = memoryMindStore();
     const llm = replying(READING_1);

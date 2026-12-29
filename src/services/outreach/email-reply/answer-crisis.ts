@@ -13,6 +13,7 @@ import { asksToStop, stopEmails } from './stop-emails.js';
 import type { EmailReply } from './read-reply.js';
 import type { ReplyTokenOwner } from './reply-token-store.js';
 import { keepAfterSending, sendCrisisReply } from './send-answer.js';
+import { recordEmailCrisis } from '../typed-crisis-record.js';
 
 const log = createLogger({ module: 'email-replies' });
 
@@ -40,7 +41,7 @@ export async function answerCrisis(email: {
   const { reply, owner, thread } = email;
   const held = thread === undefined;
   const said = await sendCrisisReply(reply, held, owner);
-  const after = [goQuiet(owner.userId, held)];
+  const after = [goQuiet(owner.userId, held), recordEmailCrisis(owner.userId, held)];
   if (asksToStop(reply.text)) after.push(stopEmails(owner.userId));
   for (const step of await Promise.allSettled(after)) {
     if (step.status === 'rejected') {

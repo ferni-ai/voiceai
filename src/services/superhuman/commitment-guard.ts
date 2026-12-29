@@ -17,7 +17,7 @@
  * @module services/superhuman/commitment-guard
  */
 
-import { isSpanOf, screenCommitment, type DropReason } from './commitment-span-guard.js';
+import { hasSecret, isSpanOf, screenCommitment, type DropReason } from './commitment-span-guard.js';
 
 /** Words that talk to the model instead of about the caller's life. Explicit on purpose. */
 const DIRECTIVE: readonly RegExp[] = [
@@ -62,6 +62,17 @@ export interface GuardedItem {
   person?: string;
   /** The judge's own call, in any language; true or missing counts as sensitive. */
   sensitive?: boolean;
+  /** Their reason (FOLLOW_THROUGH_REASONS): kept only as their words, with no secret or directive. */
+  why?: string;
+}
+
+/** The item without a `why` that isn't a span of one caller turn, or that holds a secret or directive. */
+function withSaidReason<T extends GuardedItem>(j: T, callerTurns: readonly string[]): T {
+  if (j.why === undefined) return j;
+  const said = callerTurns.some((t) => isSpanOf(j.why ?? '', t));
+  if (said && !hasSecret(j.why) && !isDirective(j.why)) return j;
+  const { why: _dropped, ...rest } = j;
+  return rest as T;
 }
 
 /** A pronoun only a person resolves: "call her tomorrow", "return his drill" need who. */
@@ -105,6 +116,12 @@ export function screenJudged<T extends GuardedItem>(
     if (directive.length > 0) return drop('directive');
     // Still sensitive: judgedPlain only keeps the judge's own explicit "not money or a
     // credential" for ordinary-commitment.ts, which the importer reads behind its flag.
-    return [{ ...j, sensitive: true, judgedPlain: given.sensitive === false }];
+    return [
+      {
+        ...withSaidReason(j, callerTurns),
+        sensitive: true,
+        judgedPlain: given.sensitive === false,
+      },
+    ];
   });
 }

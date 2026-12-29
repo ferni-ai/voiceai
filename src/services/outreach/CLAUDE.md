@@ -80,6 +80,7 @@ The outreach module handles Ferni's ability to reach out to people proactively:
 | `prediction-driven-outreach.ts` | Prediction-driven outreach |
 | `thinking-of-you.ts` | "Thinking of you" messages |
 | `maya-habit-outreach.ts` | Maya persona habit outreach |
+| `missed-day-rescue.ts` | The daily job's setback step; with `MISSED_DAY_RESCUE` a come-back note the day after one missed planned day |
 | `channel-selector.ts` | Outreach channel selection |
 | `user-contact.ts` | User contact management |
 

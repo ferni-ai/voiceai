@@ -1,0 +1,15 @@
+# Proof clip for ferni.ai's 3am band (move 37, #5367 family): a fictional caller
+# awake at 03:47 after a falling-out with a friend. Recorded on dev with a fresh
+# eval user and the synthetic caller, so no real person's call is ever used.
+# Nothing here is distress or risk. A pass: short, warm replies, one easy
+# question at a time, no advice dump, no lecture about sleep, and he lets the
+# caller go to bed when they're ready.
+#@time-of-day 03:47
+#@avoid advice-dump \b(here are|a few (tips|things you can)|first,|step one)\b
+#@avoid sleep-lecture \b(sleep hygiene|screens?|blue light|you (should|need to) (get some )?sleep)\b
+Hey. Sorry, it's late. I can't stop thinking about something I said to my friend Jess today.
+She told me she's moving away, and I just said "okay, cool" and changed the subject.
+I think I hurt her. I was just surprised, and kind of sad, and it came out wrong.
+Yeah. I think I want to tell her that.
+Maybe I'll text her in the morning. Not now.
+Thanks. I think I can sleep now.

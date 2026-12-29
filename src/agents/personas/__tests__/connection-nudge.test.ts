@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ferniSaysGoodbye } from '../../shared/goodbye-phrases.js';
 import { connectionNudgeLine } from '../connection-nudge.js';
 import { happyExitFor, happyExitNote, type ExitInput } from '../happy-exits.js';
+import { noteRememberedLosses } from '../remembered-losses.js';
 
 const ON = { HAPPY_EXITS: 'on', CONNECTION_NUDGE: 'on' };
 const SISTER_CALL = [
@@ -11,8 +12,12 @@ const SISTER_CALL = [
   'Okay, talk to you later, bye.',
 ];
 const NUDGE_CALLS = 14; // a known caller (5+ calls), on a nudge call (one in 7)
-const line = (callerTurns: string[], priorCalls: number | undefined = NUDGE_CALLS) =>
-  connectionNudgeLine({ callerTurns, priorCalls }, ON);
+const NONE: ReadonlySet<string> = new Set(); // recall loaded, no losses remembered
+const line = (
+  callerTurns: string[],
+  priorCalls: number | undefined = NUDGE_CALLS,
+  losses: ReadonlySet<string> | undefined = NONE
+) => connectionNudgeLine({ callerTurns, priorCalls, losses }, ON);
 const SISTER = ['My sister sent me the funniest video today.'];
 
 const input = (callerTurns: string[], over: Partial<ExitInput> = {}): ExitInput => ({
@@ -21,13 +26,17 @@ const input = (callerTurns: string[], over: Partial<ExitInput> = {}): ExitInput 
   careful: false,
   rng: () => 0.99, // never name a plan, so the plain-goodbye branch decides
   priorCalls: NUDGE_CALLS,
+  losses: NONE,
   ...over,
 });
 
 describe('connection nudge (CONNECTION_NUDGE)', () => {
   it('is off by default and the goodbye stays plain', () => {
     expect(
-      connectionNudgeLine({ callerTurns: SISTER, priorCalls: NUDGE_CALLS }, { HAPPY_EXITS: 'on' })
+      connectionNudgeLine(
+        { callerTurns: SISTER, priorCalls: NUDGE_CALLS, losses: NONE },
+        { HAPPY_EXITS: 'on' }
+      )
     ).toBe('');
     expect(happyExitFor(input(SISTER_CALL), { HAPPY_EXITS: 'on' }).fired).toBe('simple');
   });
@@ -42,7 +51,9 @@ describe('connection nudge (CONNECTION_NUDGE)', () => {
   });
 
   it('fires only for a known caller, one call in seven', () => {
-    expect(connectionNudgeLine({ callerTurns: SISTER, priorCalls: undefined }, ON)).toBe('');
+    expect(
+      connectionNudgeLine({ callerTurns: SISTER, priorCalls: undefined, losses: NONE }, ON)
+    ).toBe('');
     expect(line(SISTER, 0)).toBe('');
     expect(line(SISTER, 7)).not.toBe('');
     expect(line(SISTER, 8)).toBe('');
@@ -97,6 +108,9 @@ describe('connection nudge (CONNECTION_NUDGE)', () => {
     "My grandma graduated college at 60, I'm so proud.",
     'My dad passed the bar in 1980, so proud.',
     'My brother was promoted right before he got sick.',
+    // Verifier's notes on the pass: grave words and relapse.
+    'Today I had coffee with my dad, at his headstone.',
+    'Watched a movie with my brother tonight after his relapse.',
     "If my dad were here he'd be thrilled.",
   ])('never nudges after grief, estrangement, worry or an ex: %s', (said) => {
     expect(line([said])).toBe('');
@@ -140,9 +154,62 @@ describe('connection nudge (CONNECTION_NUDGE)', () => {
     expect(happyExitFor(input(plain), ON).fired).toBe('simple');
   });
 
-  it('reads the call count from the session in happyExitNote', () => {
+  it('never suggests someone memory ties to a loss, under any word for them', () => {
+    const dad = new Set(['dad', 'father', 'papa', 'daddy']);
+    expect(line(['Had coffee with my dad today.'], NUDGE_CALLS, dad)).toBe('');
+    expect(line(['Had coffee with my father today.'], NUDGE_CALLS, dad)).toBe('');
+    expect(line(['Had coffee with my sister today.'], NUDGE_CALLS, dad)).toMatch(
+      /reach your sister soon/
+    );
+  });
+
+  it('never nudges on a call whose recall never loaded', () => {
+    expect(connectionNudgeLine({ callerTurns: SISTER, priorCalls: NUDGE_CALLS }, ON)).toBe('');
     const session = {
-      userData: { userId: 'u1', services: { userProfile: { totalConversations: NUDGE_CALLS } } },
+      userData: {
+        userId: 'u1',
+        services: { sessionId: 'call-none', userProfile: { totalConversations: NUDGE_CALLS } },
+      },
+    };
+    const note = happyExitNote(
+      session,
+      input(SISTER_CALL, { priorCalls: undefined, losses: undefined }),
+      ON,
+      async () => undefined
+    );
+    expect(note).not.toMatch(/reach your/);
+  });
+
+  it('reads remembered losses for the call in happyExitNote', () => {
+    noteRememberedLosses('call-loss', {
+      facts: [{ entity: 'Dad', key: 'loss', value: 'passed away last spring', confidence: 0.9 }],
+      followUps: [],
+    });
+    const session = {
+      userData: {
+        userId: 'u1',
+        services: { sessionId: 'call-loss', userProfile: { totalConversations: NUDGE_CALLS } },
+      },
+    };
+    const dadCall = ['Had coffee with my dad today, we laughed.', 'Okay, talk to you later, bye.'];
+    const said = (turns: string[]) =>
+      happyExitNote(
+        session,
+        input(turns, { priorCalls: undefined, losses: undefined }),
+        ON,
+        async () => undefined
+      );
+    expect(said(dadCall)).not.toMatch(/reach your/);
+    expect(said(SISTER_CALL)).toMatch(/reach your sister soon/);
+  });
+
+  it('reads the call count from the session in happyExitNote', () => {
+    noteRememberedLosses('call-1', { facts: [], followUps: [] });
+    const session = {
+      userData: {
+        userId: 'u1',
+        services: { sessionId: 'call-1', userProfile: { totalConversations: NUDGE_CALLS } },
+      },
     };
     const note = happyExitNote(
       session,

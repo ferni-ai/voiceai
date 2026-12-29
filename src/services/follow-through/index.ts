@@ -18,6 +18,7 @@ export {
   CLOSE_REASONS,
   EVENT_PRECISIONS,
   VALENCES,
+  WHY_MAX,
   type Ask,
   type AskInput,
   type CheckInOutcome,
@@ -49,6 +50,7 @@ export {
   type OutreachEnd,
   type PromiseJobCounts,
 } from './promise-outcomes.js';
+export { withTheirReason, withoutTheirReasons } from './their-reason.js';
 export { releaseForgotten } from './release-forgotten.js';
 export { closeFromSource } from './close-from-source.js';
 export {

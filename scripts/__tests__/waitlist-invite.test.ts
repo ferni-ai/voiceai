@@ -132,6 +132,14 @@ describe('runInvite', () => {
     expect(plain.sent.map((m) => m.to)).not.toContain('max@people.invalid');
   });
 
+  it('--include-unclaimed skips an earlier admit who is already a paying member, even with no sign-in', async () => {
+    const entries = [e('k', 'max@people.invalid', 11, { status: 'admitted' })];
+    const f = fake(entries, ['max@people.invalid']);
+    await runInvite(['--project', 'p', '--include-unclaimed', '--apply'], f.deps);
+    expect(f.sent).toEqual([]);
+    expect(f.writes[0]?.fields).toMatchObject({ status: 'joined' });
+  });
+
   it('--preview-to sends one email to that address and reads nothing', async () => {
     const f = fake();
     await runInvite(['--project', 'p', '--preview-to', 'owner@people.invalid', '--apply'], f.deps);

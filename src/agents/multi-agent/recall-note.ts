@@ -16,6 +16,7 @@ import {
 } from '../processors/turn-processor/crisis-memory-recall.js';
 import { afterPreemptive, preemptStableMode, restartPreemptive } from './preempt-stable-context.js';
 import { RECALL_NOTE_ID_PREFIX } from './turn-context-header.js';
+import { withoutTheirReasons } from '../../services/follow-through/index.js';
 
 const log = createLogger({ module: 'MemoryRecall' });
 
@@ -139,6 +140,30 @@ export function dropForgottenNotes(
   );
   if (dropped > 0) log.info({ dropped }, 'Forgotten recall notes taken out');
   return dropped;
+}
+
+/**
+ * Recall notes already in the chat that carry the caller's own reason (FOLLOW_THROUGH_REASONS),
+ * rewritten without it once reason-hold.ts holds reasons for the call: a note sent before the
+ * crisis signal or hard news would otherwise keep it in front of the model. The rest of each
+ * note stays. How many it rewrote.
+ */
+export function dropHeldReasons(agent: RecallAgent, said?: string): number {
+  const ctx = agent.chatCtx.copy();
+  let changed = 0;
+  ctx.items = ((ctx.items ?? []) as NoteItem[]).map((item) => {
+    const text = item?.id?.startsWith(RECALL_NOTE_ID_PREFIX) ? (item.textContent ?? '') : '';
+    const plain = withoutTheirReasons(text);
+    if (plain === text) return item;
+    changed++;
+    const copy = Object.create(Object.getPrototypeOf(item) as object) as NoteItem;
+    return Object.assign(copy, item, { content: [plain] });
+  });
+  if (changed === 0) return 0;
+  update(agent, ctx);
+  if (preemptStableMode() === 'on') restartPreemptive(agent, said);
+  log.info({ changed }, 'Follow-up reasons taken out of recall notes');
+  return changed;
 }
 
 /** Take the notes `drop` picks out of the chat now, restarting a preemptive reply (above). */

@@ -107,6 +107,16 @@ describe('the writer', () => {
     expect(doc.sensitive).toBe(true);
     expect(doc.ordinary).toBeUndefined();
   });
+
+  it('never stamps one whose saved reason names money', () => {
+    const s = 'book the dentist on Friday';
+    const plain = { ...item(s), judgedPlain: true };
+    const [ordinary] = judgedCommitmentDocs([plain], ctx);
+    expect(ordinary.ordinary).toBe(true);
+    const [withRent] = judgedCommitmentDocs([{ ...plain, why: 'before the rent is due' }], ctx);
+    expect(withRent.why).toBe('before the rent is due');
+    expect(withRent.ordinary).toBeUndefined();
+  });
 });
 
 describe('importing a judged commitment', () => {
