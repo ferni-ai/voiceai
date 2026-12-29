@@ -40,12 +40,22 @@ export const TEAM = [
 const REPLIES_PER_SAMPLE = 3;
 const MIN_WORDS = 12;
 
-/** Every teammate's names (display and short), longest first, for masking. */
+// Manifest aliases that describe a role rather than name the person ("habits-coach", "sage").
+// Masking them would hide ordinary words; every other alias word is a name and is masked.
+const ROLE_WORDS = new Set(
+  'life coach habits the quant pattern finder insights guy admin assistant scheduler communication chief of staff event planner lifetime guru mystic spiritual guide advisor sage wisdom index investing mentor'.split(
+    ' '
+  )
+);
+
+/** Every teammate's names (display, full name and name-like aliases), longest first, for masking. */
 export function teamNames(profiles) {
   const names = new Set(['Ferni']);
   for (const p of profiles) {
     names.add(p.label);
-    for (const w of (p.fullName ?? '').split(/\s+/)) if (w.length > 2) names.add(w);
+    const words = [(p.fullName ?? '').split(/\s+/), ...(p.aliases ?? []).map((a) => a.split('-'))];
+    for (const w of words.flat())
+      if (w.length > 2 && !ROLE_WORDS.has(w.toLowerCase())) names.add(w);
   }
   return [...names].sort((a, b) => b.length - a.length);
 }
@@ -89,6 +99,12 @@ export function samplesOf(run, names) {
   return samples;
 }
 
+/** The report's headline: "no samples" rather than a 0% that was never measured. */
+export function summaryLine({ n, accuracy }) {
+  if (!n) return 'no samples';
+  return `${n} samples, accuracy ${(accuracy * 100).toFixed(0)}% (chance 13%)`;
+}
+
 export function promptFor(sample, roster) {
   const options = roster.map((p, i) => `${i + 1}. ${p.label}: ${p.role}`).join('\n');
   const talk = sample.lines.map((l) => `Caller: ${l.caller}\nSpeaker: ${l.reply}`).join('\n\n');
@@ -130,7 +146,7 @@ export function capPerPersona(samples, per) {
 }
 
 /** The eight teammates with their display name, full name and the first sentence of their description. */
-function rosterOf() {
+export function rosterOf() {
   const bundles = new URL('../../src/personas/bundles/', import.meta.url);
   return TEAM.map((id) => {
     const p = personaProfile(id, bundles);
@@ -140,7 +156,13 @@ function rosterOf() {
     const role = (identity.description || identity.tagline || '')
       .split(/(?<=\.)\s/)[0]
       .slice(0, 200);
-    return { id, label: p.name, fullName: identity.name ?? p.name, role };
+    return {
+      id,
+      label: p.name,
+      fullName: identity.name ?? p.name,
+      aliases: identity.aliases ?? [],
+      role,
+    };
   });
 }
 
@@ -152,8 +174,13 @@ async function main(argv) {
     throw new Error('usage: who-said-it.mjs [--per 10] [--dry] <run.json>...');
   const roster = rosterOf();
   const names = teamNames(roster);
+  const runs = files.map((f) => JSON.parse(readFileSync(f, 'utf8')));
+  // A call with someone outside the eight can never be named right: leave it out and say so.
+  const outside = runs.filter((r) => !TEAM.includes(personaOf(r))).length;
+  if (outside)
+    process.stderr.write(`who-said-it: skipped ${outside} runs with a persona outside the team\n`);
   const samples = capPerPersona(
-    files.flatMap((f) => samplesOf(JSON.parse(readFileSync(f, 'utf8')), names)),
+    runs.filter((r) => TEAM.includes(personaOf(r))).flatMap((r) => samplesOf(r, names)),
     per
   );
   if (argv.includes('--dry')) {
@@ -175,7 +202,7 @@ async function main(argv) {
   const report = { model, ...score(verdicts), verdicts };
   writeFileSync(join(dirname(files[0]), 'who-said-it.json'), JSON.stringify(report, null, 2));
   process.stdout.write(
-    `who said it: ${report.n} samples, accuracy ${(report.accuracy * 100).toFixed(0)}% (chance 13%)\n` +
+    `who said it: ${summaryLine(report)}\n` +
       Object.entries(report.byPersona)
         .map(([id, p]) => `  ${id}: ${p.right}/${p.n}`)
         .join('\n') +

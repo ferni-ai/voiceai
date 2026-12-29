@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   TEAM,
+  rosterOf,
+  summaryLine,
   capPerPersona,
   masked,
   promptFor,
@@ -89,5 +91,27 @@ describe('capPerPersona and promptFor', () => {
     ]);
     expect(p).toContain('1. Ferni: host\n2. Maya: habits');
     expect(p).toContain('Speaker: hi from [name]');
+  });
+});
+
+describe('teamNames on the real roster', () => {
+  const names = teamNames(rosterOf());
+
+  it('masks name aliases such as surnames and nicknames', () => {
+    for (const n of ['Patel', 'jack', 'jackie', 'Caldwell', 'Holloway', 'Henry', 'Nate']) {
+      expect(names.map((x) => x.toLowerCase())).toContain(n.toLowerCase());
+    }
+    expect(masked('Jackie and Patel said so', names)).toBe('[name] and [name] said so');
+  });
+
+  it('leaves role aliases as ordinary words', () => {
+    expect(masked('a life coach with some wisdom', names)).toBe('a life coach with some wisdom');
+  });
+});
+
+describe('summaryLine', () => {
+  it('says no samples instead of 0% when nothing was judged', () => {
+    expect(summaryLine({ n: 0, accuracy: null })).toBe('no samples');
+    expect(summaryLine({ n: 4, accuracy: 0.75 })).toBe('4 samples, accuracy 75% (chance 13%)');
   });
 });
