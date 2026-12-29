@@ -81,6 +81,7 @@
 /src/agents/multi-agent/turn-intelligence.ts @sethdford
 /src/agents/personas/action-claim-guard.ts @sethdford
 /src/agents/personas/action-claims.ts @sethdford
+/src/agents/personas/calibrated-challenge.ts @sethdford
 /src/agents/personas/call-under-way.ts @sethdford
 /src/agents/personas/claim-keeps-help.ts @sethdford
 /src/agents/personas/emergency-claim.ts @sethdford

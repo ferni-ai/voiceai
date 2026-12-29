@@ -16,6 +16,19 @@ const DELIGHT_ROW: MemoryOnlyRow = {
 };
 
 export const FAIL_CLOSED_DELIGHT_AND_LOOP: Readonly<Record<string, readonly MemoryOnlyRow[]>> = {
+  // The thinking-trap challenge note (calibrated-challenge.ts) reads crisis state only to stay
+  // quiet: a crisis-guided reply, risk on the call, a reply the gate isn't holding, or a trap
+  // turn without a finished calm read. It adds no line to a crisis reply and reads no detector.
+  CALIBRATED_CHALLENGE: [
+    {
+      file: 'src/agents/personas/__tests__/calibrated-challenge.test.ts',
+      rows: [
+        'is off without the flag, a session, a held reply, on a crisis-guided reply, or with risk',
+        'stays quiet with no read of the trap turn, a read in flight, or a failed read',
+        'stays quiet on a call where a crisis pattern was noted',
+      ],
+    },
+  ],
   HUMAN_DELIGHT_PRESENCE: [DELIGHT_ROW],
   HUMAN_MICRO_SPEECH_PROSODY: [DELIGHT_ROW],
   LIVING_SONIC_TEXTURE: [DELIGHT_ROW],
