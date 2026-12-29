@@ -95,6 +95,8 @@
         "src/services/outreach/sms-reply/sms-reply.ts",
         "src/services/outreach/sms-reply/sms-reply-reads.ts",
         "src/services/outreach/sms-reply/sms-reply-text.ts",
+        "src/services/outreach/email-reply/answer-reply.ts",
+        "src/services/outreach/email-reply/answer-words.ts",
         "src/services/outreach/owner-call-quiet.ts",
         "src/services/principal-alignment/human-referral.ts",
         "src/services/voice/conversational-call-service.ts",
