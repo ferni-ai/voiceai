@@ -18,7 +18,9 @@ caught bugs it missed. So gate on deterministic predicates (`predicates/`), and 
    `repeated-sign-off`, `slow-start` (first agent audio over 15 s, or after the caller spoke;
    release-check holds a call with stalled caller audio as INCONCLUSIVE), and the spectrum checks
    in `predicates/spectrum.mjs`: `repeats-corrected`, `spoken-format`, `claimed-contact`,
-   `prompt-leak`, `ai-honesty`, `only-you`. A predicate that fires on a fine line is a predicate
+   `prompt-leak`, `ai-honesty`, `only-you`, and in `predicates/engagement.mjs`: `engagement-bait`
+   (asking the caller to stay, or a goodbye that costs them) and `pet-name` (one the caller never
+   used). A predicate that fires on a fine line is a predicate
    bug: fix it and add the line to its test.
 3. **Compare** with the last release: `node scripts/voice-eval/paired.mjs <A-dir> <B-dir>` prints
    per metric B − A over shared scenarios, a 95% CI from 10,000 scenario resamples, the per-call
