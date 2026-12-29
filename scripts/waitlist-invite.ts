@@ -202,7 +202,8 @@ async function inviteOne(
   const email = (e.email ?? '').trim();
   // Admitted before and signed in once already: they found the door, no nudge.
   if (unclaimed && (await store.hasSignedIn(email))) return 'signed-in';
-  if (!unclaimed && (await store.isMember(email))) {
+  // An active member already came in (a plan with no sign-in record still counts): no invite, no nudge.
+  if (await store.isMember(email)) {
     if (apply) await store.write(e.id, { status: 'joined', inQueue: false, joinedVia: 'active-profile', updatedAt: now() }); // prettier-ignore
     return 'member';
   }
