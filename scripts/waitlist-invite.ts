@@ -28,6 +28,8 @@ import { pathToFileURL } from 'node:url';
 import { canonicalEmail, isDisposableEmail, isValidEmail } from '../src/services/waitlist/queue.js';
 import { maskEmail, waitlistDocId } from './waitlist-admin.js';
 import { buildInviteEmail } from './waitlist-invite-email.js';
+/** The inbox rule (one address per person), for waitlist-admin's unsubscribe. */
+export { canonicalEmail };
 import type { OutgoingEmail, EmailSendResult } from '../src/types/email-sender.js';
 
 export interface InviteEntry {
@@ -123,8 +125,14 @@ const personal = (email: string | undefined): email is string =>
   email !== undefined && isValidEmail(email) && !isDisposableEmail(email) && !looksLikeTest(email);
 
 /** Why a waiting entry is left out, or null to invite it. */
-function skipReason(e: InviteEntry, taken: ReadonlySet<string>): SkipReason | null {
-  if (e.unsubscribedAt) return 'unsubscribed';
+function skipReason(
+  e: InviteEntry,
+  taken: ReadonlySet<string>,
+  optedOut: ReadonlySet<string>
+): SkipReason | null {
+  // An opt-out covers the inbox, so every spelling of it on the list is left alone.
+  const inbox = e.email !== undefined && isValidEmail(e.email) ? canonicalEmail(e.email) : null;
+  if (e.unsubscribedAt || (inbox !== null && optedOut.has(inbox))) return 'unsubscribed';
   if (e.invitedAt) return 'invited';
   if (!WAITING.has(e.status ?? '')) return 'admitted';
   if (e.email === undefined || !isValidEmail(e.email)) return 'invalid';
@@ -147,12 +155,17 @@ export function pickInvitees(entries: InviteEntry[]): Pick {
       ) // prettier-ignore
       .map((e) => canonicalEmail(e.email ?? ''))
   );
+  const optedOut = new Set(
+    entries
+      .filter((e) => e.unsubscribedAt && e.email !== undefined && isValidEmail(e.email))
+      .map((e) => canonicalEmail(e.email ?? ''))
+  );
   const oldestFirst = [...entries].sort((x, y) => (x.joinedAt?.getTime() ?? 0) - (y.joinedAt?.getTime() ?? 0)); // prettier-ignore
   const invite: InviteEntry[] = [];
   const unclaimed: InviteEntry[] = [];
   const unclaimedSeen = new Set<string>();
   for (const e of oldestFirst) {
-    const why = skipReason(e, taken);
+    const why = skipReason(e, taken, optedOut);
     if (why !== null) skipped[why]++;
     if (why === null) {
       taken.add(canonicalEmail(e.email ?? ''));

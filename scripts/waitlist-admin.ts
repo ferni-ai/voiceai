@@ -163,21 +163,24 @@ export async function run(argv: string[], deps: RunDeps): Promise<number> {
   return 0;
 }
 
-/** Records an opt-out on their entry; someone not on the list has nothing to stop. */
+/** Records an opt-out on every entry for their inbox (any spelling); someone not on the list has nothing to stop. */
 async function unsubscribe(a: Args, store: WaitlistStore, deps: RunDeps): Promise<number> {
+  // The invite script owns the inbox rule; loaded here, not at the top, so the two don't import each other.
+  const { canonicalEmail } = await import('./waitlist-invite.js');
   const email = (a.positional[0] ?? '').toLowerCase().trim();
-  const id = waitlistDocId(email);
-  if (!(await store.get(id))) {
+  const inbox = canonicalEmail(email);
+  const ids = (await store.list()).filter((e) => e.email?.includes('@') && canonicalEmail(e.email) === inbox).map((e) => e.id); // prettier-ignore
+  if (ids.length === 0) {
     deps.out(`${maskEmail(email)} is not on the list. Nothing to do.`);
     return 0;
   }
   if (!a.apply) {
-    deps.out(`DRY RUN, would mark waitlist/${id} unsubscribed. Add --apply to write.`);
+    deps.out(`DRY RUN, would mark ${ids.length} entr${ids.length === 1 ? 'y' : 'ies'} for ${maskEmail(email)} unsubscribed. Add --apply to write.`); // prettier-ignore
     return 0;
   }
   const now = (deps.now ?? (() => new Date()))();
-  await store.write(id, { unsubscribedAt: now, updatedAt: now });
-  deps.out(`wrote waitlist/${id}: unsubscribed, no more invite emails`);
+  for (const id of ids) await store.write(id, { unsubscribedAt: now, updatedAt: now }); // eslint-disable-line no-await-in-loop
+  deps.out(`marked ${ids.length} entr${ids.length === 1 ? 'y' : 'ies'} for ${maskEmail(email)} unsubscribed, no more invite emails`); // prettier-ignore
   return 0;
 }
 

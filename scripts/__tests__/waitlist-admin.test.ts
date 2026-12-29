@@ -102,6 +102,9 @@ describe('ferni waitlist, every subcommand through the real parser', () => {
     expect(dry.lines[0]).toMatch(/^DRY RUN/);
     const { writes } = await ferniWaitlist(['unsubscribe', 'Sam@Example.test', '--apply']);
     expect(writes).toEqual([{ id: waitlistDocId('sam@example.test'), fields: { unsubscribedAt: NOW, updatedAt: NOW } }]); // prettier-ignore
+    // A reply from another spelling of the same inbox still finds the entry
+    const tagged = await ferniWaitlist(['unsubscribe', 'sam+reply@example.test', '--apply']);
+    expect(tagged.writes.map((w) => w.id)).toEqual([waitlistDocId('sam@example.test')]);
     const missing = await ferniWaitlist(['unsubscribe', 'nobody@example.test', '--apply']);
     expect(missing.writes).toEqual([]);
   });

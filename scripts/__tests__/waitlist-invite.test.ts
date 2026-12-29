@@ -58,6 +58,19 @@ describe('pickInvitees', () => {
     expect(skipped).toEqual({ admitted: 1, invited: 1, invalid: 1, disposable: 1, test: 1, duplicate: 2, unsubscribed: 1 }); // prettier-ignore
   });
 
+  it('an unsubscribe covers the inbox: another spelling of it is not invited on any path', () => {
+    const entries = [
+      e('x', 'opal+news@people.invalid', 1), // same inbox as m, which asked to stop
+      e('y', 'nell+old@people.invalid', 2, { status: 'admitted' }),
+      e('m', 'opal@people.invalid', 3, { unsubscribedAt: day(15) }),
+      e('n', 'nell@people.invalid', 4, { status: 'admitted', unsubscribedAt: day(15) }),
+    ];
+    const { invite, unclaimed, skipped } = pickInvitees(entries);
+    expect(invite).toEqual([]);
+    expect(unclaimed).toEqual([]);
+    expect(skipped.unsubscribed).toBe(4);
+  });
+
   it('test words count as whole words only', () => {
     expect(looksLikeTest('test.user@people.invalid')).toBe(true);
     expect(looksLikeTest('qa-demo1@people.invalid')).toBe(true);
