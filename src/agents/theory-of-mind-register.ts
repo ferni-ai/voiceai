@@ -20,9 +20,9 @@ export const THEORY_OF_MIND_TASK = 'theory-of-mind';
 
 const log = createLogger({ module: 'TheoryOfMind' });
 
-/** An eval caller is read only when its own override arms THEORY_OF_MIND (the nightly arm). */
+/** A synthetic (eval or test) caller is read only when its own override arms THEORY_OF_MIND (the nightly arm). */
 async function evalArmed(userId: string): Promise<boolean> {
-  if (syntheticOwnerPrefix(userId) !== 'voice-eval-') return false;
+  if (syntheticOwnerPrefix(userId) === null) return false;
   try {
     return (await resolveCallerFlags(userId)).THEORY_OF_MIND === 'on';
   } catch (error) {
