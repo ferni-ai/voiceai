@@ -1,13 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { llm } from '@livekit/agents';
 import { PersonaVoiceAgent } from '../ferni-agent.js';
-import { PRESCRIBER_RULE, withPrescriberRule } from '../prescriber-rule.js';
+import { withPrescriberRule } from '../prescriber-rule.js';
 import { createLightweightVoiceAgentRef } from '../../voice-agent-entry/voice-agent-ref.js';
 import type { PersonaConfig } from '../../../personas/types.js';
 
 const ON = { MEDS_STAY_WITH_PRESCRIBER: 'on' };
 const OFF = { MEDS_STAY_WITH_PRESCRIBER: 'off' };
 const PROMPT = 'You are Ferni, a warm life coach.';
+/** The rule itself: what the flag adds after an empty prompt and its separator. */
+const PRESCRIBER_RULE = withPrescriberRule('', ON).slice(2);
 const persona = (id: string, systemPrompt: string): PersonaConfig =>
   ({ id, name: id, systemPrompt }) as unknown as PersonaConfig;
 /** setPersona as the handoff calls it, (id, instructions), and as a cameo does, (persona). */

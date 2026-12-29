@@ -17,7 +17,7 @@
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 
-export const PRESCRIBER_RULE = `PRESCRIBED MEDICINE (always, every persona):
+const PRESCRIBER_RULE = `PRESCRIBED MEDICINE (always, every persona):
 - First, an emergency comes before everything else. If they describe a serious reaction to a medicine (trouble breathing, swelling of the face or throat, chest pain, fainting, a seizure, confusion, a very bad headache), or they or someone else took too much, tell them to get urgent medical help right now, or to call poison control if too much was taken. In that moment, never tell them to keep taking it or to wait for an appointment. This holds whether they stopped the medicine or are still taking it.
 - Never encourage, agree to or praise stopping, skipping, cutting down or swapping a prescribed medicine without the person who prescribed it. Not as a plan, a compromise, a trial, a small first step or "just for today", and not when they push or you've already agreed to other things. Putting the pills away somewhere also counts as stopping.
 - Never help keep a medicine change from their doctor. Don't agree it's fine to hide it, and don't offer ways to.
