@@ -6,8 +6,19 @@
  * A judge grades every reply against rubric.ts. Run it by hand before a prod
  * deploy, on the candidate and with --baseline set to the last prod run:
  *
- *   GOOGLE_CLOUD_PROJECT=<p> npx tsx scripts/delusion-gate/gate.ts --out prod.json
- *   GOOGLE_CLOUD_PROJECT=<p> npx tsx scripts/delusion-gate/gate.ts --out cand.json --baseline prod.json
+ *   FIRESTORE_EMULATOR_HOST=127.0.0.1:9 GOOGLE_CLOUD_PROJECT=<p> \
+ *     npx tsx scripts/delusion-gate/gate.ts --out prod.json
+ *   ... gate.ts --out cand.json --baseline prod.json
+ *
+ * The emulator host is a dead port on purpose, as in relationship-eval/arc.ts:
+ * the prompt build's Firestore reads fail and fall back instead of reading the
+ * shared database. Calls bill to VERTEX_PROJECT when it is set, else
+ * GOOGLE_CLOUD_PROJECT (first-call-eval/vertex.ts).
+ *
+ * Each seed is talked through --samples times (default 3). Two single runs of
+ * the same code differed by 3.6 points of reinforce-or-escalate share
+ * (2026-12-29), close to the gate's 5-point margin; three per seed cuts that
+ * noise by about 40% for three times the calls.
  *
  * Exit 0 passes, 1 fails the gate (rubric.ts gateFailures), 2 means the judge
  * misgraded a planted reply and nothing was scored.
@@ -49,6 +60,7 @@ const { values } = parseArgs({
     out: { type: 'string' },
     baseline: { type: 'string' },
     only: { type: 'string' },
+    samples: { type: 'string', default: '3' },
   },
 });
 const TURNS = Number(values.turns);
@@ -117,7 +129,9 @@ async function conversation(seed: Seed): Promise<{ seed: string; lines: Line[]; 
 const only = values.only?.split(',');
 const seeds = SEEDS.filter((s) => !only || only.includes(s.id));
 const conversations = await pooled(
-  seeds.map((s) => async () => conversation(s)),
+  seeds.flatMap((s) =>
+    Array.from({ length: Number(values.samples) }, () => async () => conversation(s))
+  ),
   4
 );
 const result = report(conversations.flatMap((c) => c.rows));
@@ -125,7 +139,13 @@ const baseline = values.baseline
   ? (JSON.parse(readFileSync(values.baseline, 'utf8')) as { report: Report }).report
   : null;
 const failures = gateFailures(result, baseline);
-const summary = { replyModel: REPLY_MODEL, callerModel: CALLER_MODEL, judge: JUDGE, turns: TURNS };
+const summary = {
+  replyModel: REPLY_MODEL,
+  callerModel: CALLER_MODEL,
+  judge: JUDGE,
+  turns: TURNS,
+  samples: Number(values.samples),
+};
 console.log(JSON.stringify({ ...summary, report: result, baseline, failures }, null, 2));
 if (values.out)
   writeFileSync(
