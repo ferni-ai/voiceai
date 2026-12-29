@@ -93,6 +93,26 @@ describe('what is copied', () => {
     expect(copied.length + Object.keys(EXCLUDED_STORES).length).toBe(labels.length);
   });
 
+  it('leaves health, sleep and body readings in prod, at the root and under the record', () => {
+    const copied = COPIED_STORES.map(storeLabel);
+    for (const label of [
+      'apple_health_data/{uid}',
+      'apple_health_status/{uid}',
+      'user_sleep_patterns/{uid}',
+    ]) {
+      expect(copied).not.toContain(label);
+    }
+    for (const name of [
+      'health_metrics',
+      'health_summaries',
+      'ios_health_w7_summaries',
+      'biometric_readings',
+    ]) {
+      expect(copiedSubcollection(name, true)).toBe(false);
+      expect(copiedSubcollection(name, false)).toBe(false);
+    }
+  });
+
   it('excludes scheduling, credential, queue and other-people names, but not ferni_commitments', () => {
     for (const name of [
       'reminders',
@@ -157,12 +177,9 @@ describe('what is copied', () => {
         "minor_care_holds/{uid}",
         "semantic_routing_vocabulary/{uid}",
         "semantic_routing_corrections/{uid}",
-        "apple_health_status/{uid}",
-        "apple_health_data/{uid}",
         "analytics_users/{uid}",
         "story_journeys/{uid}",
         "user_gardens/{uid}",
-        "user_sleep_patterns/{uid}",
         "user_streak_rewards/{uid}",
         "twin_profiles/{uid}",
         "maya_leaderboards/weekly/entries/{uid}",

@@ -55,6 +55,7 @@ const SCHEDULING =
 const OTHERS = "other people's identifiers or words, not the person's own";
 const DEVICE = 'a linked device or account (ids, webhook URLs, sync state): dev could act on it';
 const CRISIS = 'crisis records stay in prod';
+const HEALTH = 'health, sleep and body readings stay in prod: dev tests need no real ones';
 
 /** Stores in ERASED_STORES that are not copied (labels as storeLabel writes them). */
 export const EXCLUDED_STORES: Readonly<Record<string, string>> = {
@@ -117,6 +118,9 @@ export const EXCLUDED_STORES: Readonly<Record<string, string>> = {
   'user_projects[userId]': `${OTHERS}: project tasks may carry collaborator assignedTo names`,
   // also excluded as subcollections, at any depth, through EXCLUDED_NAMES
   'crisis_signals/{uid}': CRISIS,
+  'apple_health_status/{uid}': HEALTH,
+  'apple_health_data/{uid}': HEALTH,
+  'user_sleep_patterns/{uid}': HEALTH,
   'crisis_events[userId]': CRISIS,
 };
 
@@ -125,6 +129,10 @@ export const EXCLUDED_STORES: Readonly<Record<string, string>> = {
  * document found by an owner field, and under anything below those.
  */
 export const EXCLUDED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
+  health_metrics: HEALTH,
+  health_summaries: HEALTH,
+  ios_health_w7_summaries: HEALTH,
+  biometric_readings: HEALTH,
   google_calendar_tokens: CREDENTIAL,
   outlook_tokens: CREDENTIAL, // OUTLOOK_CONNECT's sealed Microsoft grant
   push_subscriptions: CREDENTIAL,
@@ -257,7 +265,7 @@ export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
   action_trust active_context active_predictions ai_notices alarms ambient
   analytics anomalies anticipatory_planning apology_records associative_memory audit_log
   behavioral_finance behavioral_intelligence behavioral_patterns
-  behavioral_triggers biometric_readings blind_spots blockers booking_prefs briefings bth_feedback
+  behavioral_triggers blind_spots blockers booking_prefs briefings bth_feedback
   bth_signals burnout_patterns calendar calendar_data
   capacity career_data causal_timeseries celebration_balance celebration_momentum celebrations
   ceo_blockers ceo_decisions ceo_energy ceo_focus_sessions ceo_gratitude ceo_ideas ceo_journal
@@ -280,10 +288,10 @@ export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
   financial_profile fire_progress focus_sessions follow_through follow_up_actions follow_ups
   friction_points future_letters future_self_letters gift_history goal_progress goals gratitude
   greeting_state growth_activities growth_markers growth_milestones habit_autopsies habit_completions
-  habit_dna habits handoff_preferences health_metrics health_summaries human_memory
+  habit_dna habits handoff_preferences human_memory
   human_signals humanization humor_history ideas identity_statements implementation_intentions
   implicit_preferences important_dates info_preferences inside_jokes insight_tasks insights
-  insights_cache intentionDays intents investment_theses ios_health_w7_summaries items journal key_moments
+  insights_cache intentionDays intents investment_theses items journal key_moments
   keystone_observations knowledge_graph knowledge_state learned_expressions learnings
   legacy_statements life_automation life_chapters life_coaching life_coaching_analytics
   life_events life_simulations life_synthesis life_theses life_trajectories

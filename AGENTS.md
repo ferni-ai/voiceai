@@ -54,7 +54,8 @@ records and credential-looking values are dropped at any depth). Credentials and
 queues stay in prod, and so do the known stores of other people's data: contacts,
 calendar events and meetings with attendees (and their search-index entries), email
 correspondents, guest lists, people Ferni was asked to reach and what they said,
-check-in texts, tool-call arguments, OCR of uploaded images. Still copied, deferred
+check-in texts, tool-call arguments, OCR of uploaded images, and health, sleep and body
+readings. Still copied, deferred
 to lane DC2: contacts' phones and emails in `entity_store`, phone numbers kept as free
 text in `dynamic_facts` / `dynamic_entities` / deep-extraction docs, `info_preferences`
 saved locations (behind `REQUIRE_FIX_MEMORY`, off), and legacy `follow_up_actions` and
