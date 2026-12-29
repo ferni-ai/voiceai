@@ -10,13 +10,16 @@
  *
  * REACTION_SCORE=on (off by default) logs one line of counts at the end of a
  * call. The line holds no ids and no words, not even the phrase that matched,
- * and nothing is saved. Calls without a real account (ephemeral, anonymous,
+ * and nothing is saved. It carries no trace or span id either, even with
+ * VOICE_DISTRIBUTED_TRACING on, so it can't be joined to the call's other
+ * lines. Calls without a real account (ephemeral, anonymous,
  * on-behalf, placeholder ids) are left out. Crisis-held and care-held calls
  * never reach after-call tasks.
  *
  * @module agents/personas/reply-reactions
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { UNTRACED_LOG_FIELDS } from '../../utils/logger-trace-context.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { namesNoAccount } from '../../utils/synthetic-user.js';
 import { isCorrection } from './correction-repair.js';
@@ -88,6 +91,6 @@ export function logReactions(
 ): ReactionTally | null {
   if (!reactionScoreEnabled(env) || namesNoAccount(userId)) return null;
   const tally = tallyReactions(moveLog);
-  if (tally.scored > 0) log.info({ ...tally }, 'REACTION_SCORE');
+  if (tally.scored > 0) log.info({ ...tally, ...UNTRACED_LOG_FIELDS }, 'REACTION_SCORE');
   return tally;
 }
