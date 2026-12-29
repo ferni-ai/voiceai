@@ -8,6 +8,8 @@ import type { ServerResponse } from 'http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MailMessage } from '../gmail-message.js';
 import type { ReplyMailbox } from '../reply-mailbox.js';
+import { SMS_CRISIS_REPLY } from '../../sms-crisis-screen.js';
+import { SMS_AI_REMINDER } from '../../sms-reply/sms-reply-text.js';
 
 type Doc = Record<string, unknown>;
 const docs = vi.hoisted(() => new Map<string, Record<string, unknown>>());
@@ -20,7 +22,7 @@ const quietAfterCrisis = vi.hoisted(() => vi.fn());
 const recordQuietHold = vi.hoisted(() => vi.fn());
 const writeOutreachConsent = vi.hoisted(() => vi.fn());
 const sendGatedAppEmail = vi.hoisted(() => vi.fn());
-/** sendCrisisReplyEmail: past the action gate. */
+/** The mail transport: only the crisis reply goes straight to it. */
 const send = vi.hoisted(() => vi.fn());
 const logError = vi.hoisted(() => vi.fn());
 const keepTheirs = vi.fn();
@@ -44,7 +46,8 @@ vi.mock('../../outreach-consent.js', () => ({
 }));
 vi.mock('../../../conversation-thread/index.js', () => ({ emailThreadOf }));
 vi.mock('../answer-reply.js', () => ({ answerReply, screenReply }));
-vi.mock('../../delivery/index.js', () => ({ sendGatedAppEmail, sendCrisisReplyEmail: send }));
+vi.mock('../../delivery/index.js', () => ({ sendGatedAppEmail }));
+vi.mock('../../../email-transport/index.js', () => ({ getEmailSender: () => ({ send }) }));
 vi.mock('../reply-address.js', () => ({
   privateReplyAddress: async (to: string) => `private-for-${to}`,
 }));
@@ -112,7 +115,7 @@ beforeEach(() => {
   emailThreadOf.mockResolvedValue({ earlier: [], answersToday: 2, keepTheirs, keepAnswer });
   keepTheirs.mockResolvedValue(undefined);
   keepAnswer.mockResolvedValue(undefined);
-  screenReply.mockResolvedValue({});
+  screenReply.mockResolvedValue({ crisis: false });
   answerReply.mockResolvedValue({ text: 'So glad.' });
   sendGatedAppEmail.mockResolvedValue({ ok: true });
   send.mockResolvedValue({ ok: true });
@@ -174,17 +177,17 @@ describe('collectReplies', () => {
 });
 
 describe('a reply that reads as a crisis', () => {
-  beforeEach(() => screenReply.mockResolvedValue({ crisisReply: 'Call 988.' }));
+  beforeEach(() => screenReply.mockResolvedValue({ crisis: true }));
 
   it.each(['off', 'on'])('gets the crisis reply with EMAIL_REPLY %s', async (flag) => {
     vi.stubEnv('EMAIL_REPLY', flag);
     expect(await collectReplies(box(), NOW)).toEqual({ crisis_answered: 1 });
     expect(send).toHaveBeenCalledWith(
-      expect.objectContaining({ to: 'sam@mail.example', text: 'Call 988.' })
+      expect.objectContaining({ to: 'sam@mail.example', text: SMS_CRISIS_REPLY })
     );
     expect(answerReply).not.toHaveBeenCalled();
     expect(keepTheirs).toHaveBeenCalledWith('It went well!');
-    expect(keepAnswer).toHaveBeenCalledWith('Call 988.');
+    expect(keepAnswer).toHaveBeenCalledWith(SMS_CRISIS_REPLY);
   });
 
   it('goes quiet on every channel, by the record of a crisis on a call', async () => {
@@ -203,7 +206,7 @@ describe('a reply that reads as a crisis', () => {
     expect(await collectReplies(box(mail(undefined, words)), NOW)).toEqual({ crisis_answered: 1 });
     expect(writeOutreachConsent).toHaveBeenCalledWith('uid-sam', { channels: ['sms'] });
     expect(send).toHaveBeenCalledWith(
-      expect.objectContaining({ subject: 'Re: Your email', text: 'Call 988.' })
+      expect.objectContaining({ subject: 'Re: Your email', text: SMS_CRISIS_REPLY })
     );
   });
 
@@ -227,10 +230,11 @@ describe('a reply that reads as a crisis', () => {
 
   it.each([false, true])('is not held back by "stop" (held: %s)', async (held) => {
     sharedHeldStrict.mockResolvedValue(held);
+    const text = held ? `${SMS_CRISIS_REPLY}\n\n${SMS_AI_REMINDER}` : SMS_CRISIS_REPLY;
     const words = 'I want to die.\nStop emailing me.';
     expect(await collectReplies(box(mail(undefined, words)), NOW)).toEqual({ crisis_answered: 1 });
     expect(screenReply).toHaveBeenCalledWith(expect.objectContaining({ held }));
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({ text: 'Call 988.' }));
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ text }));
     expect(writeOutreachConsent).toHaveBeenCalledWith('uid-sam', { channels: ['sms'] });
     expect(keepTheirs).toHaveBeenCalledTimes(held ? 0 : 1);
   });
@@ -259,15 +263,11 @@ describe('a reply that reads as a crisis', () => {
     ['an address past its 30 days', 'sam@mail.example', new Date('2027-01-19T12:00:00.000Z')],
   ])('from %s gets the crisis reply alone, and nothing is kept', async (_who, from, now) => {
     expect(await collectReplies(box(mail(from)), now)).toEqual({ crisis_answered_other: 1 });
-    expect(screenReply).toHaveBeenCalledWith({
-      text: 'It went well!',
-      earlier: [],
-      held: false,
-    });
+    expect(screenReply).toHaveBeenCalledWith({ text: 'It went well!', earlier: [] });
     expect(send).toHaveBeenCalledWith({
       to: from,
       subject: 'Re: Your email',
-      text: 'Call 988.',
+      text: SMS_CRISIS_REPLY,
       answers: { messageId: '<m2@mail.example>', references: '<m1@ferni.example>' },
       kind: 'transactional',
     });
@@ -318,7 +318,7 @@ describe('EMAIL_REPLY', () => {
   });
 
   it('hands the guidance of the crisis read to the answer', async () => {
-    screenReply.mockResolvedValue({ guidanceNote: '(Ask gently.)' });
+    screenReply.mockResolvedValue({ crisis: false, guidanceNote: '(Ask gently.)' });
     await answerWithFlag();
     expect(answerReply).toHaveBeenCalledWith(
       expect.objectContaining({ guidanceNote: '(Ask gently.)' })

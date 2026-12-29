@@ -271,8 +271,8 @@ describe('email reply (EMAIL_REPLY on)', () => {
       generate,
     };
     const email = { text: GUIDE, earlier, held: false };
-    const { crisisReply, guidanceNote } = await screenReply(email);
-    expect(crisisReply).toBeUndefined();
+    const { crisis, guidanceNote } = await screenReply(email);
+    expect(crisis).toBe(false);
     const who = { userId: 'uid-email-guide', personaId: 'ferni', answersToday: 0 };
     await answerReply({ ...email, ...who, guidanceNote }, reads as never);
     const contents = generate.mock.calls[0]?.[1] ?? '';

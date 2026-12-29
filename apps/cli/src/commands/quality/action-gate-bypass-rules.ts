@@ -20,6 +20,8 @@ export const APPROVED_GATEWAY_FILES: ReadonlySet<string> = new Set([
   'src/services/outreach/delivery/workspace-email.ts',
   'src/services/outreach/sip-bridge.ts',
   'src/services/outreach/guarded-text-store.ts',
+  // Sends one fixed text only: the crisis reply to an email, which the gate would hold
+  'src/services/outreach/email-reply/crisis-reply-email.ts',
 ]);
 
 export const RAW_OUTBOUND_PACKAGES = [

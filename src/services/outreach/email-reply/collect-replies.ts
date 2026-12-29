@@ -51,9 +51,9 @@ async function respond(reply: EmailReply, owner: ReplyTokenOwner): Promise<Outco
   const held = await sharedHeldStrict(owner.userId);
   const thread = held ? undefined : await emailThreadOf(owner);
   const email = { text: reply.text, earlier: thread?.earlier ?? [], held };
-  const { crisisReply, guidanceNote } = await screenReply(email);
-  if (crisisReply) {
-    await answerCrisis({ crisisReply, reply, owner, thread });
+  const { crisis, guidanceNote } = await screenReply(email);
+  if (crisis) {
+    await answerCrisis({ reply, owner, thread });
     return 'crisis_answered';
   }
   if (asksToStop(reply.text)) {
@@ -80,9 +80,9 @@ async function respondToOther<T extends Outcome>(
   reply: EmailReply,
   otherwise: T
 ): Promise<T | 'crisis_answered_other'> {
-  const { crisisReply } = await screenReply({ text: reply.text, earlier: [], held: false });
-  if (!crisisReply) return otherwise;
-  await sendCrisisReply(crisisReply, reply);
+  const { crisis } = await screenReply({ text: reply.text, earlier: [] });
+  if (!crisis) return otherwise;
+  await sendCrisisReply(reply, false);
   return 'crisis_answered_other';
 }
 

@@ -6,31 +6,16 @@
 import { getPersonaDisplayName } from '../../../personas/identity/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import type { OutgoingEmail } from '../../../types/email-sender.js';
-import { sendCrisisReplyEmail, sendGatedAppEmail } from '../delivery/index.js';
+import { sendGatedAppEmail } from '../delivery/index.js';
+import { sendCrisisReplyEmail } from './crisis-reply-email.js';
 import type { EmailReply } from './read-reply.js';
 import { privateReplyAddress } from './reply-address.js';
 import type { ReplyTokenOwner } from './reply-token-store.js';
 
 const log = createLogger({ module: 'email-replies' });
 
-/** No owner: someone who isn't the member, so nothing in it says whose address they wrote to. */
-async function inThread(
-  text: string,
-  to: EmailReply,
-  subject: string,
-  owner?: ReplyTokenOwner
-): Promise<OutgoingEmail> {
-  return {
-    to: to.from,
-    subject,
-    text,
-    fromName: owner && `${getPersonaDisplayName(owner.personaId)} from Ferni`,
-    replyTo: owner && (await privateReplyAddress(to.from, owner)),
-    answers: to.messageId ? { messageId: to.messageId, references: to.references } : undefined,
-    kind: 'transactional',
-    metadata: owner && { ...owner },
-  };
-}
+const answered = ({ messageId, references }: EmailReply): OutgoingEmail['answers'] =>
+  messageId ? { messageId, references } : undefined;
 
 /** Under the subject they wrote under. True once it was sent. */
 export async function sendAnswer(
@@ -39,25 +24,39 @@ export async function sendAnswer(
   owner: ReplyTokenOwner
 ): Promise<boolean> {
   const line = to.subject.replace(/\s+/g, ' ') || 'Your email';
-  const subject = /^re:/i.test(line) ? line : `Re: ${line}`;
-  const { ok } = await sendGatedAppEmail(await inThread(text, to, subject, owner));
+  const { ok } = await sendGatedAppEmail({
+    to: to.from,
+    subject: /^re:/i.test(line) ? line : `Re: ${line}`,
+    text,
+    fromName: `${getPersonaDisplayName(owner.personaId)} from Ferni`,
+    replyTo: await privateReplyAddress(to.from, owner),
+    answers: answered(to),
+    kind: 'transactional',
+    metadata: { ...owner },
+  });
   return ok;
 }
 
 /**
- * Past the action gate, which refuses every send during a crisis or for a caller held
- * under 18: this reply is for exactly them. Never under their own subject
- * line, which shows on a lock screen. Throws when it did not go out, so it is tried again.
+ * Sends the fixed crisis reply and gives back its words. No owner: someone who isn't the
+ * member, so nothing in it says whose address they wrote to. Throws when it did not go out,
+ * so it is tried again.
  */
 export async function sendCrisisReply(
-  text: string,
   to: EmailReply,
+  held: boolean,
   owner?: ReplyTokenOwner
-): Promise<void> {
+): Promise<string> {
   try {
-    const email = await inThread(text, to, 'Re: Your email', owner);
-    const { ok, error } = await sendCrisisReplyEmail(email);
+    const { ok, error, text } = await sendCrisisReplyEmail({
+      to: to.from,
+      held,
+      personaId: owner?.personaId,
+      replyTo: owner && (await privateReplyAddress(to.from, owner)),
+      answers: answered(to),
+    });
     if (!ok) throw new Error(error ?? 'refused');
+    return text;
   } catch (error) {
     // Only the kind of error: a mail error can quote the address
     const reason = error instanceof Error ? error.name : 'unknown';

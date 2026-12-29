@@ -410,14 +410,6 @@ export const getAppEmailTransportInfo = (): { configured: boolean; provider: str
   return { configured: s.isConfigured(), provider: s.provider };
 };
 
-/**
- * The one email that skips UnifiedActionGate: the fixed crisis reply to an email someone just
- * wrote us. The gate holds every send during a crisis or for a minor, and this is for them.
- */
-export async function sendCrisisReplyEmail(email: OutgoingEmail): Promise<EmailSendResult> {
-  return getEmailSender().send(email);
-}
-
 /** Routes raw email-transport sends through UnifiedActionGate when UNIFIED_ACTION_GATE=on. */
 export async function sendGatedAppEmail(
   email: OutgoingEmail,

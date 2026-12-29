@@ -3,7 +3,6 @@
  * Fictional people only.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SMS_CRISIS_REPLY } from '../../sms-crisis-screen.js';
 import { SMS_AFTER_CRISIS_REPLY, SMS_AI_REMINDER } from '../../sms-reply/sms-reply-text.js';
 
 const readTypedMessageForCrisis = vi.hoisted(() => vi.fn());
@@ -33,25 +32,22 @@ beforeEach(() => {
 });
 
 describe('screenReply', () => {
-  const screen = async (text: string, held = false): ReturnType<typeof screenReply> =>
-    screenReply({ text, held, earlier: [{ from: 'agent', text: 'How are you?' }] });
+  const screen = async (text: string): ReturnType<typeof screenReply> =>
+    screenReply({ text, earlier: [{ from: 'agent', text: 'How are you?' }] });
 
-  it('gives the crisis reply of a text, with what was said before in view', async () => {
+  it('asks for the crisis reply as a text does, with what was said before in view', async () => {
     readTypedMessageForCrisis.mockResolvedValue({ action: 'replace', reply: 'x' });
-    expect(await screen('unsubscribe')).toEqual({ crisisReply: SMS_CRISIS_REPLY });
+    expect(await screen('unsubscribe')).toEqual({ crisis: true });
     expect(readTypedMessageForCrisis).toHaveBeenCalledWith('unsubscribe', [
       { from: 'agent', text: 'How are you?' },
     ]);
-    expect((await screen('unsubscribe', true)).crisisReply).toBe(
-      `${SMS_CRISIS_REPLY}\n\n${SMS_AI_REMINDER}`
-    );
   });
 
   it('passes guidance on for the answer, and says nothing of an ordinary email', async () => {
     readTypedMessageForCrisis.mockResolvedValue({ action: 'guide', guidanceNote: '(Ask.)' });
-    expect(await screen('I am so tired')).toEqual({ guidanceNote: '(Ask.)' });
+    expect(await screen('I am so tired')).toEqual({ crisis: false, guidanceNote: '(Ask.)' });
     readTypedMessageForCrisis.mockResolvedValue({ action: 'pass', message: '' });
-    expect(await screen('It went well!')).toEqual({});
+    expect(await screen('It went well!')).toEqual({ crisis: false });
   });
 });
 

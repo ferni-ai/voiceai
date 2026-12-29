@@ -15,7 +15,6 @@
  */
 import type { TypedTurn } from '../../../agents/personas/crisis-gate-text.js';
 import { CRISIS_QUIET_MS } from '../../messaging/policy.js';
-import { SMS_CRISIS_REPLY } from '../sms-crisis-screen.js';
 import { defaultSmsReplyReads, type SmsReplyReads } from '../sms-reply/sms-reply-reads.js';
 import { SMS_AFTER_CRISIS_REPLY } from '../sms-reply/sms-reply-text.js';
 import { answerText, emailPrompt } from './answer-words.js';
@@ -40,17 +39,15 @@ export type Answer = { text: string } | { silent: 'too_many' | 'no_answer' };
 
 export type AnswerReads = Omit<SmsReplyReads, 'refusal'>;
 
-/** The crisis read of a text, on every reply: the crisis reply, or guidance for an answer. */
+/** The crisis read of a text, on every reply: it needs the crisis reply, or guidance for an answer. */
 export async function screenReply(
-  email: Pick<EmailToAnswer, 'text' | 'earlier' | 'held'>
-): Promise<{ crisisReply?: string; guidanceNote?: string }> {
+  email: Pick<EmailToAnswer, 'text' | 'earlier'>
+): Promise<{ crisis: boolean; guidanceNote?: string }> {
   const { readTypedMessageForCrisis } =
     await import('../../../agents/personas/crisis-gate-text.js');
   const read = await readTypedMessageForCrisis(email.text, email.earlier);
-  if (read.action === 'guide') return { guidanceNote: read.guidanceNote };
-  if (read.action !== 'replace') return {};
-  const care = { lifeline: true, held: email.held };
-  return { crisisReply: answerText(SMS_CRISIS_REPLY, care) ?? SMS_CRISIS_REPLY };
+  if (read.action === 'guide') return { crisis: false, guidanceNote: read.guidanceNote };
+  return { crisis: read.action === 'replace' };
 }
 
 /** EMAIL_REPLY: what the persona answers a reply the crisis read let through. */

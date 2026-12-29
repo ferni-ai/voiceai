@@ -32,15 +32,15 @@ async function goQuiet(userId: string, held: boolean): Promise<void> {
 
 /** Throws when the crisis reply did not go out, so the email is tried again. */
 export async function answerCrisis(email: {
-  crisisReply: string;
   reply: EmailReply;
   owner: ReplyTokenOwner;
   /** Undefined for a caller held under 18: nothing of theirs is kept. */
   thread: EmailThread | undefined;
 }): Promise<void> {
-  const { crisisReply, reply, owner, thread } = email;
-  await sendCrisisReply(crisisReply, reply, owner);
-  const after = [goQuiet(owner.userId, thread === undefined)];
+  const { reply, owner, thread } = email;
+  const held = thread === undefined;
+  const said = await sendCrisisReply(reply, held, owner);
+  const after = [goQuiet(owner.userId, held)];
   if (asksToStop(reply.text)) after.push(stopEmails(owner.userId));
   for (const step of await Promise.allSettled(after)) {
     if (step.status === 'rejected') {
@@ -49,6 +49,6 @@ export async function answerCrisis(email: {
   }
   await keepAfterSending(async () => {
     await thread?.keepTheirs(reply.text);
-    await thread?.keepAnswer(crisisReply);
+    await thread?.keepAnswer(said);
   });
 }

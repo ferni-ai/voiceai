@@ -140,6 +140,7 @@
 /src/services/outreach/sms-reply/sms-reply-reads.ts @sethdford
 /src/services/outreach/sms-reply/sms-reply-text.ts @sethdford
 /src/services/outreach/email-reply/answer-reply.ts @sethdford
+/src/services/outreach/email-reply/crisis-reply-email.ts @sethdford
 /src/services/outreach/email-reply/answer-words.ts @sethdford
 /src/services/outreach/owner-call-quiet.ts @sethdford
 /src/services/principal-alignment/human-referral.ts @sethdford
