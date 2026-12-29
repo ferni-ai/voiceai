@@ -99,6 +99,17 @@ async function handleSensorRoutes(
   userId: string
 ): Promise<boolean> {
   if (!pathname.startsWith('/api/ambient-mode/sensors/')) return false;
+  // Disconnect is served flag or not: days kept while IOS_SENSOR_PACK was on must still go.
+  if (pathname === '/api/ambient-mode/sensors/w7-health' && req.method === 'DELETE') {
+    const db = getDb();
+    if (!db) {
+      sendJson(res, 503, { error: 'Storage unavailable' });
+      return true;
+    }
+    const result = await disconnectAndPurgeW7Health(userId, createFirestoreW7Store(db));
+    sendJson(res, 200, result);
+    return true;
+  }
   if (!flagOn('IOS_SENSOR_PACK')) return false;
 
   if (pathname === '/api/ambient-mode/sensors/w7-health' && req.method === 'POST') {
@@ -122,17 +133,6 @@ async function handleSensorRoutes(
       syncStateCollection: IOS_SENSOR_SYNC_STATE_COLLECTION,
       windowDays: W7_MAX_WINDOW_DAYS,
     });
-    return true;
-  }
-
-  if (pathname === '/api/ambient-mode/sensors/w7-health' && req.method === 'DELETE') {
-    const db = getDb();
-    if (!db) {
-      sendJson(res, 503, { error: 'Storage unavailable' });
-      return true;
-    }
-    const result = await disconnectAndPurgeW7Health(userId, createFirestoreW7Store(db));
-    sendJson(res, 200, result);
     return true;
   }
 
