@@ -251,6 +251,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
   );
   const followThrough = deps.followThrough ?? followThroughOpenerFor(deps.userId);
   const reasons = createReasonHold(deps.sessionId); // their reasons held on a crisis or hard news
+  const said = (ts: string[]): string[] => ts.map((t) => followThrough.say?.(t) ?? t); // + reason
   const loaded = Promise.all([
     loadRecallSnapshot(source.store, deps.userId, semanticOn ? FOLLOW_UPS_KEPT : MAX_FOLLOW_UPS),
     ledger,
@@ -381,7 +382,6 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
           ? []
           : snapshot.followUps;
       const followUps = [...threadsNow, ...extras.flatMap((id) => laterFollowUps.get(id) ?? [])];
-      const threadWords = followUps.map((t) => followThrough.say?.(t) ?? t); // + their reason
       const insideJokes = sharedBits.forTurn(snapshot.insideJokes ?? [], text, index);
       // Ledger arrives with the first note, or with RECALL_BRIDGE only when relevant.
       const tellNow = bridge
@@ -429,7 +429,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
           dateNow,
           loopsNow,
           weekNow,
-          formatRecall(shown, threadWords, deps.userName, Date.now(), { insideJokes, bridge }),
+          formatRecall(shown, said(followUps), deps.userName, Date.now(), { insideJokes, bridge }),
           opener,
           summary,
           people,
