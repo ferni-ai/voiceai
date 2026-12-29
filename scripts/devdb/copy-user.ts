@@ -224,6 +224,7 @@ export const NOT_COPIED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   keepsake_cards: 'post-call What Shifted keepsake cards: personal prod reflections kept in prod',
   fact_vectors: 'search vectors made from facts: dev makes its own on the next call',
   said_index: 'search vectors made from calls: dev makes its own on the next call',
+  name_sounds: `${OTHERS}: the names of the person's people, as they say them`,
   becoming_letters: 'monthly Who You Are Becoming letters: personal prod reflections kept in prod',
 };
 
