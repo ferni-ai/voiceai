@@ -44,12 +44,8 @@
   gap: var(--space-2);
 }
 
-/* !important only to beat the global `.btn:not(.btn-mute)` paddings, which are !important too */
-.show-ferni-actions .btn:not(.btn-mute) {
+.show-ferni-actions .btn {
   min-width: 0;
-  min-height: 44px;
-  padding-block: var(--space-2) !important;
-  padding-inline: var(--space-4) !important;
 }
 
 .show-ferni-panel video {
