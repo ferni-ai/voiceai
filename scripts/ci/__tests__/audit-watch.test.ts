@@ -233,6 +233,58 @@ function fakeDeps(
   };
 }
 
+/**
+ * What pnpm 10 printed against a refused port and an endpoint answering HTTP 500, measured on
+ * main's manifests (2026-12-09). With --ignore-registry-errors both exited 0 with plain text.
+ */
+const REGISTRY_DOWN: Array<[string, string, number]> = [
+  [
+    'refused',
+    '{\n  "error": {\n    "code": "ECONNREFUSED",\n    "message": "request to http://127.0.0.1:9/-/npm/v1/security/audits failed, reason: connect ECONNREFUSED 127.0.0.1:9"\n  }\n}\n',
+    1,
+  ],
+  [
+    'answering HTTP 500',
+    '{\n  "error": {\n    "code": "ERR_PNPM_AUDIT_BAD_RESPONSE",\n    "message": "The audit endpoint (at http://127.0.0.1:48765/-/npm/v1/security/audits) responded with 500: boom"\n  }\n}\n',
+    1,
+  ],
+  [
+    'refused (old --ignore-registry-errors)',
+    'request to http://127.0.0.1:9/-/npm/v1/security/audits failed, reason: connect ECONNREFUSED 127.0.0.1:9\n',
+    0,
+  ],
+  [
+    'answering HTTP 500 (old --ignore-registry-errors)',
+    'The audit endpoint (at http://127.0.0.1:48765/-/npm/v1/security/audits) responded with 500: boom\n',
+    0,
+  ],
+];
+
+describe('run --gate (Security Scan on every PR, #4658)', () => {
+  it.each(REGISTRY_DOWN)('goes red, naming the cause, when the registry is %s', (_, out, rc) => {
+    const deps = fakeDeps(out, rc);
+    expect(() => run(['--gate'], deps)).toThrow(
+      /^dependency audit did not run: .*(ECONNREFUSED|responded with 500)/
+    );
+    expect(deps.calls).toEqual([]);
+  });
+
+  it('goes red on high and critical advisories, naming each, and touches no issue', () => {
+    const deps = fakeDeps(REPORT, 1);
+    expect(() => run(['--gate'], deps)).toThrow(
+      /found 2 high or critical: brassknob critical .*; quillfeather high /
+    );
+    expect(deps.calls).toEqual([]);
+  });
+
+  it('passes a clean audit', () => {
+    const deps = fakeDeps(JSON.stringify({ advisories: {}, metadata: { vulnerabilities: {} } }), 0);
+    run(['--gate'], deps);
+    expect(deps.logs).toEqual(['Dependency audit: no high or critical advisories.']);
+    expect(deps.calls).toEqual([]);
+  });
+});
+
 describe('run --summary-json (the Slack alert in security-scan.yml reads this)', () => {
   it('writes the critical and high counts and touches no issue', () => {
     const deps = fakeDeps(REPORT, 1);
@@ -308,7 +360,11 @@ describe('no workflow runs the dependency audit fail-open', () => {
   it('finds the audit steps it checks, including Security Scan and Audit watch', () => {
     const where = auditSteps().map((s) => s.where);
     expect(where).toEqual(
-      expect.arrayContaining(['security-scan.yml dependency-audit', 'audit-watch.yml watch'])
+      expect.arrayContaining([
+        'security-scan.yml dependency-audit',
+        'audit-watch.yml watch',
+        'ci.yml security',
+      ])
     );
   });
 
@@ -322,6 +378,13 @@ describe('no workflow runs the dependency audit fail-open', () => {
       )
       .map(({ where, step }) => `${where}: ${step.name ?? step.run}`);
     expect(open).toEqual([]);
+  });
+
+  it('no audit step passes --ignore-registry-errors, and the PR audit is the --gate run', () => {
+    const steps = auditSteps();
+    expect(steps.filter(({ step }) => /ignore-registry-errors/.test(step.run ?? ''))).toEqual([]);
+    const pr = steps.filter(({ where }) => where === 'ci.yml security').map(({ step }) => step.run);
+    expect(pr).toEqual(['node --experimental-strip-types scripts/ci/audit-watch.ts --gate']);
   });
 
   it("Security Scan's alert reads audit-watch.ts's summary and fails on a missing count", () => {
