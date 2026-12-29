@@ -85,7 +85,7 @@ interface W7IngestResult {
 }
 
 interface W7PurgeResult {
-  readonly status: 'disabled' | 'purged';
+  readonly status: 'purged';
   readonly deletedSummaries: number;
   readonly remaining: number;
 }
@@ -239,12 +239,10 @@ export async function ingestW7DailyTotals(
 
 export async function disconnectAndPurgeW7Health(
   userId: string,
-  store: W7HealthStore,
-  env: NodeJS.ProcessEnv = process.env
+  store: W7HealthStore
 ): Promise<W7PurgeResult> {
-  if (!flagOn('IOS_SENSOR_PACK', env)) {
-    return { status: 'disabled', deletedSummaries: 0, remaining: 0 };
-  }
+  // Always purge, flag or not: days stored while IOS_SENSOR_PACK was on must still go when the
+  // person disconnects after it is turned off.
   const { deletedSummaries, remaining } = await store.purgeAllForUser(userId);
   log.info({ deletedSummaries, remaining }, 'Disconnected iOS HealthKit and purged W7 summaries');
   return { status: 'purged', deletedSummaries, remaining };
