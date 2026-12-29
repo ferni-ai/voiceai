@@ -4,10 +4,10 @@
  * caller said just before it in the same call.
  *
  * The extractor saw one line at a time. Real speech spreads a fact over
- * several: "could you call my brother?", "his name is Pete", "it's uh 435
- * 555 0188". On Seth's real calls (memory benchmark, 2026-10-11) the number
- * was stored as "him | phone number = 435-555-0188", which no question
- * about Pete could find. Scripted histories put each fact in one sentence,
+ * several: "could you ring my brother?", "his name is Milo", "it's uh 312
+ * 555 0188". On real calls (memory benchmark, 2026-10-11) the number
+ * was stored as "him | phone number = 312-555-0188", which no question
+ * about Milo could find. Scripted histories put each fact in one sentence,
  * so they never showed it.
  *
  * Lines are remembered as jobs are extracted, which is in call order. Only

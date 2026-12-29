@@ -7953,7 +7953,7 @@
     "purpose": "משמעות",
     "hope": "תקווה",
     "insightMoodHigh": "מצב הרוח שלך חיובי באופן עקבי!",
-    "insightMoodMedium": "מצב הרוח יציב. ניצחונות קטנים מצטברים.",
+    "insightMoodMedium": "יש עליות ומורדות. ניצחונות קטנים מצטברים.",
     "insightMoodLow": "כמה ימים קצת כבדים יותר לאחרונה. וזה בסדר גמור.",
     "insightEnergyHigh": "רמות האנרגיה חזקות!",
     "insightEnergyMedium": "שומרים על איזון.",
@@ -9565,7 +9565,11 @@
     "pushAskDone": "בוצע. הודעות מ-Ferni יגיעו למכשיר הזה.",
     "pushAskLater": "אין בעיה. אפשר לשנות את זה בהגדרות בהמשך.",
     "pushAskHomeScreen": "כדי לקבל כאן הודעות מ-Ferni, הוסף את Ferni למסך הבית: הקש על שיתוף ואז על הוספה למסך הבית.",
-    "pushAskGotIt": "הבנתי"
+    "pushAskGotIt": "הבנתי",
+    "phoneAskQuestion": "רוצה ש-Ferni ידע שזה אתה כשאתה מתקשר?",
+    "phoneAskHint": "הוסף את מספר הטלפון שלך בהגדרות יצירת קשר. נשלח לך קוד בהודעה כדי לוודא שהמספר שלך.",
+    "phoneAskYes": "הוספת המספר שלי",
+    "phoneAskNotNow": "לא עכשיו"
   },
   "moments": {
     "teamUnlockTitle": "להכיר את {name}",

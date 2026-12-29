@@ -521,7 +521,6 @@ scripts/colab_export_ecapa.py
 ### Phase 3: Model Improvements
 
 - [x] ECAPA-TDNN export script created → `scripts/export_ecapa_tdnn.py`
-- [x] Benchmark script created → `scripts/benchmark-speaker-models.ts`
 - [ ] Export and deploy real ECAPA-TDNN model
 - [ ] A/B test accuracy improvements
 - [ ] Consider NVIDIA NeMo TitaNet for high-security use cases

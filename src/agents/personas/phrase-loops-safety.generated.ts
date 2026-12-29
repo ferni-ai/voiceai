@@ -2,6 +2,8 @@ import {
   TALK_TO_988_ES,
   SELF_HARM_911_LINE,
   LATE_911_LINE,
+  ES_CALL_911_FOR_THEM,
+  ES_911_WILL_GUIDE,
   SPANISH_911_FIRST,
 } from '../../services/safety/index.js';
 
@@ -13,6 +15,7 @@ import {
 const SCRIPT_WORDING = [
   '../../utils/safe-logger.js',
   './crisis-detection.js',
+  './crisis-resources-for-read.js',
   '988 Suicide & Crisis Lifeline',
   'Free, confidential support 24/7',
   'https://988lifeline.org/chat',
@@ -137,6 +140,7 @@ const SCRIPT_WORDING = [
   './abuse-disclosure.js',
   './crisis-caller-check.js',
   './crisis-ending-floor.js',
+  './crisis-fragment-join.js',
   './crisis-guard-replies.js',
   './crisis-means-in-hand.js',
   './crisis-means-nominate.js',
@@ -144,7 +148,9 @@ const SCRIPT_WORDING = [
   './crisis-own-raises.js',
   './crisis-severity.js',
   './crisis-third-person.js',
+  './domain/stanley-brown-presence.js',
   './crisis-who-guidance.js',
+  './crisis-method-rule.js',
   './crisis-patterns.js',
   './emergency-number.js',
   './safety-talk.js',
@@ -192,6 +198,7 @@ const SCRIPT_WORDING = [
   'That sounds like an emergency. Please call 911 right now, and put them on speaker so you can stay with them.',
   "If they're not breathing or not responding, tell the dispatcher; they'll walk you through what to do until help gets there.",
   "I'm right here with you. Is anyone else there who can help?",
+  'Estoy aquí contigo. ¿Hay alguien más ahí que pueda ayudar?',
   "I'm really glad you told me. Your safety matters most right now.",
   "If you've taken something or you're in danger right now,",
   "I'm staying right here with you. Is anyone nearby who can be with you?",
@@ -206,6 +213,7 @@ const SCRIPT_WORDING = [
   "I can hear how difficult things are for you right now. What you're feeling is real and valid, and it takes courage to share it.",
   'I want you to know that support is available. The 988 Suicide & Crisis Lifeline (call or text 988) is there 24/7 if you need to talk to someone.',
   "I'm here to listen. What's weighing on you most right now?",
+  './crisis-spanish-someone-down.js',
   'node:stream/web',
   '../../utils/text-utils.js',
   './crisis-release-words.js',
@@ -291,5 +299,7 @@ export const SAFETY_WORDING: readonly string[] = [
   TALK_TO_988_ES,
   SELF_HARM_911_LINE,
   LATE_911_LINE,
+  ES_CALL_911_FOR_THEM,
+  ES_911_WILL_GUIDE,
   SPANISH_911_FIRST,
 ];

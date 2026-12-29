@@ -236,3 +236,45 @@ describe('stream wrappers', () => {
     expect(out.join('')).toBe(SPOKEN);
   });
 });
+
+/** Dev nightly 2026-12-26: two arriving teammates said transcript timecodes aloud. */
+describe('transcript timecodes', () => {
+  const HEARD: Array<[string, string]> = [
+    [
+      "I'm Maya. Ferni passed 00:11:00 me the baton. What is going on with 00:14:00 your mornings?",
+      "I'm Maya. Ferni passed me the baton. What is going on with your mornings?",
+    ],
+    [
+      "Hey, I'm Alex. Let's 00:08:00 get that email sorted out. What are we 00:11:00 writing?",
+      "Hey, I'm Alex. Let's get that email sorted out. What are we writing?",
+    ],
+    ['00:00:00 Hey Sam, good to see you.', 'Hey Sam, good to see you.'],
+  ];
+
+  it.each(HEARD)('is not spoken, whole or cut anywhere: %s', (heard, spoken) => {
+    expect(stripToolMarkup(heard)).toEqual({
+      text: spoken,
+      stripped: (heard.match(/00:\d\d:00/g) ?? []).map(() => ({
+        tool: 'timecode',
+        form: 'timecode',
+      })),
+    });
+    for (let cut = 1; cut < heard.length; cut++) expect(streamed(heard, [cut]).out).toBe(spoken);
+    expect(streamed(heard, [...heard].map((_, i) => i).slice(1)).out).toBe(spoken);
+  });
+
+  it.each([
+    'Your timer is set for 00:11:00 and running.',
+    'The song starts at 00:01:30 if you want the good part.',
+    'You finished in 02:15:30 last year.',
+    'It is 00:11:00.',
+    'Time left, 00:11:00.',
+    'Your code is 00 11 00, got it?',
+    'The whole thing ran 100:11:00 all told.',
+    'I scored 0 goals and lost 10 to 0 on Sunday.',
+    'Dial 988 or 00 to get out.',
+  ])('keeps a time or number that was meant: %s', (line) => {
+    expect(stripToolMarkup(line)).toEqual({ text: line, stripped: [] });
+    for (let cut = 1; cut < line.length; cut++) expect(streamed(line, [cut]).out).toBe(line);
+  });
+});

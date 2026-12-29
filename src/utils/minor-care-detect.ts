@@ -4,6 +4,7 @@
  *
  * @module utils/minor-care-detect
  */
+import { spanishAgeOn, statesUnder18Es } from './minor-care-detect-es.js';
 const WORD_AGES: Record<string, number> = {
   six: 6,
   seven: 7,
@@ -204,6 +205,7 @@ export function askedAboutAge(ferniSaid: string | undefined): boolean {
  */
 export function statesUnder18(text: string, asked?: string): boolean {
   const t = text.replace(/[‘’]/g, "'");
+  if (spanishAgeOn() && statesUnder18Es(t, asked)) return true; // MINOR_CARE_SPANISH_AGE (#4060)
   if (GRADE.test(t) || IN_SCHOOL.test(t) || SCHOOL_YEAR.test(t)) return true;
   // Any laugh or take-back: "im 15 lol kidding", "im fifteen i mean fifty". Laughs after an age
   // are mostly jokes (#3098 r2: 22 adult jokes flagged), so "I'm fourteen lol" is a known miss.

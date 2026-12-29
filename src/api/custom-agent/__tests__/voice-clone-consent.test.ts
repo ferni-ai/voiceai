@@ -106,9 +106,18 @@ const cartesiaCalls = (): unknown[][] =>
 
 const READER_PRINT = { vector: [1, 0, 0], method: 'neural' };
 
+const STATEMENT = {
+  text: 'My name is Dana Example.',
+  checkWords: ['apple', 'bridge', 'candle'],
+  spokenDate: 'December 26, 2026',
+  subjectName: 'Dana Example',
+  creatorName: null,
+};
+
 function passedConsent(overrides: Record<string, unknown> = {}): void {
   consents.set('consent-1', {
     agentId: 'agent-1',
+    statement: STATEMENT,
     status: 'verified',
     verifiedAt: Date.now() - 60_000,
     ...overrides,
@@ -157,6 +166,15 @@ describe('voice cloning with TWIN_VOICE_CONSENT on', () => {
     expect(await upload({ consentId: 'consent-1' })).toEqual({
       status: 403,
       body: { error: 'consent_stale' },
+    });
+    expect(updateAgentVoice).not.toHaveBeenCalled();
+  });
+
+  it('refuses samples under a consent given only to keep a voiceprint', async () => {
+    passedConsent({ statement: { ...STATEMENT, purpose: 'voiceprint' } });
+    expect(await upload({ consentId: 'consent-1' })).toEqual({
+      status: 403,
+      body: { error: 'no_consent' },
     });
     expect(updateAgentVoice).not.toHaveBeenCalled();
   });

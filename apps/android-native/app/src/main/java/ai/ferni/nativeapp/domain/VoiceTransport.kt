@@ -1,7 +1,13 @@
 package ai.ferni.nativeapp.domain
 
+import ai.ferni.nativeapp.platform.CallAudioRouter
+import ai.ferni.nativeapp.platform.NoOpCallAudioRouter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Token response from `GET /token` (`src/servers/api/routes/token.ts`), matching iOS `CallToken.swift`. */
@@ -212,10 +218,14 @@ class FerniVoiceSession(
     private val tokenClient: VoiceTokenClient,
     private val roomFactory: () -> VoiceRoomClient,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
+    private val audioRouter: CallAudioRouter = NoOpCallAudioRouter,
+    private val goodbyeScope: CoroutineScope? = null,
+    private val sleepMs: suspend (Long) -> Unit = { delay(it) },
     private val onUpdate: (CompanionUiState, String?) -> Unit = { _, _ -> },
 ) {
     private var activeRoom: VoiceRoomClient? = null
     private var activeGeneration: Long = 0L
+    private var goodbyeJob: Job? = null
     private val visionGate = LiveVisionGate()
     private val spatialGate = SpatialPoseGate()
 
@@ -227,6 +237,7 @@ class FerniVoiceSession(
         }
 
         val generation = ++activeGeneration
+        cancelGoodbyeTimer()
         visionGate.reset()
         spatialGate.reset()
         controller.startTalk()
@@ -256,12 +267,16 @@ class FerniVoiceSession(
 
         val room = roomFactory()
         activeRoom = room
+        audioRouter.activateForCall()
         return try {
             room.connect(url = token.url, token = token.token) { event ->
                 if (generation == activeGeneration) handleEvent(generation, event)
             }
             if (generation != activeGeneration) {
-                withContext(NonCancellable) { runCatching { room.disconnect() } }
+                withContext(NonCancellable) {
+                    runCatching { room.disconnect() }
+                    audioRouter.deactivateAfterCall()
+                }
                 return false
             }
             if (controller.state.phase == CallPhase.CONNECTING) controller.markWaitingForFerni()
@@ -339,14 +354,35 @@ class FerniVoiceSession(
 
     suspend fun end(notice: String? = null) {
         val generation = ++activeGeneration
+        cancelGoodbyeTimer()
         val room = activeRoom
         activeRoom = null
         visionGate.reset()
         spatialGate.reset()
         controller.endCall()
         onUpdate(controller.state, notice)
-        if (room != null) withContext(NonCancellable) { runCatching { room.disconnect() } }
+        withContext(NonCancellable) {
+            if (room != null) runCatching { room.disconnect() }
+            audioRouter.deactivateAfterCall()
+        }
         if (generation != activeGeneration) return
+    }
+
+    private fun cancelGoodbyeTimer() {
+        goodbyeJob?.cancel()
+        goodbyeJob = null
+    }
+
+    private fun armGoodbyeTimer(generation: Long, deadlineMs: Long?, nowMs: Long) {
+        cancelGoodbyeTimer()
+        if (deadlineMs == null || goodbyeScope == null) return
+        val waitMs = (deadlineMs - nowMs).coerceAtLeast(0L)
+        goodbyeJob = goodbyeScope.launch {
+            sleepMs(waitMs)
+            if (generation == activeGeneration && controller.state.isEnding && !controller.state.hadCrisis) {
+                end(notice = null)
+            }
+        }
     }
 
     private suspend fun handleEvent(generation: Long, event: VoiceRoomEvent) {
@@ -357,10 +393,20 @@ class FerniVoiceSession(
             VoiceRoomEvent.Reconnecting -> controller.markReconnecting()
             VoiceRoomEvent.Reconnected -> controller.markLive()
             is VoiceRoomEvent.DataMessage -> when (val signal = VoiceJsonCodec.parseDataSignal(event.payload)) {
-                is VoiceSignal.ConversationEnd -> controller.scheduleGoodbye(signal.reason, signal.delayMs, clockMs())
-                VoiceSignal.ConversationEndHold -> controller.holdGoodbye(clockMs())
-                VoiceSignal.ConversationContinue -> controller.continueConversation()
+                is VoiceSignal.ConversationEnd -> {
+                    val now = clockMs()
+                    armGoodbyeTimer(generation, controller.scheduleGoodbye(signal.reason, signal.delayMs, now), now)
+                }
+                VoiceSignal.ConversationEndHold -> {
+                    val now = clockMs()
+                    armGoodbyeTimer(generation, controller.holdGoodbye(now), now)
+                }
+                VoiceSignal.ConversationContinue -> {
+                    cancelGoodbyeTimer()
+                    controller.continueConversation()
+                }
                 VoiceSignal.Crisis -> {
+                    cancelGoodbyeTimer()
                     visionGate.reset()
                     val shouldRecenter = spatialGate.hasEmittedThisCall && controller.state.phase == CallPhase.LIVE
                     val recenter = spatialGate.recenterPacket(clockMs())
@@ -375,13 +421,17 @@ class FerniVoiceSession(
                 null -> Unit
             }
             is VoiceRoomEvent.Disconnected -> {
+                cancelGoodbyeTimer()
                 val room = activeRoom
                 activeRoom = null
                 visionGate.reset()
                 spatialGate.reset()
                 controller.endCall()
                 onUpdate(controller.state, event.reason)
-                if (room != null) withContext(NonCancellable) { runCatching { room.disconnect() } }
+                withContext(NonCancellable) {
+                    if (room != null) runCatching { room.disconnect() }
+                    audioRouter.deactivateAfterCall()
+                }
                 return
             }
         }
@@ -390,12 +440,16 @@ class FerniVoiceSession(
 
     private suspend fun cleanupRoom(generation: Long, notice: String?) {
         if (generation != activeGeneration) return
+        cancelGoodbyeTimer()
         val room = activeRoom
         activeRoom = null
         visionGate.reset()
         spatialGate.reset()
         controller.endCall()
         onUpdate(controller.state, notice)
-        if (room != null) withContext(NonCancellable) { runCatching { room.disconnect() } }
+        withContext(NonCancellable) {
+            if (room != null) runCatching { room.disconnect() }
+            audioRouter.deactivateAfterCall()
+        }
     }
 }

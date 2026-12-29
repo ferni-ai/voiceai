@@ -5,7 +5,7 @@
  * static reference data and response formatters live in sibling modules.
  */
 
-import { llm } from '@livekit/agents';
+import { defineTool } from '../../ports/tool-factory.js';
 import { z } from 'zod';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { createDomainExport } from '../../registry/loader.js';
@@ -45,7 +45,7 @@ const careerTools: ToolDefinition[] = [
     domain: 'career',
     tags: ['career', 'assessment', 'satisfaction'],
     create: (ctx: ToolContext): Tool =>
-      llm.tool({
+      defineTool({
         description: getToolDescription('assessCareerSatisfaction'),
         parameters: z.object({
           currentRole: z.string().optional().describe('Current job title or role'),
@@ -65,7 +65,7 @@ const careerTools: ToolDefinition[] = [
     domain: 'career',
     tags: ['career', 'goals', 'planning'],
     create: (ctx: ToolContext): Tool =>
-      llm.tool({
+      defineTool({
         description: getToolDescription('clarifyCareerGoals'),
         parameters: z.object({
           timeHorizon: z
@@ -92,7 +92,7 @@ const careerTools: ToolDefinition[] = [
     domain: 'career',
     tags: ['career', 'skills', 'development', 'growth'],
     create: (ctx: ToolContext): Tool =>
-      llm.tool({
+      defineTool({
         description: getToolDescription('exploreGrowthAreas'),
         parameters: z.object({
           currentRole: z.string().optional().describe('Current role'),
@@ -115,7 +115,7 @@ const careerTools: ToolDefinition[] = [
     domain: 'career',
     tags: ['career', 'job-search', 'applications', 'tracking'],
     create: (ctx: ToolContext): Tool =>
-      llm.tool({
+      defineTool({
         description: getToolDescription('trackJobApplication'),
         parameters: z.object({
           action: z.enum(['add', 'update', 'review', 'stats']).describe('What to do'),
@@ -179,7 +179,7 @@ const careerTools: ToolDefinition[] = [
     domain: 'career',
     tags: ['career', 'job-search', 'strategy'],
     create: (ctx: ToolContext): Tool =>
-      llm.tool({
+      defineTool({
         description: getToolDescription('suggestJobSearchStrategy'),
         parameters: z.object({
           currentStatus: z
@@ -213,7 +213,7 @@ const careerTools: ToolDefinition[] = [
     domain: 'career',
     tags: ['career', 'interview', 'practice', 'preparation'],
     create: (ctx: ToolContext): Tool =>
-      llm.tool({
+      defineTool({
         description: getToolDescription('practiceInterview'),
         parameters: z.object({
           interviewType: z
@@ -239,7 +239,7 @@ const careerTools: ToolDefinition[] = [
     domain: 'career',
     tags: ['career', 'interview', 'STAR', 'stories'],
     create: (ctx: ToolContext): Tool =>
-      llm.tool({
+      defineTool({
         description: getToolDescription('prepareSTARStories'),
         parameters: z.object({
           storyType: z
@@ -269,7 +269,7 @@ const careerTools: ToolDefinition[] = [
     domain: 'career',
     tags: ['career', 'salary', 'negotiation', 'research'],
     create: (ctx: ToolContext): Tool =>
-      llm.tool({
+      defineTool({
         description: getToolDescription('researchSalary'),
         parameters: z.object({
           role: z.string().optional().describe('Role title'),
@@ -293,7 +293,7 @@ const careerTools: ToolDefinition[] = [
     domain: 'career',
     tags: ['career', 'salary', 'negotiation', 'practice'],
     create: (ctx: ToolContext): Tool =>
-      llm.tool({
+      defineTool({
         description: getToolDescription('rolePlayNegotiation'),
         parameters: z.object({
           scenario: z
@@ -315,7 +315,7 @@ const careerTools: ToolDefinition[] = [
     domain: 'career',
     tags: ['career', 'learning', 'development', 'skills'],
     create: (ctx: ToolContext): Tool =>
-      llm.tool({
+      defineTool({
         description: getToolDescription('createLearningPath'),
         parameters: z.object({
           skill: z.string().describe('Skill to develop'),
@@ -338,7 +338,7 @@ const careerTools: ToolDefinition[] = [
     domain: 'career',
     tags: ['career', 'networking', 'relationships', 'professional'],
     create: (ctx: ToolContext): Tool =>
-      llm.tool({
+      defineTool({
         description: getToolDescription('expandNetwork'),
         parameters: z.object({
           goal: z
@@ -360,7 +360,7 @@ const careerTools: ToolDefinition[] = [
     domain: 'career',
     tags: ['career', 'burnout', 'wellness', 'assessment'],
     create: (ctx: ToolContext): Tool =>
-      llm.tool({
+      defineTool({
         description: getToolDescription('assessBurnout'),
         parameters: z.object({
           symptoms: z
@@ -395,7 +395,7 @@ const careerTools: ToolDefinition[] = [
     domain: 'career',
     tags: ['career', 'boundaries', 'work-life', 'balance'],
     create: (ctx: ToolContext): Tool =>
-      llm.tool({
+      defineTool({
         description: getToolDescription('setWorkBoundary'),
         parameters: z.object({
           boundaryArea: z
@@ -417,7 +417,7 @@ const careerTools: ToolDefinition[] = [
     domain: 'career',
     tags: ['career', 'transition', 'pivot', 'change'],
     create: (ctx: ToolContext): Tool =>
-      llm.tool({
+      defineTool({
         description: getToolDescription('planCareerTransition'),
         parameters: z.object({
           transitionType: z

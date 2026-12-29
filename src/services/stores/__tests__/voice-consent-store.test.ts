@@ -35,7 +35,7 @@ function memoryFirestore(docs: Map<string, Doc>): Firestore {
             docs.get(key)?.[field] === value
         );
         return {
-          docs: hits.map((key) => ({ ref: { path: key } })),
+          docs: hits.map((key) => ({ ref: { path: key }, data: () => docs.get(key) })),
           empty: !hits.length,
           size: hits.length,
         };
@@ -247,5 +247,15 @@ describe('firestoreVoiceConsentStore', () => {
     expect(docs.has('bogle_users/uid-1/voice_consents/consent-2')).toBe(false);
     expect(docs.has('bogle_users/uid-1/voice_consents/consent-3')).toBe(true);
     expect(await store.eraseForAgent('uid-1', 'agent-1')).toBe(0);
+  });
+
+  it("keeps a voiceprint consent naming the agent: it is the person's own, not the agent's", async () => {
+    const { docs, store } = setup();
+    const voiceprint = { ...RECORD, statement: { ...RECORD.statement, purpose: 'voiceprint' } };
+    await store.create('uid-1', 'consent-1', voiceprint as typeof RECORD);
+    await store.create('uid-1', 'consent-2', RECORD);
+    expect(await store.eraseForAgent('uid-1', 'agent-1')).toBe(1);
+    expect(docs.has(CONSENT)).toBe(true);
+    expect(docs.has('bogle_users/uid-1/voice_consents/consent-2')).toBe(false);
   });
 });

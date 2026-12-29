@@ -530,6 +530,16 @@ jobs:
         env:
           NODE_ENV: test
 
+      # Same gap outside scripts/ci: unit tests that walk the repo (readdirSync, globs,
+      # git ls-files) guard files they never import. #5743 passed its PR, then failed
+      # 14 merge groups in 13 h on node-code-no-firebase-client.test.ts. ~105 files,
+      # 30-90 s. Picked by scripts/ci/repo-scanner-tests.ts, pinned by its test.
+      - name: Run the repo-scanning unit tests
+        if: env.FULL_SUITE != 'true' && matrix.shard == 1
+        run: node --experimental-strip-types scripts/ci/repo-scanner-tests.ts --run
+        env:
+          NODE_ENV: test
+
       # 60 call sites use the THROWING loadRustPerf() (tryLoadRustPerf is documented
       # "for availability checks, not for actual operations"), so the accelerator is
       # genuinely required — skipping those tests would hide coverage, not fix it.
@@ -1221,7 +1231,7 @@ jobs:
     env:
       # The trufflehog release the action runs; without it the action pulls
       # :latest. Same value as secret-scan-main.yml (trufflehog-pins.test.ts).
-      TRUFFLEHOG_VERSION: 3.99.7@sha256:0d003fc3abc4e1565eca8462b992001314de51451e96e3c44de80d116794d5d1
+      TRUFFLEHOG_VERSION: 3.100.1@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -1288,7 +1298,7 @@ jobs:
 
       - name: Check for secrets
         if: steps.scan-range.outcome == 'success' && steps.scan-range.outputs.commits != '0'
-        uses: trufflesecurity/trufflehog@31ce31ee1abbcc7dc8eee5764c17121c3044c8b2 # v3.99.7
+        uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
         with:
           path: ./
           version: ${{ env.TRUFFLEHOG_VERSION }}
@@ -1452,6 +1462,13 @@ jobs:
           pnpm gen:lists
           pnpm quality:mock-paths
 
+      # Report-only for now (#5088): a log call that passes error text (a caught error, its
+      # .message or .stack, or a variable built from one) instead of errorFields(error) can carry
+      # the caller's words into the logs. Prints each site and the totals. Fails only when the
+      # check's own must-trip control stops tripping, so a broken check never reads as clean. ~10 s.
+      - name: Raw error logs (report-only)
+        run: pnpm quality:raw-error-logs
+
       # Blocking: a test file this change adds, edits or moves may not gain a lint error, and a
       # new one must have none. The lint-coverage ratchet reads production files only and
       # `pnpm lint` reaches one folder deep, so about 3,400 test files were linted by nothing.
@@ -1481,6 +1498,17 @@ jobs:
       # file outside src/services/safety/ fails, and the allowlist may only shrink. ~10 s.
       - name: Crisis readers ratchet
         run: pnpm tsx scripts/ci/crisis-readers-ratchet.ts
+
+      # Blocking ratchet: every store account deletion empties is exported, never exported by
+      # kind, or on the unclassified list, and that list may only shrink against origin/main's. ~5 s.
+      - name: Export and erase ratchet
+        run: pnpm tsx scripts/ci/export-erase-ratchet.ts
+
+      # Blocking ratchet: a test file may not gain an assertion that cannot fail
+      # (expect(true).toBe(true), a length >= 0, a row that asserts only in a catch), and the
+      # allowlist may only shrink. Also runs as a scripts/ci test in Unit Tests. ~5 s.
+      - name: Tautology rows ratchet
+        run: pnpm tsx scripts/ci/tautology-rows-ratchet.ts
 
       # Blocking. A firebase deploy of the index file must not delete a TTL policy, field
       # override or composite that prod or dev has. Diffs firestore.indexes.json against the

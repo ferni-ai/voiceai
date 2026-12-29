@@ -144,16 +144,22 @@ export async function handleWaitlist(args: string[], deps: UsersAdminDeps): Prom
         runScript(deps, script, ['approve', target, ...project, ...(args.includes('--apply') ? ['--apply'] : [])]); // prettier-ignore
       }
       return;
+    case 'unsubscribe':
+      if (requireArg(target, 'ferni waitlist unsubscribe <email> [--apply]')) {
+        runScript(deps, script, ['unsubscribe', target, ...project, ...(args.includes('--apply') ? ['--apply'] : [])]); // prettier-ignore
+      }
+      return;
     case 'stats':
     case 'status':
       return runScript(deps, script, ['stats', ...project]);
     case 'export':
       return runScript(deps, script, ['export', ...project, `--output=${flagValue(args, 'output', 'waitlist-export.csv')}`]); // prettier-ignore
     default:
-      console.log(`Waitlist Commands (read prod Firestore; approve is a dry run without --apply):
+      console.log(`Waitlist Commands (read prod Firestore; approve and unsubscribe are dry runs without --apply):
 
   ferni waitlist list [--limit=N] [--status=S|all]  List entries, emails masked (default: pending)
   ferni waitlist approve <email> [--apply]          Approve; they get in on their next sign-in
+  ferni waitlist unsubscribe <email> [--apply]      Record a reply asking to stop; no more invites
   ferni waitlist stats                              Counts by status and source
   ferni waitlist export [--output=F]                Export the waitlist to CSV`);
   }

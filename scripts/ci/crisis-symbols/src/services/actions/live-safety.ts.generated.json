@@ -1,0 +1,5 @@
+{
+  "exported": ["OwnNumberCheck", "SessionIds", "liveSafetyState"],
+  "screened": ["SessionIds", "liveSafetyState"],
+  "previouslyScreened": ["SessionIds", "liveSafetyState"]
+}

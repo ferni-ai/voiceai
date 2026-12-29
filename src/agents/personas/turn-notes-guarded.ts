@@ -18,6 +18,7 @@ import {
 } from '../../services/identity/returning-caller.js';
 import { firstCallNote as raw_firstCallNote } from './first-call-rapport.js';
 import { roomGuestsNote as raw_roomGuestsNote } from './room-guests.js';
+import { othersMayHearNote as raw_othersMayHearNote } from './others-may-hear.js';
 import { nameCorrectionNote as raw_nameCorrectionNote } from './name-correction.js';
 import { callMeNote as raw_callMeNote } from './call-me-note.js';
 import { teammateIdentityNote as raw_teammateIdentityNote } from './teammate-identity.js';
@@ -50,7 +51,11 @@ import { ferniStateStays as raw_ferniStateTurn } from './self-share-stays.js'; /
 import { styleFor as raw_styleFor } from './turn-request-style.js';
 import { noteTurn as raw_noteTurn } from './move-log.js';
 import { clearBurstOffer as raw_clearBurstOffer } from './vocal-bursts.js';
-import { noteReminder as raw_noteReminder } from '../shared/turn-receipt-session.js';
+import {
+  noteReminder as raw_noteReminder,
+  noteToldNote as raw_noteToldNote,
+} from '../shared/turn-receipt-session.js';
+import type { Env } from '../../config/env-flag.js';
 import { guarded, IDENTITY, IDENTITY_SAFE, SAFE } from './turn-note-guard.js';
 
 export const worldNowNote = guarded('worldNow', raw_worldNowNote, '', IDENTITY);
@@ -81,7 +86,22 @@ export const returningCallerTurnNote = guarded(
   IDENTITY
 );
 export const firstCallNote = guarded('firstCall', raw_firstCallNote, '', IDENTITY);
-export const roomGuestsNote = guarded('roomGuests', raw_roomGuestsNote, '', IDENTITY);
+/**
+ * ROOM_GUESTS's note, then OTHERS_MAY_HEAR's, which reads the room roomGuestsNote just updated
+ * (others-may-hear.ts); `careful` (crisis risk noted on the call: exits-held.ts) drops only the second.
+ */
+export const roomNotes = guarded(
+  'roomGuests',
+  (session: object, words: string, env: Env, plain: boolean, careful: boolean): string =>
+    [
+      raw_roomGuestsNote(session, words, env, plain),
+      raw_othersMayHearNote(session, words, { careful, env }),
+    ]
+      .filter(Boolean)
+      .join('\n'),
+  '',
+  IDENTITY
+);
 export const nameCorrectionNote = guarded('nameCorrection', raw_nameCorrectionNote, '', IDENTITY);
 export const callMeNote = guarded('callMe', raw_callMeNote, '', IDENTITY);
 export const teammateIdentityNote = guarded('teammateIdentity', raw_teammateIdentityNote, '', SAFE);
@@ -116,3 +136,4 @@ export const styleFor = guarded('style', raw_styleFor, { text: '' }, SAFE);
 export const noteTurn = guarded('moveLog', raw_noteTurn, undefined);
 export const clearBurstOffer = guarded('burstOffer', raw_clearBurstOffer, undefined);
 export const noteReminder = guarded('receipt', raw_noteReminder, undefined);
+export const noteToldNote = guarded('receipt', raw_noteToldNote, undefined);

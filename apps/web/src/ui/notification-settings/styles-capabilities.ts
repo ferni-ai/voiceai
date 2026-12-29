@@ -1,7 +1,7 @@
 /**
  * Notification Settings Capabilities & Empty-Hero Styles
  *
- * Verbatim CSS for section headers, capability rows, quiet-hours note,
+ * Verbatim CSS for section headers, capability rows,
  * guardian animation, and capabilities grid.
  *
  * @module notification-settings/styles-capabilities
@@ -122,27 +122,6 @@ function part1(t: NotificationCssTokens): string {
       .notif-settings__row-icon svg {
         width: 18px;
         height: 18px;
-      }
-
-      /* Quiet Hours Note */
-      .notif-settings__quiet-note {
-        display: flex;
-        align-items: flex-start;
-        gap: var(--space-2, 8px);
-        padding: var(--space-3, 12px);
-        background: ${t.cPersonaTint05};
-        border-radius: var(--radius-lg, 12px);
-        margin-top: var(--space-4, 16px);
-        font-size: var(--text-xs, 0.75rem);
-        color: var(--color-text-muted);
-        line-height: var(--leading-relaxed, 1.6);
-        font-style: italic;
-      }
-
-      .notif-settings__quiet-note svg {
-        color: var(--color-accent-text);
-        flex-shrink: 0;
-        margin-top: 2px;
       }`;
 }
 

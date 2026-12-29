@@ -16,6 +16,7 @@ import { toolRegistry } from '../../src/tools/registry/index.js';
 import type { ToolContext, ToolDomain } from '../../src/tools/registry/types.js';
 import { ALL_TOOL_DOMAINS } from '../../src/tools/registry/types.js';
 import { loadSystemPrompt } from '../../src/agents/personas/prompt-loader.js';
+import { labelGenAIClient } from '../lib/gemini-billing-labels.mjs';
 
 const reps = Number(process.argv[2] || 8);
 const size = Number(process.argv[3] || 60);
@@ -29,7 +30,7 @@ const ctx = { userId: 'p', agentId: 'ferni', agentDisplayName: 'Ferni', services
 const all = Object.entries(toolRegistry.buildToolSet({ domains: [...ALL_TOOL_DOMAINS] as ToolDomain[] }, ctx).tools) as Array<[string, llm.FunctionTool]>;
 process.env.PROMPT_MODE ??= 'character';
 const system = await loadSystemPrompt('ferni');
-const genai = new GoogleGenAI({ vertexai: true, project: 'johnb-2025', location: 'global' });
+const genai = labelGenAIClient(new GoogleGenAI({ vertexai: true, project: process.env.VERTEX_PROJECT?.trim() || 'johnb-2025', location: 'global' }));
 const setOf = (offset: number) =>
   new llm.ToolContext(Object.fromEntries(all.slice(offset, offset + size)) as unknown as Record<string, llm.AnonFunctionTool>);
 

@@ -24,6 +24,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { abuseHoldsOutreach } from '../safety/index.js';
 import { getPubSubClient, type PublishResult } from '../pubsub/pubsub-client.js';
 import type { OutreachPriority, OutreachTriggerType } from './decision-engine.js';
+import { outreachCrisisQuiet } from './outreach-crisis-quiet.js';
 
 const log = createLogger({ module: 'OutreachTriggerPublisher' });
 
@@ -159,6 +160,9 @@ export async function publishOutreachTrigger(
   const triggerId = generateTriggerId();
   // K1e: never for a call, or a user on a call, where someone hurting the caller was told of.
   if (await abuseHoldsOutreach(trigger)) return { success: false, triggerId, error: 'held' };
+  // CRISIS_QUIET_HOLDS_OUTREACH: nothing goes out in the quiet time after a crisis.
+  if (await outreachCrisisQuiet(trigger.userId))
+    return { success: false, triggerId, error: 'quiet' };
   const now = new Date().toISOString();
 
   const fullTrigger: OutreachTriggerPayload = {

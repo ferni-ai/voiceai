@@ -250,6 +250,18 @@ describe('follow-up brain fields (design §2.2)', () => {
     for (const dropped of ['owner', 'eventPrecision', 'closedReason', 'nextEligibleAt'])
       expect(f).not.toHaveProperty(dropped);
   });
+
+  it('a check-in answer (LIFE_OUTCOME_LEDGER): reads back its outcome and words, and drops a bad outcome or an over-long line', () => {
+    const ask = { at: '2026-10-13T00:00:00.000Z', via: 'opener', personaId: '', sessionId: 's1' };
+    const f = toFollowUp('x', {
+      ...old,
+      asks: [
+        { ...ask, outcome: 'partly', said: 'two of the three runs' },
+        { ...ask, outcome: 'sort-of', said: 'x'.repeat(141) },
+      ],
+    });
+    expect(f?.asks).toEqual([{ ...ask, outcome: 'partly', said: 'two of the three runs' }, ask]);
+  });
 });
 
 describe('ask is a compare-and-set on the stored row', () => {

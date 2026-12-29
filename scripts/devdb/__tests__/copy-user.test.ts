@@ -22,10 +22,14 @@ import {
   EXCLUDED_STORES,
   EXCLUDED_SUBCOLLECTIONS,
   excludedSubcollection,
-  NOT_COPIED_SUBCOLLECTIONS,
   uidRefusal,
 } from '../copy-user.js';
 import { userRecordSubcollections } from './user-record-writers.js';
+import {
+  ACCOUNT_FIELDS,
+  COPIED_ROOT_STORES,
+  COPIED_SUBCOLLECTION_REASONS,
+} from '../dev-copy-allowlist.js';
 
 // The secret filter (export-redaction.ts) checks values against the real Firestore classes;
 // the shared unit setup fakes that module
@@ -90,7 +94,91 @@ describe('what is copied', () => {
     expect(copied).not.toContain('phone_mappings[userId]');
     expect(copied).not.toContain('consent[grants.{uid}]'); // a contact's record, not the person's
     for (const label of Object.keys(EXCLUDED_STORES)) expect(copied).not.toContain(label);
-    expect(copied.length + Object.keys(EXCLUDED_STORES).length).toBe(labels.length);
+  });
+
+  it('every allowlisted root store is in the erasure catalog and none is excluded (no typos)', () => {
+    for (const label of Object.keys(COPIED_ROOT_STORES)) {
+      expect(labels, label).toContain(label);
+      expect(Object.hasOwn(EXCLUDED_STORES, label), label).toBe(false);
+    }
+    expect(COPIED_STORES.map(storeLabel).sort()).toEqual(Object.keys(COPIED_ROOT_STORES).sort());
+  });
+
+  it('copies no store that is not on the allowlist, so a new store stays in prod', () => {
+    const held = labels.filter((l) => !Object.hasOwn(COPIED_ROOT_STORES, l));
+    expect(held.length).toBeGreaterThan(100);
+    const copied = COPIED_STORES.map(storeLabel);
+    for (const label of held) expect(copied, label).not.toContain(label);
+    for (const label of [
+      'entity_store/{uid}',
+      'knowledge_graph/{uid}',
+      'vectors[metadata.userId]',
+    ]) {
+      expect(copied, label).not.toContain(label);
+    }
+  });
+
+  it('leaves health, feelings, journal, voice, money and minor holds in prod', () => {
+    const copied = COPIED_STORES.map(storeLabel);
+    for (const label of [
+      'apple_health_data/{uid}',
+      'apple_health_status/{uid}',
+      'user_sleep_patterns/{uid}',
+      'emotional_history/{uid}',
+      'emotional_data/{uid}',
+      'emotional_patterns/{uid}',
+      'ant_patterns/{uid}',
+      'ant_entries/{uid}',
+      'voice_memories/{uid}',
+      'user_listening_baselines/{uid}',
+      'voice_conversations[userId]',
+      'minor_care_holds/{uid}',
+    ]) {
+      expect(copied).not.toContain(label);
+    }
+    for (const name of [
+      'health_metrics',
+      'health_summaries',
+      'ios_health_w7_summaries',
+      'biometric_readings',
+      'emotional_arcs',
+      'recovery_events',
+      'vulnerability_tracking',
+      'burnout_patterns',
+      'energy_readings',
+      'human_signals',
+      'unspoken_needs',
+      'unsaid_topics',
+      'weather_history',
+      'protective_boundaries',
+      'risk_events',
+      'energy',
+      'ceo_energy',
+      'moods',
+      'mood_calendar',
+      'wellbeing',
+      'journal',
+      'ceo_journal',
+      'voice_memos',
+      'voice_biomarkers',
+      'vocal_baseline',
+      'voice_prosody',
+      'financial_data',
+      'behavioral_finance',
+      'portfolio',
+    ]) {
+      expect(copiedSubcollection(name, true)).toBe(false);
+      expect(copiedSubcollection(name, false)).toBe(false);
+    }
+    // nor the person's memories: dev memory tests use fictional data
+    for (const name of [
+      'memories',
+      'dynamic_facts',
+      'dynamic_entities',
+      'conversation_summaries',
+    ]) {
+      expect(copiedSubcollection(name, true), name).toBe(false);
+    }
   });
 
   it('excludes scheduling, credential, queue and other-people names, but not ferni_commitments', () => {
@@ -120,7 +208,6 @@ describe('what is copied', () => {
     }
     const copied = COPIED_STORES.map(storeLabel);
     expect(copied.filter((l) => l.startsWith('outreach_'))).toEqual([]);
-    expect(copied).toContain('feature_flag_overrides/{uid}');
   });
 
   it('pins the copied list, so a store added to the catalog is reviewed here', () => {
@@ -128,87 +215,7 @@ describe('what is copied', () => {
       [
         "bogle_users/{uid}",
         "users/{uid}",
-        "user_seeds/{uid}",
-        "engagement_profiles/{uid}",
-        "unified_user_models/{uid}",
-        "superhuman_intelligence/{uid}",
-        "user_builder_preferences/{uid}",
-        "user_listening_baselines/{uid}",
-        "user_tool_profiles/{uid}",
-        "user_preferences/{uid}",
-        "emotional_history/{uid}",
-        "memory_intelligence_profiles/{uid}",
-        "coaching_profiles/{uid}",
-        "ant_patterns/{uid}",
-        "ant_entries/{uid}",
-        "creative_dna/{uid}",
-        "topic_history/{uid}",
-        "crisis_signals/{uid}",
-        "cameo_preferences/{uid}",
-        "cameo_engagements/{uid}",
-        "voice_memories/{uid}",
-        "knowledge_graph/{uid}",
-        "entity_store/{uid}",
-        "emotional_data/{uid}",
-        "emotional_patterns/{uid}",
-        "growth_moments/{uid}",
-        "user_gifts/{uid}",
-        "profiles/{uid}",
         "feature_flag_overrides/{uid}",
-        "minor_care_holds/{uid}",
-        "semantic_routing_vocabulary/{uid}",
-        "semantic_routing_corrections/{uid}",
-        "apple_health_status/{uid}",
-        "apple_health_data/{uid}",
-        "analytics_users/{uid}",
-        "story_journeys/{uid}",
-        "user_gardens/{uid}",
-        "user_sleep_patterns/{uid}",
-        "user_streak_rewards/{uid}",
-        "twin_profiles/{uid}",
-        "maya_leaderboards/weekly/entries/{uid}",
-        "maya_leaderboards/monthly/entries/{uid}",
-        "maya_leaderboards/all_time/entries/{uid}",
-        "entities[userId]",
-        "entity_mentions[userId]",
-        "entity_correlations[userId]",
-        "correlation_observations[userId]",
-        "userPatterns[userId]",
-        "memory_intelligence_records[userId]",
-        "creative_insights[userId]",
-        "watch_history[userId]",
-        "learning_journey_progress[userId]",
-        "crisis_events[userId]",
-        "delivery_order_history[userId]",
-        "user_habits[userId]",
-        "habit_completions[userId]",
-        "coaching_sessions[userId]",
-        "roleplay_sessions[userId]",
-        "task_sessions[userId]",
-        "deployed-sites[userId]",
-        "shareable_cards[userId]",
-        "user_milestones[userId]",
-        "feature_votes[userId]",
-        "roadmap_suggestions[userId]",
-        "voice_conversations[userId]",
-        "marketplace_installations[userId]",
-        "trust_analytics[userId]",
-        "routing_events[userId]",
-        "semantic_router_corrections[userId]",
-        "semantic_routing_feedback[userId]",
-        "game_analytics_events[userId]",
-        "bth_production_events[userId]",
-        "relationship_memories[userId]",
-        "answer_cards[userId]",
-        "share_links[ownerId]",
-        "analytics_sessions[odId]",
-        "context_injection_outcomes[injection.userId]",
-        "vectors[metadata.userId]",
-        "memory_vectors[metadata.userId]",
-        "reply_reports[uid]",
-        "reply_report_quota/{uid}",
-        "call_felt_off[uid]",
-        "call_felt_off_quota/{uid}",
       ]
     `);
   });
@@ -235,7 +242,7 @@ const CREDENTIAL_STORES = [
 describe('subcollections under a user record: an allowlist', () => {
   const repo = fileURLToPath(new URL('../../..', import.meta.url));
 
-  it('every name the code writes under bogle_users/{uid} or users/{uid} is classified', () => {
+  it('every allowlisted name is one the code writes under bogle_users/{uid} or users/{uid}', () => {
     const written = userRecordSubcollections(repo);
     // the reader is not vacuous: it finds memories, a token store and a smart-home store
     for (const name of [
@@ -248,41 +255,46 @@ describe('subcollections under a user record: an allowlist', () => {
       expect(written.has(name), name).toBe(true);
     }
     expect(written.size).toBeGreaterThan(300);
-    // plus every name prod held when the export allowlist was reviewed
+    for (const name of COPIED_SUBCOLLECTIONS) expect(written.has(name), name).toBe(true);
+    // and every other name the code writes, or prod held at the export review, stays in prod
     const names = new Set([
       ...written.keys(),
       ...(EXPORTED_STORES.bogle_users ?? []),
       ...(EXPORTED_STORES.users ?? []),
       ...Object.keys(WITHHELD_STORES),
     ]);
-    const unclassified = [...names].filter(
-      (n) =>
-        !COPIED_SUBCOLLECTIONS.has(n) &&
-        !excludedSubcollection(n) &&
-        !Object.hasOwn(NOT_COPIED_SUBCOLLECTIONS, n)
-    );
-    // a new name: add it to COPIED_SUBCOLLECTIONS, or exclude it with a reason
-    expect(unclassified.map((n) => `${n} (${written.get(n) ?? 'prod listing'})`)).toEqual([]);
+    const copied = [...names].filter((n) => copiedSubcollection(n, true));
+    expect(copied.sort()).toEqual(Object.keys(COPIED_SUBCOLLECTION_REASONS).sort());
   }, 60_000);
 
-  it('never allowlists a credential, an exclusion or a held-back name', () => {
-    for (const name of COPIED_SUBCOLLECTIONS) {
-      expect(excludedSubcollection(name), name).toBe(false);
-      expect(Object.hasOwn(NOT_COPIED_SUBCOLLECTIONS, name), name).toBe(false);
-    }
+  it('never allowlists a credential or an exclusion', () => {
+    for (const name of COPIED_SUBCOLLECTIONS) expect(excludedSubcollection(name), name).toBe(false);
     for (const name of CREDENTIAL_STORES) {
-      expect(COPIED_SUBCOLLECTIONS.has(name), name).toBe(false);
       expect(copiedSubcollection(name, true), name).toBe(false);
       expect(copiedSubcollection(name, false), name).toBe(false);
     }
   });
 
-  it('copies an allowlisted name, and nothing unlisted, under a user record', () => {
-    expect(copiedSubcollection('memories', true)).toBe(true);
+  it('copies an allowlisted name under the account record, and nothing unlisted or elsewhere', () => {
+    expect(copiedSubcollection('routing_preferences', true)).toBe(true);
     expect(copiedSubcollection('a_store_nobody_reviewed', true)).toBe(false);
-    // elsewhere (entity_store/{uid}/entities) only the exclusions apply
-    expect(copiedSubcollection('a_store_nobody_reviewed', false)).toBe(true);
-    expect(copiedSubcollection('history', false)).toBe(true); // cameo_engagements keeps one
+    expect(copiedSubcollection('routing_preferences', false)).toBe(false);
+    expect(copiedSubcollection('entities', false)).toBe(false);
+  });
+
+  it('copies only the account fields dev needs: no name, phone, email or profile text', () => {
+    for (const field of [
+      'name',
+      'displayName',
+      'firstName',
+      'email',
+      'phone',
+      'phoneNumber',
+      'bio',
+      'preferences',
+    ]) {
+      expect(ACCOUNT_FIELDS.has(field), field).toBe(false);
+    }
   });
 });
 
@@ -342,27 +354,29 @@ class FakeDb {
 }
 
 describe('copyUser leaves credentials behind (fake Firestore)', () => {
-  it('copies allowlisted data, not credential stores, unlisted stores or token fields', async () => {
+  it('copies the allowlist only: account settings, no memories, credentials or unlisted stores', async () => {
     const source = new FakeDb('(default)');
     const dest = new FakeDb('ferni-dev');
     const seed: Record<string, Record<string, unknown>> = {
       [`bogle_users/${REAL}`]: {
         name: 'me',
+        phone: '+15550000009',
+        timezone: 'America/Chicago',
         linkedInTokens: { access_token: 'x' },
         biometricTokens: { t: 'y' },
       },
-      [`bogle_users/${REAL}/memories/m1`]: { text: 'mine' },
-      [`bogle_users/${REAL}/memories/m1/webhooks/w`]: { url: 'https://hook.invalid/s3cret' },
-      [`bogle_users/${REAL}/memories/m1/a_store_nobody_reviewed/x`]: { v: 1 },
+      [`bogle_users/${REAL}/routing_preferences/bandit`]: { preferredTools: ['weather'] },
+      [`bogle_users/${REAL}/routing_preferences/bandit/webhooks/w`]: {
+        url: 'https://hook.invalid/s',
+      },
+      [`bogle_users/${REAL}/memories/m1`]: { text: 'a made-up memory' },
       [`bogle_users/${REAL}/smart_home/hue`]: { bridgeKey: 'k' },
       [`bogle_users/${REAL}/plaid_tokens/data`]: { encrypted: 'e' },
-      [`bogle_users/${REAL}/wearable_whoop_tokens/data`]: { encrypted: 'e' },
       [`bogle_users/${REAL}/a_store_nobody_reviewed/x`]: { v: 1 },
-      [`users/${REAL}/journal/j1`]: { entry: 'mine' },
-      [`users/${REAL}/oauth_tokens/microsoft`]: { encrypted: 'e' },
-      [`users/${REAL}/calendar_providers/outlook`]: { refreshToken: 'r' },
+      [`users/${REAL}/notes/n1`]: { note: 'a made-up note' },
       [`users/${REAL}/passkeys/p1`]: { publicKey: 'pk' },
-      [`entity_store/${REAL}/entities/e1`]: { name: 'mine' },
+      [`entity_store/${REAL}/entities/e1`]: { name: 'a made-up person' },
+      [`feature_flag_overrides/${REAL}`]: { flags: { SOME_FLAG: 'on' } },
     };
     for (const [path, data] of Object.entries(seed)) source.docs.set(path, data);
     const db = (fake: FakeDb) => fake as unknown as Firestore;
@@ -377,12 +391,11 @@ describe('copyUser leaves credentials behind (fake Firestore)', () => {
     expect([...dest.docs.keys()].sort()).toEqual(
       [
         `bogle_users/${REAL}`,
-        `bogle_users/${REAL}/memories/m1`,
-        `entity_store/${REAL}/entities/e1`,
-        `users/${REAL}/journal/j1`,
+        `bogle_users/${REAL}/routing_preferences/bandit`,
+        `feature_flag_overrides/${REAL}`,
       ].sort()
     );
-    expect(dest.docs.get(`bogle_users/${REAL}`)).toEqual({ name: 'me' });
+    expect(dest.docs.get(`bogle_users/${REAL}`)).toEqual({ timezone: 'America/Chicago' });
     for (const field of PROFILE_TOKEN_FIELDS) {
       expect(source.docs.get(`bogle_users/${REAL}`)).toHaveProperty(field); // the source keeps it
     }
@@ -438,7 +451,7 @@ describe('other people stay in prod', () => {
       ['entities/mine1']: { userId: REAL },
       [`entities/mine1/${name}/x`]: { personName: 'Someone' },
     });
-    expect([...docs.keys()].sort()).toEqual([`bogle_users/${REAL}`, 'entities/mine1']);
+    expect([...docs.keys()].sort()).toEqual([`bogle_users/${REAL}`]);
   });
 
   it.each([
@@ -461,72 +474,103 @@ describe('other people stay in prod', () => {
   });
 });
 
+describe('crisis records and teammate notes stay in prod', () => {
+  it.each(['crisis_events', 'crisis_signals', 'teammate_notes'])(
+    '%s is not copied, under either record or any document',
+    async (name) => {
+      expect(COPIED_SUBCOLLECTIONS.has(name)).toBe(false);
+      expect(excludedSubcollection(name)).toBe(true);
+      const docs = await copyInto({
+        [`bogle_users/${REAL}`]: { name: 'me' },
+        [`bogle_users/${REAL}/routing_preferences/bandit`]: { preferredTools: ['weather'] },
+        [`bogle_users/${REAL}/${name}/x`]: { note: 'a made-up entry' },
+        [`users/${REAL}/${name}/x`]: { note: 'a made-up entry' },
+        [`bogle_users/${REAL}/routing_preferences/bandit/${name}/x`]: { note: 'a made-up entry' },
+      });
+      // the routing stats are the control: the copy ran, and none of these came along
+      expect([...docs.keys()].sort()).toEqual([
+        `bogle_users/${REAL}`,
+        `bogle_users/${REAL}/routing_preferences/bandit`,
+      ]);
+    }
+  );
+
+  it('copies no crisis_* store or subcollection', async () => {
+    const crisis = (name: string) => name.startsWith('crisis_');
+    expect(COPIED_STORES.map(storeLabel).filter(crisis)).toEqual([]);
+    expect([...COPIED_SUBCOLLECTIONS].filter(crisis)).toEqual([]);
+    expect(Object.keys(EXCLUDED_STORES).filter(crisis).sort()).toEqual([
+      'crisis_events[userId]',
+      'crisis_signals/{uid}',
+    ]);
+    const docs = await copyInto({
+      [`bogle_users/${REAL}`]: { name: 'me' },
+      [`crisis_signals/${REAL}`]: { level: 'a made-up level' },
+      ['crisis_events/e1']: { userId: REAL, note: 'a made-up entry' },
+    });
+    // the record is the control: the copy ran, and neither crisis store came along
+    expect([...docs.keys()]).toEqual([`bogle_users/${REAL}`]);
+  });
+});
+
 describe('a store found by an owner field', () => {
-  it('copies its documents and subcollections, but no credential-named subcollection', async () => {
+  it('is not on the allowlist: its documents and subcollections stay in prod', async () => {
     const docs = await copyInto({
       ['entities/mine1']: { userId: REAL, name: 'mine' },
-      ['entities/mine1/notes/n1']: { text: 'mine' },
+      ['entities/mine1/mentions/n1']: { text: 'mine' },
+      ['entities/mine1/notes/n2']: { text: 'unreviewed' },
       ['entities/mine1/plaid_tokens/data']: { encrypted: 'e' },
       ['entities/mine1/oauth_tokens/google']: { refresh: 'r' },
       ['entities/mine1/passkeys/p1']: { publicKey: 'pk' },
-      ['entities/mine1/notes/n1/api_keys/k']: { value: 'k' },
+      ['entities/mine1/mentions/n1/api_keys/k']: { value: 'k' },
       ['entities/theirs1']: { userId: 'Zy9xWv8uTs7rQp6oNm5lKj4iHg3f' },
     });
-    expect([...docs.keys()].sort()).toEqual(['entities/mine1', 'entities/mine1/notes/n1']);
+    expect([...docs.keys()]).toEqual([]);
   });
 });
 
 describe('copied documents lose their secrets at every depth', () => {
-  it('drops token fields, a workflow secretKey, sealed records and secret values', async () => {
+  it('drops token fields, sealed records and secret values from what is copied', async () => {
     const docs = await copyInto({
       [`bogle_users/${REAL}`]: {
         name: 'me',
         fcmTokens: ['f1'],
         fcmToken: 'f',
+        timezone: 'America/Chicago',
         settings: { pushToken: 'p', theme: 'dark' },
       },
-      [`bogle_users/${REAL}/life_automation/w1`]: {
-        title: 'morning',
-        steps: [
-          { action: 'webhook', config: { url: 'https://hook.invalid', secretKey: 's' } },
-          { action: 'note', config: '{"secretKey":"s","text":"hi"}' },
-        ],
+      [`bogle_users/${REAL}/routing_preferences/bandit`]: {
+        preferredTools: ['weather'],
+        contextualBoosts: { morning: 0.2 },
+        hook: { url: 'https://hook.invalid', secretKey: 's' },
+        note: '{"secretKey":"s","text":"hi"}',
         linked: { encrypted: 'ciphertext' },
         header: 'Bearer abc.def',
-        count: 3,
       },
     });
-    expect(docs.get(`bogle_users/${REAL}`)).toEqual({ name: 'me', settings: { theme: 'dark' } });
-    expect(docs.get(`bogle_users/${REAL}/life_automation/w1`)).toEqual({
-      title: 'morning',
-      steps: [
-        { action: 'webhook', config: { url: 'https://hook.invalid' } },
-        { action: 'note', config: '{"text":"hi"}' },
-      ],
-      count: 3,
+    expect(docs.get(`bogle_users/${REAL}`)).toEqual({ timezone: 'America/Chicago' });
+    expect(docs.get(`bogle_users/${REAL}/routing_preferences/bandit`)).toEqual({
+      preferredTools: ['weather'],
+      contextualBoosts: { morning: 0.2 },
+      hook: { url: 'https://hook.invalid' },
+      note: '{"text":"hi"}',
     });
   });
 
-  it("keeps the export's per-store exceptions: a fact's key, an entity's attributes", async () => {
+  it("copies none of the person's memories: facts, people, episodes, summaries", async () => {
     const docs = await copyInto({
       [`bogle_users/${REAL}/dynamic_facts/f1`]: { key: 'favorite_color', value: 'blue' },
-      [`bogle_users/${REAL}/dynamic_entities/e1`]: {
-        attributes: { pin: 'the blue one', apiKey: 'k' },
-        key: 'dropped here',
-      },
+      [`bogle_users/${REAL}/dynamic_entities/e1`]: { name: 'a made-up person' },
+      [`bogle_users/${REAL}/memories/m1`]: { text: 'a made-up memory' },
+      [`bogle_users/${REAL}/conversation_summaries/s1`]: { summary: 'a made-up call' },
+      [`knowledge_graph/${REAL}/facts/f1`]: { text: 'a made-up fact' },
     });
-    expect(docs.get(`bogle_users/${REAL}/dynamic_facts/f1`)).toEqual({
-      key: 'favorite_color',
-      value: 'blue',
-    });
-    expect(docs.get(`bogle_users/${REAL}/dynamic_entities/e1`)).toEqual({
-      attributes: { pin: 'the blue one' },
-    });
+    expect([...docs.keys()]).toEqual([]);
   });
 });
 
 describe('round 3: the search index, check-in texts, tool-call args', () => {
-  it("copies the person's index entries but not a meeting_memory, whose metadata holds attendees", async () => {
+  it("copies no search-index entry, the person's own or a meeting_memory with attendees", async () => {
     const docs = await copyInto({
       ['vectors/mine']: { text: 'mine', metadata: { userId: REAL, entityType: 'memory' } },
       ['vectors/meeting']: {
@@ -538,7 +582,7 @@ describe('round 3: the search index, check-in texts, tool-call args', () => {
         metadata: { userId: REAL, entityType: 'meeting_memory', attendees: ['a@example.invalid'] },
       },
     });
-    expect([...docs.keys()]).toEqual(['vectors/mine']);
+    expect([...docs.keys()]).toEqual([]);
   });
 
   it('copies no feature check-in text (the recipient phone, the callee quoted)', async () => {

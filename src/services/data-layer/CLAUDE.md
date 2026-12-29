@@ -26,7 +26,7 @@ Bridges **structured domain stores** (`src/services/stores/`: productivity, fina
 3. **Never run unbounded Firestore reads:** Use `safeQueryAll` / `recentItemsQuery` (`firestore-pagination.ts`) and enforce `SAFE_LIMITS` / `max-per-user.ts`.
 4. **Context builders go through this facade:** Context builders should call `getUnifiedContext` / `searchUserContext` / `buildLLMContext` instead of querying individual domain stores directly.
 5. **Respect memory holds & privacy:** Do not index held/forgotten topics; `held-index-purge.ts` and `src/memory/domain/` govern erasure and holds. Note `store-hooks.ts` is in the crisis lane (`scripts/ci/autonomy-policy.json`).
-6. **Firestore database separation (`AGENTS.md`):** Prod is `(default)` and dev is `ferni-dev` (`FIRESTORE_DATABASE`). Never add a new user subcollection without classifying it in `scripts/devdb/copy-user.ts` (`copy-user.test.ts` fails otherwise).
+6. **Firestore database separation (`AGENTS.md`):** Prod is `(default)` and dev is `ferni-dev` (`FIRESTORE_DATABASE`). The dev copy (`scripts/devdb/copy-user.ts`) copies only its reviewed allowlist (`scripts/devdb/dev-copy-allowlist.ts`), so a new user subcollection stays in prod until someone reviews it and lists it there.
 7. **Code conventions:** Use `createLogger` from `src/utils/safe-logger.js`, no `any` / `as any`, keep files ≤500 lines.
 
 ## Commands

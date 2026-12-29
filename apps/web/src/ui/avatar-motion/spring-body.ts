@@ -9,13 +9,23 @@
  * the avatar (breathing, speaking pulse, GSAP reactions) and never touch
  * style.transform.
  *
- * Off by default: the springBody switch in config/motion-flags.ts.
+ * Off by default: the springBody switch in config/motion-flags.ts. With the
+ * personaMotion switch on too, each teammate's spring takes the tempo and
+ * bounce from its bundle (persona-motion.ts), read at each move.
  */
 
+import { prefersReducedMotion } from '../../config/animation-constants.js';
 import { isMotionFlagOn } from '../../config/motion-flags.js';
 import { createLogger } from '../../utils/logger.js';
 import { addTransformLayer, type TransformLayer } from './compositor.js';
 import { avatarMotionAllowed } from './motion-allowed.js';
+import {
+  BASE_MOTION,
+  activePersonaMotion,
+  kickForPersona,
+  springForPersona,
+  type PersonaMotion,
+} from './persona-motion.js';
 import {
   MAX_DEFORMATION,
   isAtRest,
@@ -39,6 +49,8 @@ export interface SpringBodyDeps {
   reducedMotion(): boolean;
   /** True while the body must stay still (the crisis hold): no turns, no kicks. */
   steady?(): boolean;
+  /** Who is moving: their tempo and bounce. The base when left out. */
+  motion?(): PersonaMotion;
   now(): number;
   raf(cb: () => void): number;
   caf(id: number): void;
@@ -160,12 +172,17 @@ export function createSpringBody(deps: SpringBodyDeps): SpringBody {
 
   const apply = (p: Part, move: Move): void => {
     const isEyes = p === eyes;
-    p.params = isEyes ? { ...move.params, omega: move.params.omega * EYE_OMEGA } : move.params;
+    const motion = deps.motion?.() ?? BASE_MOTION;
+    const params = springForPersona(move.params, motion);
+    p.params = isEyes ? { ...params, omega: params.omega * EYE_OMEGA } : params;
     if (move.target !== undefined) p.target = move.target * p.scale;
     if (move.holdMs) later(() => ((p.target = 0), wake()), move.holdMs);
     (move.kicks ?? []).forEach((kick, i) =>
       later(
-        () => ((p.state = { ...p.state, v: p.state.v + kick * p.scale }), wake()),
+        () => (
+          (p.state = { ...p.state, v: p.state.v + kickForPersona(kick, motion) * p.scale }),
+          wake()
+        ),
         i * (move.kickGapMs ?? 0)
       )
     );
@@ -225,10 +242,6 @@ export function isSpringBodyEnabled(): boolean {
   return isMotionFlagOn('springBody');
 }
 
-function prefersReducedMotion(): boolean {
-  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
 /** Both vocabularies: the turn driver's Speaker and the avatar contract's phase. */
 const TURN_NAMES: Readonly<Record<string, SpringTurn>> = {
   ferni: 'ferni',
@@ -275,6 +288,7 @@ export function initSpringBody(): boolean {
     eyes: body.querySelector('.avatar-eyes'),
     reducedMotion: prefersReducedMotion,
     steady: () => !avatarMotionAllowed('bodyTurn'),
+    motion: activePersonaMotion,
     now: () => performance.now(),
     raf: (cb) => requestAnimationFrame(cb),
     caf: (id) => cancelAnimationFrame(id),

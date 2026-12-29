@@ -43,9 +43,6 @@
     // R8: safety and coaching builders kept for the crisis-lane delete PR (R8). Remove these
     // entries in that PR, by 2026-11-19 at the latest.
     "src/intelligence/context-builders/coaching/coaching-context.ts": ["files"],
-    "src/intelligence/context-builders/safety/crisis.ts": ["files"],
-    "src/intelligence/context-builders/safety/principal-alignment.ts": ["files"],
-    "src/intelligence/context-builders/safety/wellbeing-context.ts": ["files"],
     // R8: code-owned files whose exports only the R8 builders above, or tests, still use.
     // Remove with R8, by 2026-11-19.
     "src/intelligence/context-builders/coaching/scientific-coaching.ts": ["exports"],

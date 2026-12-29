@@ -315,6 +315,7 @@ const { renderNonverbal, timeStretch, NativeTempoStretcher, estimatePitchYin, ba
 module.exports.renderNonverbal = renderNonverbal
 module.exports.timeStretch = timeStretch
 module.exports.NativeTempoStretcher = NativeTempoStretcher
+module.exports.NativeSubbandAec = nativeBinding.NativeSubbandAec // sub-band echo canceller (subband_aec.rs)
 module.exports.estimatePitchYin = estimatePitchYin
 module.exports.batchEstimatePitchYin = batchEstimatePitchYin
 module.exports.getLibraryInfo = getLibraryInfo

@@ -28,7 +28,9 @@ import {
   STEP_VERSIONS,
   type Approval,
   type BusinessHours,
+  type CallsInFlight,
   type Candidate,
+  type ConfirmedBy,
   type Errand,
   type ErrandEvent,
   type ErrandState,
@@ -68,10 +70,23 @@ const opt = (o: Record<string, unknown>, k: string): Record<string, string> =>
 const strings = (x: unknown): string[] | null =>
   Array.isArray(x) && x.every((v) => typeof v === 'string') ? (x as string[]) : null;
 
+/** The yes behind an approval. Only a spoken yes is read back: no other method lets an effect go. */
+function confirmedByOf(x: unknown): ConfirmedBy | null {
+  if (!isRecord(x) || x.method !== 'spoken_yes') return null;
+  const questionId = str(x.questionId);
+  const at = str(x.at);
+  return questionId && at ? { questionId, method: 'spoken_yes', at } : null;
+}
+
 function approvalOf(x: unknown): Approval | null {
   if (!isRecord(x) || !VERBS.has(String(x.verb)) || !Array.isArray(x.placeIds)) return null;
   if (!x.placeIds.every((p) => typeof p === 'string')) return null;
-  return { verb: x.verb as Approval['verb'], placeIds: x.placeIds as string[] };
+  const confirmedBy = confirmedByOf(x.confirmedBy);
+  return {
+    verb: x.verb as Approval['verb'],
+    placeIds: x.placeIds as string[],
+    ...(confirmedBy ? { confirmedBy } : {}),
+  };
 }
 
 function questionOf(x: unknown): Question | null {
@@ -222,7 +237,10 @@ async function quarantine(
   });
 }
 
-export function createErrandStore(db: Firestore, makeId: () => string = newId): ErrandStore {
+export function createErrandStore(
+  db: Firestore,
+  makeId: () => string = newId
+): ErrandStore & CallsInFlight {
   const errands = (userId: string): CollectionReference => errandsOf(db, userId);
 
   function append(tx: Transaction, e: Errand, events: readonly ErrandEvent[]): void {
@@ -282,6 +300,24 @@ export function createErrandStore(db: Firestore, makeId: () => string = newId): 
       return ok;
     },
 
+    async calling(now, limit) {
+      // A call in flight puts the errand in 'acting' with its wake at the call deadline.
+      const snap = await db
+        .collectionGroup('errands')
+        .where('state', '==', 'acting')
+        .where('nextWakeAt', '>', now.toISOString())
+        .orderBy('nextWakeAt')
+        .limit(limit)
+        .get();
+      return parsed(snap.docs).filter((e) => STEP_VERSIONS.includes(e.stepVersion));
+    },
+
+    async providerRef(userId, errandId, idemKey) {
+      const snap = await effectDoc(db, { userId, errandId, idemKey }).get();
+      const ref: unknown = snap.exists ? snap.get('providerRef') : null;
+      return typeof ref === 'string' && ref ? ref : null;
+    },
+
     async save(next, expectedRevision, events = [], effects = []) {
       const ref = errands(next.userId).doc(next.id);
       const keys = effects.map(({ idemKey }) =>
@@ -315,7 +351,7 @@ export function createErrandStore(db: Firestore, makeId: () => string = newId): 
  * The store on the app's Firestore, or null while ERRANDS is off or where
  * there is no Firestore (local dev without credentials).
  */
-export function firestoreErrandStore(env: Env = process.env): ErrandStore | null {
+export function firestoreErrandStore(env: Env = process.env): (ErrandStore & CallsInFlight) | null {
   if (!errandsEnabled(env)) return null;
   const db = getFirestoreDb();
   return db ? createErrandStore(db) : null;

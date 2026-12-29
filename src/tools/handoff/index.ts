@@ -54,6 +54,7 @@ export {
   type HandoffResult,
 } from './executor.js';
 export { takeHandoffArrival, type HandoffArrivalContext } from './handoff-arrival.js';
+export { teammateHeardAs } from './teammate-names.js';
 
 // Factory - Dynamic tool generation
 export {

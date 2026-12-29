@@ -13,7 +13,6 @@ export {
   detectLinks,
   applyLinkDecay,
   calculateReinforcementBoost,
-  cosineSimilarity,
   type LinkTypeConfig,
   type LinkDetectionRule,
 } from './link-types.js';

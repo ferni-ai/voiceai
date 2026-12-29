@@ -161,6 +161,34 @@ describe('log-error-text-shapes: which calls log error text outside err/error', 
     expect(flags("emitter.emit({ reason: String(e) }, 'x');")).toEqual([]);
     expect(flags('log.warn(`failed: ${err}`);')).toEqual([]); // a message string, not a field
   });
+
+  it('still flags a call split over lines or made with ?.', () => {
+    expect(flags("log\n  .warn(\n    { reason: String(e) },\n    'x'\n  );")).toEqual([
+      'reason: String(e)',
+    ]);
+    expect(flags("log.warn?.({ stack: e.stack }, 'x');")).toEqual(['stack: e.stack']);
+    expect(flags("log.warn ({ stack: e.stack }, 'x');")).toEqual(['stack: e.stack']);
+  });
+
+  it('still flags type arguments, a comment before the paren, and a space after the dot', () => {
+    expect(flags("log.warn<Ctx>({ reason: String(e) }, 'x');")).toEqual(['reason: String(e)']);
+    expect(flags("log.warn // c\n  ({ reason: String(e) }, 'x');")).toEqual(['reason: String(e)']);
+    expect(flags("log. warn({ stack: e.stack }, 'x');")).toEqual(['stack: e.stack']);
+  });
+
+  it('skips a file with error text but no level call, and a computed level call', () => {
+    expect(flags("const note = { reason: String(e) };\nsend(note, 'x');")).toEqual([]);
+    // log['warn'](...) is not read today (the callee must be a property access); pinned so a
+    // prefilter change cannot quietly start or stop reading it.
+    expect(flags("log['warn']({ reason: String(e) }, 'x');")).toEqual([]);
+  });
+
+  it('reads each file afresh: a hit early in a short file after a long one', () => {
+    const long = `${'const pad = 1;\n'.repeat(40)}${call("{ stack: error.stack }, 'x'")}`;
+    expect(flags(long)).toEqual(['stack: error.stack']);
+    expect(flags(call("{ stack: e.stack }, 'y'"))).toEqual(['stack: e.stack']);
+    expect(flags(call("{ reason: String(e) }, 'z'"))).toEqual(['reason: String(e)']);
+  });
 });
 
 describe('error-text ratchet', () => {

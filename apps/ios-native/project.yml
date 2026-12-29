@@ -80,6 +80,8 @@ targets:
         FerniAPIBaseURL: $(FERNI_API_BASE_URL)
         # IOS_EMOTIONAL_HAPTICS: felt-presence CoreHaptics cues (off by default).
         FerniEmotionalHaptics: $(IOS_EMOTIONAL_HAPTICS)
+        # IOS_NATIVE_APPROVALS: native /p/:id Face ID approvals and breathing sanctuary (off by default).
+        FerniNativeApprovals: $(IOS_NATIVE_APPROVALS)
         # IOS_LIVING_CRAFT: tilt-parallax gaze, circadian shaders, dual-voice aura (off by default).
         FerniLivingCraft: $(IOS_LIVING_CRAFT)
         # IOS_PLAY_DELIGHT: Luxo quirks, Echo Dots, and Play & Rituals Arcade (off by default).
@@ -95,6 +97,8 @@ targets:
         FerniSpatialPose: $(IOS_SPATIAL_POSE)
         # Wave 1 (#5378) Done Reports & Keepsakes Home cards (off by default).
         FerniHomeCards: $(IOS_HOME_CARDS)
+        # IOS_AUDIO_ENVELOPE_SPRING: avatar scale follows the live voice level (off by default).
+        FerniAudioEnvelopeSpring: $(IOS_AUDIO_ENVELOPE_SPRING)
         # CarPlay (voice-based conversation, iOS 26.4) is built and tested but not
         # registered until Apple grants com.apple.developer.carplay-voice-based-conversation.
         # To ship it: add that entitlement above and, under UIApplicationSceneManifest,
@@ -173,6 +177,7 @@ targets:
         IOS_COMPANION_SHELL: "NO"
         FERNI_API_BASE_URL: "https://app.ferni.ai"
         IOS_EMOTIONAL_HAPTICS: "NO"
+        IOS_NATIVE_APPROVALS: "NO"
         IOS_LIVING_CRAFT: "NO"
         IOS_PLAY_DELIGHT: "NO"
         IOS_LOCAL_DUCK: "NO"
@@ -180,6 +185,7 @@ targets:
         IOS_VOIP_CALLKIT_RING: "NO"
         IOS_SPATIAL_POSE: "NO"
         IOS_HOME_CARDS: "NO"
+        IOS_AUDIO_ENVELOPE_SPRING: "NO"
         LIVEKIT_VISION_TRACK: "NO"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor

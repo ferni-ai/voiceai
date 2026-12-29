@@ -156,7 +156,6 @@ See `superhuman/README.md` for detailed documentation.
 |---------|------|---------|
 | Calendar Integration | `calendar/index.ts` | Google Calendar sync |
 | Calendar Awareness | `calendar/ambient-calendar-awareness.ts` | Context injection |
-| Meeting Follow-up | `calendar/meeting-followup-automation.ts` | Auto follow-ups |
 
 ---
 

@@ -34,7 +34,7 @@
 import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { firestoreIdentity, ownerRefusedByGuard } from '../../utils/synthetic-write-guard.js';
-import { getFirestoreDb } from '../superhuman/firestore-utils.js';
+import { cleanForFirestore, getFirestoreDb } from '../superhuman/firestore-utils.js';
 import { getChannelStatus, type ChannelStatus } from '../outreach/unified-delivery.js';
 import type { PromiseSweepResult } from '../superhuman/semantic-intelligence/promise-keeper.js';
 import { isReminderSmsDefaultOn } from '../../config/reminder-sms-flag.js';
@@ -46,6 +46,7 @@ import {
 } from './reminder-scheduler.js';
 import { textOnFor, type ReminderReach } from './reminder-outcome.js';
 import { logPromiseJobRun, logPromiseOutcome, reminderOutcome } from '../follow-through/index.js';
+import { scheduleNextRepeat, type SettledOccurrence } from './reminder-repeats.js';
 
 export type { ReminderReach } from './reminder-outcome.js';
 
@@ -183,6 +184,22 @@ function logRun(result: ReminderRunResult): void {
   });
 }
 
+/** REMINDER_REPEATS: a settled occurrence of a repeating reminder puts the next one on. */
+async function repeatAfter(
+  db: Parameters<typeof scheduleNextRepeat>[0],
+  settled: SettledOccurrence,
+  now: Date
+): Promise<void> {
+  try {
+    await scheduleNextRepeat(db, cleanForFirestore, settled, now);
+  } catch (error) {
+    log.error(
+      { error: String(error), reminderId: settled.reminderId },
+      'Could not schedule the next repeat'
+    );
+  }
+}
+
 export async function deliverDueReminders(
   opts: { now?: Date; limit?: number; dryRun?: boolean; reach?: ReminderReach } = {}
 ): Promise<ReminderRunResult> {
@@ -221,6 +238,7 @@ export async function deliverDueReminders(
   const refusing = flagOn('REMINDER_SKIP_SYNTHETIC_OWNER') ? firestoreIdentity(db) : undefined;
   if (refusing !== undefined) result.syntheticOwner = 0;
 
+  const settledRepeats: SettledOccurrence[] = [];
   for (const doc of snapshot.docs) {
     // Owner from the document's path (bogle_users/{uid}/reminders/{id}), never
     // its userId field: that is data, and trusting it would let one user's
@@ -266,6 +284,7 @@ export async function deliverDueReminders(
         how: 'reminder found too late',
         now,
       });
+      settledRepeats.push({ owner, reminderId: reminder.id, data: doc.data() });
       continue;
     }
 
@@ -282,6 +301,7 @@ export async function deliverDueReminders(
     if (outcome === 'in_app_unnotified') {
       result.inboxOnly++; // its promise stays open; the overdue check calls it missed
       logEnd('missed', reminder.id);
+      settledRepeats.push({ owner, reminderId: reminder.id, data: doc.data() });
       continue;
     }
     tally(result, outcome === 'failed' ? 'failed' : 'delivered', reminder.id);
@@ -294,7 +314,10 @@ export async function deliverDueReminders(
         ? 'reminder delivered (in_app, with a push)'
         : `reminder delivered (${channel})`;
     await settlePromise(result, { owner, reminderId: reminder.id, kept, how, now });
+    settledRepeats.push({ owner, reminderId: reminder.id, data: doc.data() });
   }
+  // Each next occurrence is its own rule's write, so they go on together after the loop.
+  await Promise.all(settledRepeats.map(async (settled) => repeatAfter(db, settled, now)));
 
   if (!dryRun) {
     await sweepPromises(result, now);

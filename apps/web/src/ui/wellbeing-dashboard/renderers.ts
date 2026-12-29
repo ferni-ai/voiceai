@@ -201,31 +201,11 @@ function renderPrediction(prediction: Prediction): string {
           </ul>
         </div>`
       : '';
-  const protectiveGroup =
-    prediction.protectiveFactors.length > 0
-      ? `
-        <div class="wellbeing-prediction__factor-group">
-          <div class="wellbeing-prediction__factor-title wellbeing-prediction__factor-title--protective">
-            ${t('wellbeing.helpingYou')}
-          </div>
-          <ul class="wellbeing-prediction__factor-list">
-            ${prediction.protectiveFactors
-              .map(
-                (f) => `
-              <li class="wellbeing-prediction__factor-item">• ${f}</li>
-            `
-              )
-              .join('')}
-          </ul>
-        </div>`
-      : '';
-
   return `
     <div class="wellbeing-prediction">
       <div class="wellbeing-prediction__forecast">${prediction.nextWeekForecast}</div>
       <div class="wellbeing-prediction__factors">
         ${riskGroup}
-        ${protectiveGroup}
       </div>
     </div>
   `;

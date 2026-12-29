@@ -7,6 +7,7 @@
  */
 
 import { checkDialableNumber } from '../../utils/dialable-number.js';
+import { toE164 } from '../outreach/checkin-replies.js';
 
 // Read at load, as voice-call.ts reads them
 const TWILIO_READY = Boolean(
@@ -24,10 +25,9 @@ export interface PersonaCallParty {
   askedFor?: boolean; // they asked for or set it; without it a paused owner isn't rung (outreach-pause.ts)
 }
 
-/** The number as callWithPersonaVoice dials it (US numbers). */
+/** The number as callWithPersonaVoice dials it (checkDialableNumber admits US numbers only). */
 export function personaE164(phone: string): string {
-  const clean = phone.replace(/\D/g, '');
-  return clean.startsWith('1') ? `+${clean}` : `+1${clean}`;
+  return toE164(phone) ?? phone;
 }
 
 /** Why the persona-voice call can't go, or null to dial. */
@@ -47,5 +47,6 @@ export async function personaCallRefusal(
   if (await heldSender(party?.userId, e164Phone)) return 'Not calling: held';
   const { outreachPausedFor } = await import('../outreach/outreach-pause.js');
   if (!party?.askedFor && (await outreachPausedFor(party?.ownerUid, e164Phone))) return PAUSED_CALL;
-  return null;
+  const { ownerCallQuiet } = await import('../outreach/owner-call-quiet.js'); // CRISIS_QUIET_HOLDS_OWNER_CALLS
+  return ownerCallQuiet({ userId: party?.ownerUid, toPhone: e164Phone });
 }

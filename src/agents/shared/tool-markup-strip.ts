@@ -5,8 +5,8 @@
  * caller heard it). This removes, whole or split across stream chunks, tags
  * (`<template-call:…>`, `<tool_call>`), `default_api.x(…)` / `print(…)` calls, JSON
  * `{"fn": …}` calls, `name{ key: value }` / `name(key="v")` calls, ```tool_code```
- * fences and a "Stafford 3000:" label opening a reply, and keeps the words around
- * them. Text that could still become a call is held until it resolves (HOLD_CAP).
+ * fences, a "Stafford 3000:" label opening a reply and transcript timecodes between
+ * words ("Ferni passed 00:11:00 me the baton"), and keeps the words around them. Text that could still become a call is held until it resolves (HOLD_CAP).
  * Each strip logs TOOL_MARKUP_STRIPPED with the tool name, never the words.
  * Applied to every reply in PersonaVoiceAgent.llmNode (speech, captions and the
  * saved turn) and again in the TTS wrapper.
@@ -20,7 +20,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'ToolMarkup' });
 
-export type CallForm = 'tag' | 'fence' | 'json' | 'api' | 'call' | 'label';
+export type CallForm = 'tag' | 'fence' | 'json' | 'api' | 'call' | 'label' | 'timecode';
 export interface StrippedCall {
   readonly tool: string;
   readonly form: CallForm;
@@ -35,6 +35,8 @@ const PENDING: Parse = { kind: 'pending' };
 
 /** Held text longer than this is resolved as if the reply had ended. */
 const HOLD_CAP = 1200;
+/** How much of what was just said is kept: enough for the word before a timecode. */
+const SAID_KEPT = 12;
 
 /** `<template-call:…`, `<tool_call>`, `<function-call>`, `<tool_code>`, `<fn_call>`, either separator. */
 const TAG_OPENERS = ['template', 'tool', 'function', 'fn']
@@ -44,7 +46,7 @@ const TAG_CLOSE =
   /<\/\s*(?:template[-_]?call|tool[-_]?calls?|function[-_]?calls?|tool[-_]?code|fn[-_]?call)[^>]*>/i;
 /** Where a call could begin. */
 const CANDIDATE =
-  /<|`|\{|\bprint\s*\(|\bdefault_api\b|\b(?:(?:functions|tools?|api)[.:])?[A-Za-z_]\w*\s?[({]/g;
+  /<|`|\{|(?<![\w:.])0(?=0|$)|\bprint\s*\(|\bdefault_api\b|\b(?:(?:functions|tools?|api)[.:])?[A-Za-z_]\w*\s?[({]/g;
 /** `print(` `default_api.` `name` then the bracket that opens the arguments. */
 const CALL_HEAD =
   /^(print\s*\(\s*)?(default_api\s*[.:]\s*)?((?:(?:functions|tools?|api)[.:])?[A-Za-z_]\w*)?(\s?)([({])/;
@@ -56,6 +58,15 @@ const HEAD_SO_FAR = /^(?:print\s*\(?\s*)?(?:default_api\s*[.:]?\s*)?[\w.:]*\s?$/
  */
 const LEAD_LABEL = /^\s*[A-Z][a-z]{3,} \d{3,}:[ \t]*/;
 const LEAD_LABEL_SO_FAR = /^\s*(?:[A-Z][A-Za-z]*(?: \d*)?)?$/;
+
+/**
+ * A transcript timecode between words, "Ferni passed 00:11:00 me the baton" (dev nightly
+ * 2026-12-26, two arriving teammates; in no prompt or code of ours that we found). Only hour
+ * 00 with a word after it, and not where a time was meant: "set for 00:11:00 and running".
+ */
+const TIMECODE = /^00:[0-5]\d:[0-5]\d(?=\s+[A-Za-z])/;
+const TIMECODE_SO_FAR = /^0(?:0(?::(?:[0-5](?:\d(?::(?:[0-5](?:\d\s*)?)?)?)?)?)?)?$/;
+const TIME_MEANT = /(?:[\w:.]|\b(?:at|for|to|of|is|was|from|by|about|around|in|until|till)\s+)$/i;
 
 /** camelCase, snake_case or namespaced: a function name, not a word. */
 const CODE_IDENT = /[a-z][A-Z]|_|[.:]/;
@@ -148,8 +159,17 @@ function parseBracketCall(rest: string, final: boolean): Parse {
   return call(end, tool, form);
 }
 
-function parseAt(s: string, i: number, final: boolean): Parse {
+/** `before`: what was said up to here, so a time that was meant is told apart. */
+function parseTimecode(rest: string, before: string, final: boolean): Parse {
+  if (TIME_MEANT.test(before)) return TEXT;
+  const m = TIMECODE.exec(rest);
+  if (m) return call(m[0].length, 'timecode', 'timecode');
+  return !final && TIMECODE_SO_FAR.test(rest) ? PENDING : TEXT;
+}
+
+function parseAt(s: string, i: number, final: boolean, said: string): Parse {
   const rest = s.slice(i);
+  if (rest[0] === '0') return parseTimecode(rest, said + s.slice(0, i), final);
   if (rest[0] === '<') return parseTag(rest, final);
   if (rest[0] === '`') return parseFence(rest, final);
   return parseBracketCall(rest, final);
@@ -206,8 +226,10 @@ export class ToolMarkupStripper {
       const m = CANDIDATE.exec(this.buf);
       if (!m) break;
       const i = m.index;
-      let r = parseAt(this.buf, i, final);
-      if (r.kind === 'pending' && this.buf.length - i > HOLD_CAP) r = parseAt(this.buf, i, true);
+      let r = parseAt(this.buf, i, final, this.said + out);
+      if (r.kind === 'pending' && this.buf.length - i > HOLD_CAP) {
+        r = parseAt(this.buf, i, true, this.said + out);
+      }
       if (r.kind === 'text') {
         from = i + 1;
         continue;
@@ -236,7 +258,7 @@ export class ToolMarkupStripper {
   }
 
   private done(out: string): string {
-    this.said = (this.said + out).slice(-1);
+    this.said = (this.said + out).slice(-SAID_KEPT);
     return out;
   }
 }

@@ -60,7 +60,6 @@ class ManageSubscriptionUI {
   private container: HTMLElement | null = null;
   private styleElement: HTMLStyleElement | null = null;
   private callbacks: ManageSubscriptionCallbacks = {};
-  private userId: string | null = null;
   private status: SubscriptionStatus | null = null;
   private openCount = 0;
 
@@ -70,14 +69,13 @@ class ManageSubscriptionUI {
     // Close any open modal first, so its onClose is the one it was opened with
     this.close();
     this.injectStyles();
-    const status = await this.fetchStatus(userId);
+    const status = await appleIAPService.getSubscriptionStatus(userId);
     // A later open() started while this status loaded: this result is stale, so it
     // must not build a modal or show one person's status under another's
     if (opening !== this.openCount) return;
-    this.userId = userId;
     this.callbacks = callbacks;
     this.status = status;
-    this.createModal();
+    this.createModal(userId);
 
     log.debug('Manage subscription modal opened');
   }
@@ -100,28 +98,12 @@ class ManageSubscriptionUI {
   }
 
   /**
-   * Fetch subscription status from the server
-   */
-  private async fetchStatus(userId: string): Promise<SubscriptionStatus> {
-    try {
-      return await appleIAPService.getSubscriptionStatus(userId);
-    } catch (error) {
-      log.error('Failed to fetch status:', error);
-      return {
-        tier: 'free',
-        status: 'expired',
-        provider: 'none',
-      };
-    }
-  }
-
-  /**
    * Create the modal DOM
    *
    * Design philosophy: Lead with gratitude, show impact, make changes easy.
    * Technical details are hidden behind warm, human language.
    */
-  private createModal(): void {
+  private createModal(userId: string): void {
     this.container = document.createElement('div');
     this.container.className = 'manage-sub';
     const modal = this.container;
@@ -132,9 +114,11 @@ class ManageSubscriptionUI {
       () => this.close()
     );
 
-    const tierName = this.getTierDisplayName();
-    const statusText = this.getStatusText();
-    const isPremium = this.status?.tier !== 'free';
+    const isPremium = this.status !== null && this.status.tier !== 'free';
+    // No status means the read failed: no plan badge, never a guessed Free
+    const badge = this.status
+      ? `<div class="manage-sub__plan-badge ${isPremium ? 'manage-sub__plan-badge--premium' : ''}">${this.getTierDisplayName()}</div>`
+      : '';
 
     this.container.innerHTML = `
       <div class="manage-sub__backdrop"></div>
@@ -155,10 +139,8 @@ class ManageSubscriptionUI {
 
           <!-- Current Status - Relationship focused -->
           <div class="manage-sub__status">
-            <div class="manage-sub__plan-badge ${isPremium ? 'manage-sub__plan-badge--premium' : ''}">
-              ${tierName}
-            </div>
-            <p class="manage-sub__gratitude">${statusText}</p>
+            ${badge}
+            <p class="manage-sub__gratitude">${this.status ? this.getStatusText(this.status) : t('common.error')}</p>
           </div>
 
           <!-- Actions based on provider -->
@@ -176,17 +158,19 @@ class ManageSubscriptionUI {
       ?.addEventListener('click', () => this.close());
 
     // Action buttons
-    this.container
-      .querySelector('[data-action="billing-portal"]')
-      ?.addEventListener('click', () => {
-        void this.handleOpenBillingPortal();
-      });
+    const portal = modal.querySelector<HTMLButtonElement>('[data-action="billing-portal"]');
+    portal?.addEventListener('click', () => {
+      void this.handleOpenBillingPortal(portal);
+    });
     this.container.querySelector('[data-action="apple-manage"]')?.addEventListener('click', () => {
       this.openAppleManagement();
     });
     this.container
       .querySelector('[data-action="upgrade"]')
       ?.addEventListener('click', () => this.handleUpgrade());
+    this.container.querySelector('[data-action="retry"]')?.addEventListener('click', () => {
+      void this.retry(modal, userId);
+    });
 
     document.body.appendChild(this.container);
 
@@ -202,7 +186,14 @@ class ManageSubscriptionUI {
    * way to change it; a paid plan billed nowhere we know gets neither.
    */
   private renderActions(): string {
-    const { tier, provider } = this.status || { tier: 'free', provider: 'none' };
+    if (!this.status) {
+      return `<div class="manage-sub__actions">
+        <button class="manage-sub__btn manage-sub__btn--primary" data-action="retry">
+          <span>${t('common.retry')}</span>
+        </button>
+      </div>`;
+    }
+    const { tier, provider } = this.status;
 
     // Free tier without a paywall: no Join button; the Venmo note only when chip-in is on
     const note = t(`manageSubscription.${isVenmoChipInEnabled() ? 'freeNote' : 'noBilling'}`);
@@ -260,10 +251,21 @@ class ManageSubscriptionUI {
     `;
   }
 
-  /** Open Stripe billing portal */
-  private async handleOpenBillingPortal(): Promise<void> {
-    // Portal for the Bearer-token user (same tab, for the redirect flow)
-    await openBillingPortal({ openInNewTab: false });
+  /** Read the status again in place; a close() or open() meanwhile wins */
+  private async retry(modal: HTMLElement, userId: string): Promise<void> {
+    const status = await appleIAPService.getSubscriptionStatus(userId);
+    if (this.container !== modal) return;
+    modal.remove();
+    this.status = status;
+    this.createModal(userId);
+  }
+
+  /** Open the Stripe portal once: a second click while it opens would start a second session */
+  private async handleOpenBillingPortal(button: HTMLButtonElement): Promise<void> {
+    button.disabled = true;
+    // Portal for the Bearer-token user (same tab, for the redirect flow); stays off while the page leaves
+    const { success } = await openBillingPortal({ openInNewTab: false });
+    if (!success) button.disabled = false;
   }
 
   /** Open Apple subscription management */
@@ -296,9 +298,7 @@ class ManageSubscriptionUI {
   /**
    * Get status text
    */
-  private getStatusText(): string {
-    const { tier, status } = this.status || { tier: 'free', status: 'active' };
-
+  private getStatusText({ tier, status }: SubscriptionStatus): string {
     if (tier === 'free') {
       return t('manageSubscription.status.free');
     }

@@ -32,7 +32,14 @@ interface TargetFactMatch {
   valueKey: string;
 }
 
-function buildTargets(entries: ReadonlyArray<{ id: string; data: Record<string, unknown> }>): {
+/** A stored fact to find the claims of; from dynamic_facts unless `collection` says otherwise. */
+interface SourceFact {
+  id: string;
+  data: Record<string, unknown>;
+  collection?: string;
+}
+
+function buildTargets(entries: readonly SourceFact[]): {
   idSet: Set<string>;
   sourceRefSet: Set<string>;
   targets: TargetFactMatch[];
@@ -42,12 +49,12 @@ function buildTargets(entries: ReadonlyArray<{ id: string; data: Record<string, 
   const targets: TargetFactMatch[] = [];
   for (const e of entries) {
     idSet.add(e.id);
-    sourceRefSet.add(`dynamic_facts:${e.id}`);
+    sourceRefSet.add(`${e.collection ?? 'dynamic_facts'}:${e.id}`);
     const val = norm(e.data.value);
     if (val) {
       targets.push({
         id: e.id,
-        subjectKey: normalizeSubjectKey(e.data.entityName ?? e.data.subjectId),
+        subjectKey: normalizeSubjectKey(e.data.entityName ?? e.data.subjectId ?? e.data.subject),
         valueKey: val,
       });
     }
@@ -78,16 +85,62 @@ function canonicalMatchesTargets(
   );
 }
 
+/** Docs one subject/value scan reads at most; past it the match is partial. */
+const CANONICAL_MATCH_SCAN_CAP = 5000;
+
+/**
+ * The copy scan stopped at CANONICAL_MATCH_SCAN_CAP, so copies further on may be missed.
+ * Forget and correct throw it before writing anything: a capped match must never be
+ * reported as forgotten or corrected while a copy may still be served.
+ */
+export class CanonicalScanIncompleteError extends Error {
+  constructor(readonly matched: number) {
+    super('Canonical fact scan stopped at its cap; copies past it may remain');
+    this.name = 'CanonicalScanIncompleteError';
+  }
+}
+
+export interface CanonicalMatch {
+  matches: Array<{ id: string; data: Record<string, unknown> }>;
+  /** False when the scan stopped at its cap, so copies further on may be missed. */
+  complete: boolean;
+}
+
+/**
+ * The live canonical docs for these facts: each entry's own id read directly (a caller
+ * acting on a listed fact always has it), then every doc matching by source ref or by
+ * subject and value, paged through the whole collection up to the scan cap.
+ */
 export async function findMatchingCanonicalDocsInCollection(
   col: FirebaseFirestore.CollectionReference | null,
-  entries: ReadonlyArray<{ id: string; data: Record<string, unknown> }>
-): Promise<Array<{ id: string; data: Record<string, unknown> }>> {
-  if (!col || entries.length === 0) return [];
+  entries: readonly SourceFact[],
+  scanCap: number = CANONICAL_MATCH_SCAN_CAP
+): Promise<CanonicalMatch> {
+  if (!col || entries.length === 0) return { matches: [], complete: true };
   const matcher = buildTargets(entries);
-  const snap = await col.limit(CANONICAL_SCAN_LIMIT).get();
-  return snap.docs
-    .filter((d) => canonicalMatchesTargets(d.id, d.data(), matcher))
-    .map((d) => ({ id: d.id, data: d.data() }));
+  const found = new Map<string, Record<string, unknown>>();
+  const keep = (id: string, data: Record<string, unknown> | undefined): void => {
+    if (data && canonicalMatchesTargets(id, data, matcher)) found.set(id, data);
+  };
+  const direct = await Promise.all([...matcher.idSet].map(async (id) => col.doc(id).get()));
+  for (const d of direct) keep(d.id, d.exists ? d.data() : undefined);
+
+  const result = (complete: boolean): CanonicalMatch => ({
+    matches: [...found].map(([id, data]) => ({ id, data })),
+    complete,
+  });
+  let scanned = 0;
+  let last: FirebaseFirestore.QueryDocumentSnapshot | undefined;
+  for (;;) {
+    const page: FirebaseFirestore.Query = last ? col.startAfter(last) : col;
+    // eslint-disable-next-line no-await-in-loop -- each page starts after the previous one
+    const snap = await page.limit(CANONICAL_SCAN_LIMIT).get();
+    for (const d of snap.docs) keep(d.id, d.data());
+    scanned += snap.docs.length;
+    if (snap.docs.length < CANONICAL_SCAN_LIMIT) return result(true);
+    if (scanned >= scanCap) return result(false);
+    last = snap.docs[snap.docs.length - 1];
+  }
 }
 
 export function canonicalForgetPatch(

@@ -14,7 +14,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import type { CallOutcome, OnBehalfCallRequest } from '../../tools/domains/telephony/types.js';
+import type { CallOutcome, OnBehalfCallRequest } from '../../tools/index.js';
 import type {
   CallTranscriptTurn,
   SuperhumanCallResult,
@@ -473,7 +473,8 @@ async function reportCall(
           ? 'declined'
           : undefined;
     if (refined) noteCallRefinement(call.callId, refined); // read by captureCallResult's PROMISE_OUTCOME
-    await report(call.callId, outcome, request);
+    const { withCallBooking } = await import('../../services/outreach/call-booking.js');
+    await report(call.callId, await withCallBooking(call, turns, outcome), request);
     log.info(
       { callId: call.callId, status: outcome.status, objectiveAchieved: outcome.objectiveAchieved },
       'On-behalf call reported to requester'

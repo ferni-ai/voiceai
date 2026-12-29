@@ -616,8 +616,7 @@ function injectStyles(): void {
     
     /* Metrics */
     .progress-metrics {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      display: flex; /* two or three stats share the row; a fixed third column sat empty */
       gap: var(--space-2, 8px);
       padding: var(--space-3, 12px) var(--space-2, 8px);
       background: var(--color-background-secondary, #F5F1E8);
@@ -626,6 +625,7 @@ function injectStyles(): void {
     }
     
     .progress-metric {
+      flex: 1 1 0;
       display: flex;
       flex-direction: column;
       align-items: center;

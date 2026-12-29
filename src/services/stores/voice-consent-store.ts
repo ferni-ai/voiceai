@@ -117,10 +117,14 @@ export function firestoreVoiceConsentStore(db: Firestore): VoiceConsentStore {
 
     async eraseForAgent(uid, agentId) {
       const snap = await consents(db, uid).where('agentId', '==', agentId).get();
+      // A consent with a purpose (a voiceprint) is the person's own, not the agent's: it stays
+      const docs = snap.docs.filter(
+        (doc) => !(doc.data() as VoiceConsentRecord).statement?.purpose
+      );
       const batch = db.batch();
-      snap.docs.forEach((doc) => batch.delete(doc.ref));
-      if (!snap.empty) await batch.commit();
-      return snap.size;
+      docs.forEach((doc) => batch.delete(doc.ref));
+      if (docs.length) await batch.commit();
+      return docs.length;
     },
   };
 }

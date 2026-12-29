@@ -33,6 +33,14 @@ export function reminderTimeFromCallerOn(env: Env = process.env): boolean {
 }
 
 /** What setReminder returns instead of saving a time the caller didn't give. */
+/**
+ * REMINDER_ASK_FOR_TIME: the caller said a clock time but not which half of the day, and the
+ * time the model gave doesn't say either. A bare "5:30" reads as 5:30 in the morning.
+ */
+export const ASK_WHICH_HALF =
+  'Not saved: they said a clock time but not morning or evening. Ask them which, then call ' +
+  'setReminder with the time and a.m. or p.m. ("5:30 PM"). Don\'t pick one for them.';
+
 export const ASK_WHEN =
   "Not saved: they didn't say when. Ask them when they want the reminder, then call setReminder " +
   "again with the time in their own words. Don't pick a time for them.";
@@ -112,6 +120,95 @@ function neededWords(when: string): string[] {
   return timeWords(when).filter((w) => !MAY_ADD.has(w) && w !== '0');
 }
 
+const ORDINALS: Record<string, number> = {
+  // Not "first" ("first thing tomorrow" names no 1) or "second" ("in a second").
+  third: 3,
+  fourth: 4,
+  fifth: 5,
+  sixth: 6,
+  seventh: 7,
+  eighth: 8,
+  ninth: 9,
+  tenth: 10,
+  eleventh: 11,
+  twelfth: 12,
+  thirteenth: 13,
+  fourteenth: 14,
+  fifteenth: 15,
+  sixteenth: 16,
+  seventeenth: 17,
+  eighteenth: 18,
+  nineteenth: 19,
+  twentieth: 20,
+  thirtieth: 30,
+};
+const ORDINAL_WORD = new RegExp(`\\b(${Object.keys(ORDINALS).join('|')})\\b`, 'gi');
+const UNIT_ORDINALS = [
+  'first',
+  'second',
+  'third',
+  'fourth',
+  'fifth',
+  'sixth',
+  'seventh',
+  'eighth',
+  'ninth',
+];
+// "twenty fifth" is the 25th: read before "fifth" alone, or it would leave a 5th behind.
+const COMPOUND_ORDINAL = new RegExp(`\\b(twenty|thirty)[- ](${UNIT_ORDINALS.join('|')})\\b`, 'gi');
+
+/** An hour said as a digit or a word ("5", "five"), or undefined. */
+function spokenHour(word: string): number | undefined {
+  const hour = /^\d{1,2}$/.test(word) ? Number(word) : NUMBERS[word];
+  return hour !== undefined && hour >= 1 && hour <= 12 ? hour : undefined;
+}
+
+/** One word for a clock time with minutes: "clock545" is 5:45, a.m. or p.m. */
+const clock = (hour: number, minute: string): string => `clock${hour % 12 || 12}${minute}`;
+
+/**
+ * REMINDER_ASK_FOR_TIME: spoken clock and day forms rewritten as one word each, so "half past
+ * five" matches "5:30" and "the fifth" matches "the 5th". A clock time with minutes becomes
+ * "clock530" and a day of the month "day5", on both sides: neither leaves a bare number behind,
+ * so "quarter to six" never passes for "5 PM" and "the twenty fifth" never for "the 5th". "From
+ * now" is dropped, as "in" already is ("20 minutes from now" is "in 20 minutes"). Case is kept, so
+ * an ISO time still reads as one.
+ */
+function spokenTimeForms(text: string): string {
+  const at =
+    (minute: string, shift = 0) =>
+    (whole: string, word: string) => {
+      const hour = spokenHour(word.toLowerCase());
+      return hour === undefined ? whole : clock(hour + shift, minute);
+    };
+  return text
+    .replace(/\bhalf past (\w+)/gi, at('30'))
+    .replace(/\bquarter past (\w+)/gi, at('15'))
+    .replace(/\bquarter (?:to|till|til|of) (\w+)/gi, at('45', -1))
+    .replace(/\b(\d{1,2}):([0-5]\d)(?!\d)/g, (whole, h: string, m: string) =>
+      m === '00' || Number(h) > 23 ? whole : clock(Number(h), m)
+    )
+    .replace(/\b(\d{1,2})(?:st|nd|rd|th)\b/gi, 'day$1')
+    .replace(COMPOUND_ORDINAL, (_w, tens: string, unit: string) => {
+      const day =
+        (tens.toLowerCase() === 'twenty' ? 20 : 30) + UNIT_ORDINALS.indexOf(unit.toLowerCase()) + 1;
+      return `day${day}`;
+    })
+    .replace(ORDINAL_WORD, (word) => `day${ORDINALS[word.toLowerCase()]}`)
+    .replace(/\bfrom now\b/gi, ' ');
+}
+
+/**
+ * With REMINDER_ASK_FOR_TIME: the match over spoken forms on both sides, or today's match against
+ * the caller's words with their spoken clock and day forms already folded into one word each. So
+ * "five thirty" still passes for 5:30, while "quarter past nine" no longer passes for 9 PM, nor
+ * "the 5th" for 5 PM: a clock or day phrase can't leave a bare hour behind.
+ */
+function callerSaidSpokenTime(when: string, callerText: string): boolean {
+  const spoken = spokenTimeForms(callerText);
+  return callerSaidTime(spokenTimeForms(when), spoken) || callerSaidTime(when, spoken);
+}
+
 /** Whether every time word in `when` is in `callerText`. An empty `when` was never said. */
 export function callerSaidTime(when: string | undefined, callerText: string): boolean {
   const needed = when ? neededWords(when) : [];
@@ -137,6 +234,32 @@ export function recentCallerText(runCtx: unknown): string | null {
   return said.join(' ');
 }
 
+// A time that names its half of the day: a.m./p.m. or a time of day, a 24-hour clock
+// hour ("17:45", "00:30"), or an ISO wall time.
+const HALF_OF_DAY =
+  /(?<![a-z])[ap]\.?\s?m\b|\b(?:morning|afternoon|evening|night|tonight|noon|midday|midnight)\b/i;
+const TWENTY_FOUR_HOUR = /(?:^|[^\d:])(?:1[3-9]|2[0-3]|0?0):[0-5]\d(?!\d)/;
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+// A clock hour with no half: "5:30", "at 6", "6 o'clock", or a bare "6". "In 6 minutes", "the
+// 6th" and "6 PM" name no bare hour.
+const CLOCK_HOUR = new RegExp(
+  [
+    '\\b\\d{1,2}:[0-5]\\d(?!\\d)',
+    '\\b(?:at|by|around|about|before|after|until|till) \\d{1,2}\\b(?!\\s*(?:[.:]\\d|st\\b|nd\\b|rd\\b|th\\b|min|hour|hr|day|week|month))',
+    "\\b\\d{1,2}\\s*o'?\\s?clock\\b",
+    '^\\s*\\d{1,2}\\s*$',
+  ].join('|'),
+  'i'
+);
+
+/** Whether `when` names a clock hour without saying which half of the day it is in. */
+function halfOfDayMissing(when: string): boolean {
+  if (ISO_TIME.test(when.trim()) || HALF_OF_DAY.test(when) || TWENTY_FOUR_HOUR.test(when)) {
+    return false;
+  }
+  return CLOCK_HOUR.test(when);
+}
+
 /**
  * setReminder's gate, given the tool's RunContext. Null lets the reminder be
  * saved; otherwise it is the tool result to return instead.
@@ -144,13 +267,17 @@ export function recentCallerText(runCtx: unknown): string | null {
 export function holdUnsaidReminderTime(
   when: string | undefined,
   runCtx: unknown,
-  env: Env = process.env
+  env: Env = process.env,
+  asking = flagOn('REMINDER_ASK_FOR_TIME', env)
 ): string | null {
   if (!reminderTimeFromCallerOn(env)) return null;
   if (!when?.trim()) return ASK_WHEN;
   const callerText = recentCallerText(runCtx);
   if (callerText === null) return null;
-  return callerSaidTime(when, callerText) ? null : ASK_WHEN;
+  if (!asking) return callerSaidTime(when, callerText) ? null : ASK_WHEN;
+  // REMINDER_ASK_FOR_TIME: spoken forms, and never a guessed half of the day.
+  if (!callerSaidSpokenTime(when, callerText)) return ASK_WHEN;
+  return halfOfDayMissing(when) ? ASK_WHICH_HALF : null;
 }
 
 // ============================================================================

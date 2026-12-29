@@ -41,6 +41,15 @@ export const lengthAdaptive = (env: Env = process.env): boolean => env.TURN_LENG
 /** Reply length drawn from friends' turns: TURN_LENGTH=learned, or adaptive (learned plus substance). */
 export const lengthLearned = (env: Env = process.env): boolean =>
   env.TURN_LENGTH === 'learned' || lengthAdaptive(env);
+/**
+ * ONE_REPLY_LENGTH=on: the length line above is the only one a casual turn gets, so the actuator's
+ * fallback cue (speculative-turn-actuator.ts) names no word count. That cue is its own message after
+ * the caller's words and said "12-22 words" whatever length was drawn; dev replies had a median of
+ * 18 words with TURN_LENGTH adaptive or off (2026-12-24, 48 calls). The micro-speech cue
+ * (HUMAN_MICRO_SPEECH_PROSODY, LIVING_SONIC_TEXTURE) still sets its own length.
+ */
+export const turnLengthOwnsReply = (env: Env = process.env): boolean =>
+  lengthLearned(env) && flagOn('ONE_REPLY_LENGTH', env);
 export const textureLearned = (env: Env = process.env): boolean => env.TURN_TEXTURE === 'learned';
 
 /** The turns before this reply that set its length: Ferni's own last reply and the talk's pace. */

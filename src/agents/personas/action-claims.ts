@@ -32,6 +32,7 @@ import {
   HELP_COMING,
   OFFER_OR_NOT,
 } from './emergency-claim.js';
+import { callUnderWay, namesHelpLine } from './call-under-way.js';
 import { outputText } from './tool-output-text.js';
 
 export type ActionKind = 'call' | 'send' | 'ride' | 'schedule' | 'reminder' | 'save';
@@ -254,6 +255,13 @@ const BARE_WILL_CALL = new RegExp(
   `\\b(?:let me|i'm going to|i'm gonna|i'll) (?:call|ring|dial|phone) ${NOW}`
 );
 
+const CALL_UNDER_WAY = callUnderWay({ LEAD, DOING, DIALED, NOW, TAIL });
+/** Flagged shapes; the under-way ones (call-under-way.ts) skip a sentence naming 988 or 911. */
+const flaggedCallShapes = (env: Env, text: string): RegExp[] => [
+  ...(actionClaimBareWillEnabled(env) ? [BARE_WILL_CALL] : []),
+  ...(flagOn('CALL_CLAIM_NEEDS_DIAL', env) && !namesHelpLine(text, env) ? CALL_UNDER_WAY : []),
+];
+
 export function actionClaimBareWillEnabled(env: Env = process.env): boolean {
   return flagOn('ACTION_CLAIM_BARE_WILL', env);
 }
@@ -271,7 +279,7 @@ export function actionClaimBareWillEnabled(env: Env = process.env): boolean {
  */
 export function claimedAction(sentence: string, env: Env = process.env): ActionKind | null {
   const text = normalize(sentence);
-  const bareWill = actionClaimBareWillEnabled(env);
+  const callShapes = flaggedCallShapes(env, text);
   if (FIGURATIVE.test(text)) return null;
   if (emergencyClaim(sentence) === 'called') return 'call';
   const whole = text.replace(/[—–]/g, ',');
@@ -296,7 +304,7 @@ export function claimedAction(sentence: string, env: Env = process.env): ActionK
     };
     const kind = ACTION_KINDS.find((k) => CLAIMS[k].some(reports));
     if (kind) return kind;
-    if (bareWill && reports(BARE_WILL_CALL)) return 'call';
+    if (callShapes.some(reports)) return 'call';
   }
   return null;
 }

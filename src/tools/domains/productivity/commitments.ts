@@ -14,7 +14,10 @@ import { llm } from '@livekit/agents';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { judgeCommitment } from '../../../utils/commitment-quality.js';
-import { MINOR_CARE_NOT_SAVED, writeHeld } from '../../../utils/minor-care.js';
+import { careHeld, MINOR_CARE_NOT_SAVED, writeHeld } from '../../../utils/minor-care.js';
+import { toolWriteHeld } from '../../registry/held-write.js';
+import { liveSessionIdOf } from '../../registry/live-session.js';
+import { NOT_KEPT_REPLY } from '../../registry/not-kept.js';
 import {
   detectCommitment,
   saveCommitment,
@@ -80,7 +83,16 @@ const recordCommitmentDef: ToolDefinition = {
           .optional()
           .describe('The person it involves, as you would say it ("Mindy", "mom", "my boss")'),
       }),
-      execute: async (params) => {
+      execute: async (params, opts?: unknown) => {
+        // A call that keeps nothing personal stores no commitment: the session's care or crisis
+        // hold and crisis risk on the live call, not only a held user (saveCommitment's check).
+        // The minor-care text only for a care hold (careHeld); a crisis hold, crisis risk or a
+        // try-first visitor gets the neutral reply.
+        if (toolWriteHeld(opts, ctx.sessionId, ctx.userId)) {
+          return careHeld(ctx.userId, liveSessionIdOf(opts) ?? ctx.sessionId)
+            ? MINOR_CARE_NOT_SAVED
+            : NOT_KEPT_REPLY;
+        }
         const {
           statement,
           summary,

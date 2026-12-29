@@ -110,6 +110,7 @@ export {
   initializeMusicPlayer,
   isMusicAvailable,
   isMusicPlayerOwnedBy,
+  peekMusicPlayer,
   resetMusicPlayer,
   type MusicPlayerEvents,
   type MusicPlayerState,
@@ -138,7 +139,6 @@ export {
   getRandomAmbientTrack,
   getSessionCallbackPhrase,
   isAmbientMusicEnabled,
-  playAmbientMusic,
   stopAmbientMusic,
 } from './ambient-music.js';
 

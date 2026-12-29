@@ -51,13 +51,9 @@ import {
 // Action confirmation dispatcher
 import { clearActionDispatcher, initActionDispatcher } from '../realtime/action-event-dispatcher.js';
 import {
-  generateReply,
   prewarmSessionAsync,
   registerSessionForReconnection,
 } from '../shared/generate-reply-gateway.js';
-
-// Architecture violation fix: inject generateReply into semantic router
-import { setGenerateReplyFunction } from '../../tools/semantic-router/integration/transcript-integration.js';
 
 import { getModelProvider } from '../model-provider/index.js';
 
@@ -77,9 +73,6 @@ import type { FinOpsTier, SessionPhase } from './types.js';
 // ============================================================================
 // MODULE-LEVEL SIDE EFFECTS (executed once at import)
 // ============================================================================
-
-// Inject generateReply into semantic router at module load
-setGenerateReplyFunction(generateReply);
 
 // Inject model provider info into personas layer at module load
 configureModelProvider(() => {
@@ -334,7 +327,7 @@ export async function runFullVoiceAgentEntry(ctx: JobContext): Promise<void> {
     ] = await moduleImportsPromise;
 
     const identified = await identifyWithCallStartStages(sessionId, markCallStageSafe, () =>
-      identifyUser({ jobMetadata: ctx.job.metadata, room: ctx.room, sessionId })
+      identifyUser({ jobMetadata: ctx.job.metadata, room: ctx.room, sessionId, shutdown: ctx })
     );
     const { userId: identifiedUserId, userName, userAccent, verified } = identified;
     userId = identifiedUserId ?? null;

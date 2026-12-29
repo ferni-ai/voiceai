@@ -17,11 +17,11 @@
 
 import { getProfileStore } from '../../memory/profile-store.js';
 import { getLogger } from '../../utils/safe-logger.js';
-import { getCanonicalPersonaId, getPersonaDisplayName } from '../../personas/voice-registry.js';
+import { getCanonicalPersonaId, getPersonaDisplayName } from '../../personas/identity/index.js';
 import { createReminder } from '../scheduling/reminder-scheduler.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
-import { getFirebaseUser } from '../identity/firebase-auth.js';
 import { userReach } from './user-reach.js';
+import { verifiedEmailOf } from './verified-email.js';
 
 const log = getLogger();
 
@@ -42,17 +42,14 @@ const userContactCache = new Map<string, UserContactInfo>();
 
 /** The verified phone and email on the account, never the saved contactInfo ones. */
 async function verifiedReach(userId: string): Promise<Pick<UserContactInfo, 'phone' | 'email'>> {
-  const [reach, user] = await Promise.all([
+  const [reach, email] = await Promise.all([
     userReach(userId, 'sms', { standingOptIn: false }).catch((error: unknown) => {
       log.warn({ error: String(error), userId }, 'Could not look up the verified phone');
       return undefined;
     }),
-    userId.startsWith('phone:') ? null : getFirebaseUser(userId),
+    verifiedEmailOf(userId),
   ]);
-  return {
-    phone: reach?.phone,
-    email: user?.emailVerified ? (user.email ?? undefined) : undefined,
-  };
+  return { phone: reach?.phone, email };
 }
 
 // ============================================================================

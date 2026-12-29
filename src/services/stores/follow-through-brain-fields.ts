@@ -10,8 +10,11 @@
 import {
   ASK_ANSWERS,
   ASK_TYPES,
+  CHECK_IN_OUTCOMES,
   CLOSE_REASONS,
   EVENT_PRECISIONS,
+  SAID_MAX,
+  WHY_MAX,
   VALENCES,
   type Ask,
   type FollowUp,
@@ -31,6 +34,7 @@ const ASK_ENUMS: Record<string, readonly string[]> = {
   answer: ASK_ANSWERS,
   valence: VALENCES,
   by: ['live', 'llm'],
+  outcome: CHECK_IN_OUTCOMES,
 };
 
 function askOf(x: unknown): Ask[] {
@@ -40,6 +44,7 @@ function askOf(x: unknown): Ask[] {
   out.sessionId = x.sessionId;
   for (const [k, values] of Object.entries(ASK_ENUMS)) if (oneOf(values, x[k])) out[k] = x[k];
   if (isTime(x.answeredAt)) out.answeredAt = x.answeredAt;
+  if (typeof x.said === 'string' && x.said.length <= SAID_MAX) out.said = x.said;
   return [out as unknown as Ask];
 }
 
@@ -73,5 +78,7 @@ export function brainFieldsOf(data: Record<string, unknown>): Partial<FollowUp> 
   if (salience) out.salience = salience;
   if (Array.isArray(data.asks)) out.asks = data.asks.flatMap(askOf);
   for (const k of ['snoozedUntil', 'nextEligibleAt']) if (isTime(data[k])) out[k] = data[k];
+  const why = typeof data.why === 'string' ? data.why.trim() : '';
+  if (why && why.length <= WHY_MAX) out.why = why;
   return out as Partial<FollowUp>;
 }

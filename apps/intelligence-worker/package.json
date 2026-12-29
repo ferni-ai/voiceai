@@ -19,9 +19,9 @@
   },
   "dependencies": {
     "@google-cloud/firestore": "^9.4.1",
-    "@google-cloud/pubsub": "^6.5.0",
+    "@google-cloud/pubsub": "^6.5.2",
     "express": "5.3.0",
-    "firebase-admin": "^14.6.0",
+    "firebase-admin": "^14.7.0",
     "pino": "10.4.0",
     "pino-pretty": "^13.2.0",
     "zod": "4.6.7"
@@ -30,7 +30,7 @@
     "@types/express": "5.0.6",
     "@types/node": "^22.20.8",
     "esbuild": "^0.28.2",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^5.8.3",
     "vitest": "^5.1.2"
   },

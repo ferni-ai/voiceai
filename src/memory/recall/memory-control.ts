@@ -53,19 +53,30 @@ export interface MemoryControlStore {
   ) => Promise<Array<{ id: string; data: Record<string, unknown> }>>;
   /** Topics the caller asked to forget (forget.ts); null when they can't be read. */
   forgotten: (userId: string) => Promise<string[] | null>;
-  /** Mark one fact forgotten and take its copies out of recall's indexes. */
-  forget: (userId: string, id: string, data: Record<string, unknown>, at: string) => Promise<void>;
+  /**
+   * Mark one fact forgotten and take its copies out of recall's indexes. False when no
+   * stored doc matched, in which case nothing was written. Throws, writing nothing, when
+   * the stored copies could not all be found (the canonical scan hit its cap).
+   */
+  forget: (
+    userId: string,
+    id: string,
+    data: Record<string, unknown>,
+    at: string
+  ) => Promise<boolean>;
   /**
    * Write the corrected fact and mark every copy of the wrong one forgotten
    * (correctedBy the new one) in one write, all or none; then take their copies
-   * out of recall's indexes.
+   * out of recall's indexes. False when no copy of the wrong one was found, in which
+   * case nothing was written. Throws, writing nothing, when the stored copies could not
+   * all be found (the canonical scan hit its cap).
    */
   correct: (
     userId: string,
     wrongIds: string[],
     right: { id: string; data: Record<string, unknown> },
     at: string
-  ) => Promise<void>;
+  ) => Promise<boolean>;
 }
 
 /** The same bar recall uses: facts the extractor itself marked unsure are not recalled. */
@@ -175,8 +186,12 @@ export async function forgetRemembered(
   const live = await liveCopies(userId, id, d, store);
   if (live.length === 0) return false;
   const at = now.toISOString();
-  for (const c of live) await store.forget(userId, c.id, c.data, at);
-  return true;
+  let forgot = false;
+  for (const c of live) {
+    // eslint-disable-next-line no-await-in-loop -- one copy at a time, as before
+    if (await store.forget(userId, c.id, c.data, at)) forgot = true;
+  }
+  return forgot;
 }
 
 export type CorrectResult =
@@ -235,6 +250,8 @@ export async function correctRemembered(
   };
   // Every copy of the wrong fact, or recall serves the old value next to the new one
   const wrong = (await liveCopies(userId, id, old, store)).map((c) => c.id);
-  await store.correct(userId, wrong, { id: newId, data: corrected }, at);
+  if (!(await store.correct(userId, wrong, { id: newId, data: corrected }, at))) {
+    return { kind: 'not-found' };
+  }
   return { kind: 'corrected', fact: shown(newId, corrected) };
 }

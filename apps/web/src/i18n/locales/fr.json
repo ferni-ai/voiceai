@@ -7956,7 +7956,7 @@
     "purpose": "Sens",
     "hope": "Espoir",
     "insightMoodHigh": "Ton humeur est constamment positive !",
-    "insightMoodMedium": "Ton humeur est stable. Les petites victoires s'accumulent.",
+    "insightMoodMedium": "Des hauts et des bas. Les petites victoires s'accumulent.",
     "insightMoodLow": "Des jours un peu plus difficiles ces derniers temps. C'est tout à fait normal.",
     "insightEnergyHigh": "Ton niveau d'énergie est au top !",
     "insightEnergyMedium": "L'équilibre est maintenu.",
@@ -9568,7 +9568,11 @@
     "pushAskDone": "C'est fait. Les mots de Ferni arriveront sur cet appareil.",
     "pushAskLater": "Pas de souci. Tu pourras changer ça dans les Réglages.",
     "pushAskHomeScreen": "Pour recevoir les mots de Ferni ici, ajoute Ferni à ton écran d'accueil : touche Partager, puis Sur l'écran d'accueil.",
-    "pushAskGotIt": "Compris"
+    "pushAskGotIt": "Compris",
+    "phoneAskQuestion": "Tu veux que Ferni sache que c'est toi quand tu appelles ?",
+    "phoneAskHint": "Ajoute ton numéro de téléphone dans les paramètres de contact. On t'enverra un code par SMS pour confirmer qu'il est à toi.",
+    "phoneAskYes": "Ajouter mon numéro",
+    "phoneAskNotNow": "Pas maintenant"
   },
   "moments": {
     "teamUnlockTitle": "Fais la connaissance de {name}",

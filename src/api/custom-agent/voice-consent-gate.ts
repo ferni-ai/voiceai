@@ -59,36 +59,51 @@ export function openConsentGate(
   return { on: true, store, consentId };
 }
 
+/** The audio to store for a sample, and whether it is the checked WAV that replaces the upload. */
+export interface SampleToKeep {
+  audio: Buffer<ArrayBuffer>;
+  checked: boolean;
+}
+
 /**
- * True, with a 403 sent, when the consent doesn't allow recording samples now. With
- * TWIN_CONSENT_SPEAKER_MATCH on, every voiced window of `sample` must also be the voice
- * that read the consent; when no print can be made it answers 503, as the reading does.
+ * The audio to store and clone for `sample`, or null with a 403 sent when the consent doesn't
+ * allow recording samples now. With TWIN_CONSENT_SPEAKER_MATCH on, every voiced window must
+ * also be the voice that read the consent, and only the checked audio is kept (a WAV of the
+ * mono mix the prints were made from); when it can't be checked it answers 503, as the reading does.
  */
-export async function refusedSamples(
+export async function sampleToKeep(
   res: ServerResponse,
   gate: ConsentGate,
   userId: string,
   agentId: string,
-  sample: Buffer
-): Promise<boolean> {
-  if (!gate.on) return false;
+  sample: Buffer<ArrayBuffer>
+): Promise<SampleToKeep | null> {
+  if (!gate.on) return { audio: sample, checked: false };
   const { store, consentId } = gate;
   let refusal = await store.sampleRefusal(userId, consentId, agentId, Date.now());
-  // The print costs a decode and a model run, so only for samples the consent allows
+  let kept: SampleToKeep = { audio: sample, checked: false };
+  // The check costs a decode and a model run, so only for samples the consent allows
   if (!refusal && flagOn('TWIN_CONSENT_SPEAKER_MATCH')) {
     // Loaded only with the check on: the context's index pulls in the agent stores
-    const prints = await import('../../services/custom-agent/index.js')
-      .then(({ samplePrintsOf }) => samplePrintsOf(sample))
+    const checked = await import('../../services/custom-agent/index.js')
+      .then(({ checkedSample }) => checkedSample(sample))
       .catch((error: unknown) => {
         log.error({ error: String(error), userId }, 'Speaker check failed');
-        return null; // no print refuses the samples
+        return null; // no check refuses the samples
       });
-    refusal = await store.sampleRefusal(userId, consentId, agentId, Date.now(), prints);
+    refusal = await store.sampleRefusal(
+      userId,
+      consentId,
+      agentId,
+      Date.now(),
+      checked?.prints ?? null
+    );
+    if (checked) kept = { audio: checked.wav, checked: true };
   }
-  if (!refusal) return false;
+  if (!refusal) return kept;
   log.info({ userId, agentId, refusal }, 'Voice samples refused: no usable consent');
   sendJson(res, refusal === 'speaker_check_unavailable' ? 503 : 403, { error: refusal });
-  return true;
+  return null;
 }
 
 /** True, with a 403 sent, when the consent can't be spent on cloning these samples. */

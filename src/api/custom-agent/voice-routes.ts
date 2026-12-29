@@ -27,7 +27,8 @@ import { sendJson, getQualityFeedback } from './helpers.js';
 import {
   openConsentGate,
   refusedClone,
-  refusedSamples,
+  sampleToKeep,
+  type SampleToKeep,
   releaseFailedClone,
   forgetReaderPrint,
 } from './voice-consent-gate.js';
@@ -45,6 +46,18 @@ function refusedVoiceClone(res: ServerResponse, route: 'upload' | 'clone'): bool
   log.info({ route }, 'Voice clone request refused: VOICE_CLONE_CREATION is off');
   sendJson(res, 403, { error: 'voice_clone_unavailable' });
   return true;
+}
+
+/** The sample as stored: a checked sample is the WAV that was checked, never the upload itself. */
+function fileToStore(
+  kept: SampleToKeep,
+  body: VoiceUploadBody
+): { audio: Buffer<ArrayBuffer>; mimeType: string; filename: string } {
+  const at = Date.now();
+  if (kept.checked)
+    return { audio: kept.audio, mimeType: 'audio/wav', filename: `voice-sample-${at}.wav` };
+  const mimeType = body.mimeType || 'audio/webm';
+  return { audio: kept.audio, mimeType, filename: body.filename || `voice-sample-${at}.webm` };
 }
 
 /**
@@ -74,12 +87,12 @@ export async function handleVoiceUpload(
     return true;
   }
   const gate = openConsentGate(res, body.consentId);
-  const audioBuffer = Buffer.from(body.audio, 'base64');
-  if (!gate || (await refusedSamples(res, gate, userId, agentId, audioBuffer))) return true;
+  const kept =
+    gate && (await sampleToKeep(res, gate, userId, agentId, Buffer.from(body.audio, 'base64')));
+  if (!gate || !kept) return true;
 
   try {
-    const mimeType = body.mimeType || 'audio/webm';
-    const filename = body.filename || `voice-sample-${Date.now()}.webm`;
+    const { audio: audioBuffer, mimeType, filename } = fileToStore(kept, body);
 
     // Process the upload for quality analysis
     const uploadResult = await processVoiceUpload(

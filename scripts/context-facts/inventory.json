@@ -123,7 +123,7 @@
     "name": "compactFastLaneReminder",
     "file": "src/agents/personas/fast-lane-compact-reminder.ts",
     "kinds": ["world-facts"],
-    "sources": ["flag"]
+    "sources": ["session", "flag"]
   },
   {
     "name": "friendNotes",
@@ -134,7 +134,7 @@
   {
     "name": "happyExitNote",
     "file": "src/agents/personas/happy-exits.ts",
-    "kinds": ["world-facts"],
+    "kinds": ["call-history", "world-facts"],
     "sources": ["clock", "session", "flag"]
   },
   {
@@ -148,6 +148,12 @@
     "file": "src/agents/personas/named-tune-note.ts",
     "kinds": ["call-history", "memory"],
     "sources": ["clock", "session", "store", "flag"]
+  },
+  {
+    "name": "othersMayHearNote",
+    "file": "src/agents/personas/others-may-hear.ts",
+    "kinds": ["memory", "relationship"],
+    "sources": ["clock", "session", "flag"]
   },
   {
     "name": "personaVoiceNote",
@@ -279,7 +285,13 @@
     "name": "buildTrustSystemsInjections",
     "file": "src/agents/processors/injection-builders/trust-builders.ts",
     "kinds": ["memory", "relationship"],
-    "sources": ["clock", "store"]
+    "sources": ["clock", "session", "store"]
+  },
+  {
+    "name": "spendSurfacedRecall",
+    "file": "src/agents/processors/live-superhuman-reads.ts",
+    "kinds": ["memory"],
+    "sources": ["session", "store"]
   },
   {
     "name": "startLiveSuperhumanReads",

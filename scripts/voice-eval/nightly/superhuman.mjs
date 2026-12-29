@@ -61,7 +61,28 @@ export function scoreBar(runs, bar, caps, metric, extra = {}, prev = null) {
     };
   });
   const met = targets.filter((t) => t.verdict === 'MET').length;
-  return { met, of: targets.length, targets };
+  return { met, of: targets.length, targets, gaps: gapDistribution(runs, caps, metric, extra) };
+}
+
+/** Reply-gap percentiles shown beside the human norm (not only p50; frontier move 59). */
+const GAP_PCTS = [10, 25, 50, 75, 90, 99];
+
+/** Ferni's reply gaps at GAP_PCTS over the night's Ferni calls, or null when none were measured. */
+function gapDistribution(runs, caps, metric, extra = {}) {
+  const at = GAP_PCTS.map((pct) => ({
+    pct,
+    ...metric({ metric: 'replyGapPctMs', pct, persona: 'ferni' }, runs, caps, extra),
+  }));
+  return at[0].n ? { n: at[0].n, at: at.map(({ pct, value }) => ({ pct, value })) } : null;
+}
+
+/** The reply-gap section: the night's percentiles against how people take turns. */
+function renderGaps(gaps) {
+  if (!gaps) return '';
+  const head = gaps.at.map(({ pct }) => `p${pct}`).join(' | ');
+  const cells = gaps.at.map(({ value }) => fmt(value)).join(' | ');
+  const rule = gaps.at.map(() => '---').join('|');
+  return `\n## Reply gaps against people\n\nPeople leave about 200 ms between turns in every language studied (Stivers et al. 2009), and a gap past about 700 ms reads as hesitation. Ferni's gaps tonight, in ms from the end of the caller's speech to Ferni's first audio (n=${gaps.n}):\n\n| ${head} |\n|${rule}|\n| ${cells} |\n`;
 }
 
 /** The previous night's bar: its own, or scored now from its runs when it predates the bar. */
@@ -87,5 +108,5 @@ export function renderBar(sh) {
     const trend = t.delta === null ? '-' : `${signed(t.delta)} (${t.trend})`;
     return `| ${t.label} | ${now} | ${bar} | ${t.verdict} | ${fmt(t.prev)} | ${trend} |`;
   });
-  return `\n## Better than human\n\n${sh.met} of ${sh.of} targets met (superhuman-bar.json). Report only: these never change the exit code.\n\n| Target | Now | Bar | Verdict | Last night | Trend |\n|---|---|---|---|---|---|\n${rows.join('\n')}\n`;
+  return `\n## Better than human\n\n${sh.met} of ${sh.of} targets met (superhuman-bar.json). Report only: these never change the exit code.\n\n| Target | Now | Bar | Verdict | Last night | Trend |\n|---|---|---|---|---|---|\n${rows.join('\n')}\n${renderGaps(sh.gaps)}`;
 }

@@ -57,9 +57,10 @@
     color: var(--color-ferni-text);
   }
 
-  /* The accent lightens in dark mode, so its skip link takes dark text */
-  :root .skip-link {
-    color: var(--color-text-inverse);
+  /* Gradient headline words ("Right now.", "& Anxiety") are dark sage,
+     about 2.3:1 on the dark field. Keep the gradient, in light sage. */
+  :root .text-gradient {
+    background-image: linear-gradient(135deg, var(--color-ferni-text), var(--color-accent));
   }
 
   /* Initials on the colored persona fills stay light in both themes */

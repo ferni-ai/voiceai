@@ -12,7 +12,7 @@ import { AgentOrchestrator } from '../orchestrator.js';
 import { HANDOFF_BANTER } from '../../../services/team-engagement/banter.js';
 
 type Phrases = {
-  getGoodbyePhrase(agent: object, request: object): string | null;
+  getGoodbyePhrase(agent: object, request: object): Promise<string>;
   getGreetingPhrase(to: string, from: string, firstLine?: string): string | null;
 };
 
@@ -42,9 +42,9 @@ afterEach(() => {
 });
 
 describe('FAMILY_TABLE on the live handoff path', () => {
-  it("Ferni's goodbye to Maya is a fond line about her, not a stock one", () => {
+  it("Ferni's goodbye to Maya is a fond line about her, not a stock one", async () => {
     process.env.FAMILY_TABLE = 'on';
-    const line = orchestrator('ft-headline').getGoodbyePhrase(agent('ferni'), {
+    const line = await orchestrator('ft-headline').getGoodbyePhrase(agent('ferni'), {
       targetPersonaId: 'maya-santos',
     });
     expect(fondLines('ferni', 'maya-santos')).toContain(line);
@@ -52,17 +52,17 @@ describe('FAMILY_TABLE on the live handoff path', () => {
     expect(HANDOFF_BANTER.ferni['maya-santos']).not.toContain(line);
   });
 
-  it('with the flag off the goodbye is still the written banter', () => {
-    const line = orchestrator('ft-off').getGoodbyePhrase(agent('ferni'), {
+  it('with the flag off the goodbye is still the written banter', async () => {
+    const line = await orchestrator('ft-off').getGoodbyePhrase(agent('ferni'), {
       targetPersonaId: 'maya-santos',
     });
     expect(HANDOFF_BANTER.ferni['maya-santos']).toContain(line);
   });
 
-  it("Maya answers Ferni's fond line, then gets on with the caller", () => {
+  it("Maya answers Ferni's fond line, then gets on with the caller", async () => {
     process.env.FAMILY_TABLE = 'on';
     const o = orchestrator('ft-arrival');
-    o.getGoodbyePhrase(agent('ferni'), { targetPersonaId: 'maya-santos' });
+    await o.getGoodbyePhrase(agent('ferni'), { targetPersonaId: 'maya-santos' });
     const hello = o.getGreetingPhrase(
       'maya-santos',
       'ferni',

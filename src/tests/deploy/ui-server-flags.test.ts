@@ -45,6 +45,14 @@ const SERVER_FLAGS = [
   'PROMISES_PANEL=on',
   // ferni.ai's AI landing features reach Gemini (Seth, 2026-12-14, all five on).
   'LANDING_AI=on',
+  // People in What Ferni Knows lists people only (Seth, 2026-12-24).
+  'KNOWN_PEOPLE_ONLY=on',
+  // The per-minute scheduled-calls job places "call me at 3" and check-in calls from
+  // here, so without these Twilio's stock voice read them (live-agent-call.ts).
+  'CALL_USER_LIVE_AGENT=on',
+  'CALL_PROACTIVE_LIVE_AGENT=on',
+  // A "call me" text is asked "Want me to call you now?" and a YES rings (Seth, 2026-12-28).
+  'SMS_CALL_ME=on',
 ];
 
 /** Proactive check-ins go to the uids in this secret; the repo is public, so never inline. */

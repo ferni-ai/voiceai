@@ -182,7 +182,8 @@ export async function executeErrandThroughDurableRunner(params: {
   readonly errand: Errand;
   readonly signal: Signal;
   readonly stepContext: StepContext;
-  readonly dispatchEffect: (effects: ReturnType<typeof runErrandRules>['effects']) => Promise<{
+  /** Gets the whole planned step (next state, events, effects) so it can be saved as one write. */
+  readonly dispatchEffect: (planned: ReturnType<typeof runErrandRules>) => Promise<{
     readonly ok: boolean;
     readonly waitUntil?: string;
     readonly data?: Record<string, unknown>;
@@ -209,7 +210,8 @@ export async function executeErrandThroughDurableRunner(params: {
     },
     dispatch: {
       execute: async () => {
-        const out = await params.dispatchEffect(evaluated?.effects ?? []);
+        if (!evaluated) return { ok: false, errorCode: 'ERRAND_NOT_PLANNED' };
+        const out = await params.dispatchEffect(evaluated);
         return {
           ok: out.ok,
           waitUntil: out.waitUntil,

@@ -21,17 +21,22 @@
  * (personas/crisis-gate.ts) and the pipeline, so the turn handler's writers also hold on a turn only
  * the gate read as a crisis (replyReadHold, through turnHold and its two writers).
  *
+ * TURN_WRITES_ONCE (off by default): a run with only part of its turn's words skips its writers
+ * altogether, once the turn ends (TurnHold.superseded, shared/caller-turn-writes.ts).
+ *
  * @module voice-agent/crisis-turn-memory
  */
 
 import { flagOn } from '../../config/env-flag.js';
 import {
   CRISIS_READ_WAIT,
+  crisisHeldThisCall,
   readsSettledClean,
   replyGateTurnSettled,
 } from '../../utils/crisis-memory-hold.js';
 import { resolveCrisisGuardMode } from '../safety/crisis-shadow.js';
 import { callerTurnKeyOf } from '../shared/caller-turn-count.js';
+import { keepsWrites } from '../shared/caller-turn-writes.js';
 import { fireAndForget } from '../../utils/safe-fire-and-forget.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { CrisisDetection } from '../processors/types.js';
@@ -51,13 +56,20 @@ export interface CallerTurn {
   userData: object;
 }
 
-/** Whether this turn's reads settled with nothing holding the call (crisis-memory-hold.ts). */
-function turnKept({ services, userText, userData }: CallerTurn, gate: boolean): Promise<boolean> {
+/**
+ * Whether this turn's reads settled with nothing holding the call, now or earlier in it
+ * (crisis-memory-hold.ts): a CRISIS_TIMEOUT_HOLD_RELEASE lift frees in-call memory alone
+ * (processTurn's short-term record), never these stored writers.
+ */
+async function turnKept(
+  { services, userText, userData }: CallerTurn,
+  gate: boolean
+): Promise<boolean> {
   const { sessionId } = services;
-  if (gate) return replyGateTurnSettled(sessionId, callerTurnKeyOf(userData), userText);
-  return sessionId
-    ? readsSettledClean(sessionId, CRISIS_READ_WAIT.settleMs)
-    : Promise.resolve(false);
+  const kept = gate
+    ? await replyGateTurnSettled(sessionId, callerTurnKeyOf(userData), userText)
+    : !!sessionId && (await readsSettledClean(sessionId, CRISIS_READ_WAIT.settleMs));
+  return kept && !crisisHeldThisCall(sessionId);
 }
 
 /**
@@ -92,8 +104,10 @@ export interface TurnHold {
   (): Promise<boolean>;
   /** The turn pipeline's own read (crisisReadTurn), for a writer that decides synchronously. */
   readonly read: boolean;
-  /** CRISIS_HOLD_FOLLOWS_REPLY is on: calling it also waits for the reply gate's read. */
+  /** CRISIS_HOLD_FOLLOWS_REPLY or TURN_WRITES_ONCE is on: calling it waits in the writer's task. */
   readonly waits: boolean;
+  /** TURN_WRITES_ONCE: a later run of the same caller turn has more of its words; null when off. */
+  readonly superseded: (() => Promise<boolean>) | null;
 }
 
 /** The turn's memory hold: its pipeline read, and with the flag on the reply gate's (replyReadHold). */
@@ -104,8 +118,24 @@ export function turnHold(
 ): TurnHold {
   const read = crisisReadTurn(crisis);
   const reply = replyReadHold(turn, env);
-  const held = async (): Promise<boolean> => read || ((await reply?.()) ?? false);
-  return Object.assign(held, { read, waits: reply !== null });
+  const superseded = supersededRun(turn, env);
+  const held = async (): Promise<boolean> =>
+    read || ((await superseded?.()) ?? false) || ((await reply?.()) ?? false);
+  return Object.assign(held, { read, waits: reply !== null || superseded !== null, superseded });
+}
+
+/** TURN_WRITES_ONCE: whether this run lost to a later run of its turn, asked once; null when off. */
+function supersededRun(
+  { userText, userData }: CallerTurn,
+  env: Readonly<Record<string, string | undefined>>
+): (() => Promise<boolean>) | null {
+  if (!flagOn('TURN_WRITES_ONCE', env)) return null;
+  let lost: Promise<boolean> | undefined;
+  return async () =>
+    (lost ??= keepsWrites(callerTurnKeyOf(userData), userText).then(
+      (kept) => !kept,
+      () => false
+    ));
 }
 
 type TurnWriter<T> = (data: T) => Promise<unknown>;
@@ -120,7 +150,11 @@ export function writeInBackground<T extends { crisisTurn: boolean }>(
   write: TurnWriter<T>,
   name: string
 ): void {
-  fireAndForget(async () => write(hold.waits ? { ...data, crisisTurn: await hold() } : data), name);
+  fireAndForget(async () => {
+    if (await hold.superseded?.())
+      return void log.debug({ name }, 'Turn writer skipped: superseded');
+    return write(hold.waits ? { ...data, crisisTurn: await hold() } : data);
+  }, name);
 }
 
 /** writeInBackground, except that a hold that does not wait awaits the writer in place, as on main. */

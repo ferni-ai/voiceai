@@ -7,6 +7,7 @@
 // Output: scripts/tool-retrieval/out/generated-<mode>.json  [{query, tool}]
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { labelGenAIClient } from '../lib/gemini-billing-labels.mjs';
 
 const mode = process.argv[2];
 const arg = (name, dflt) => {
@@ -19,11 +20,13 @@ const only = arg('tools') ? new Set(JSON.parse(readFileSync(arg('tools'), 'utf8'
 const tools = catalogue.filter((t) => !only || only.has(t.name));
 const per = Number(arg('per', mode === 'manual' ? 6 : 2));
 const model = mode === 'manual' ? 'gemini-3.5-flash' : 'gemini-3.5-flash-lite';
-const ai = new GoogleGenAI({
-  vertexai: true,
-  project: process.env.GOOGLE_CLOUD_PROJECT || 'johnb-2025',
-  location: 'global',
-});
+const ai = labelGenAIClient(
+  new GoogleGenAI({
+    vertexai: true,
+    project: process.env.VERTEX_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT || 'johnb-2025',
+    location: 'global',
+  })
+);
 
 const PROMPTS = {
   manual: `You write realistic things people say to Ferni, a warm voice companion on a phone call, when they need a specific tool.

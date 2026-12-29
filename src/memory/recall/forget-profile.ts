@@ -9,7 +9,11 @@
  * forgotten topic is dropped; a list loses every item with any text about
  * one (a key moment, a summary, a life event: whole, never left half-empty
  * for a reader to trip on); an object is walked field by field; numbers,
- * booleans and dates pass. The stored profile is never changed.
+ * booleans and dates pass. A string is checked at any level the walk reaches;
+ * an object or list at level MAX_DEPTH or deeper (a field's own value is level
+ * 1, a list's items level 2) is dropped unread, and so is a list item holding
+ * one: the walk doesn't open it, so it can't say it isn't about a forgotten
+ * topic. The stored profile is never changed.
  *
  * @module memory/recall/forget-profile
  */
@@ -41,32 +45,48 @@ export const PROFILE_PASS_THROUGH: ReadonlySet<string> = new Set([
   'currentEnergyLevel',
 ]);
 
+/** A field's own value is level 1; an object or list at this level or deeper is dropped unread. */
 const MAX_DEPTH = 6;
-
-/** Every string in a value, joined: what a list item is about, read whole. */
-function allText(value: unknown, depth = 0): string {
-  if (typeof value === 'string') return value;
-  if (depth >= MAX_DEPTH || !value || typeof value !== 'object') return '';
-  const parts = Array.isArray(value) ? value : Object.values(value);
-  return parts
-    .map((v) => allText(v, depth + 1))
-    .filter(Boolean)
-    .join(' ');
-}
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   if (!v || typeof v !== 'object' || Array.isArray(v) || v instanceof Date) return false;
   return typeof (v as { toDate?: unknown }).toDate !== 'function'; // a Firestore Timestamp passes
 }
 
+/** What the walk opens: a list or a plain object (a date or Timestamp is a value). */
+function isContainer(v: unknown): v is unknown[] | Record<string, unknown> {
+  return Array.isArray(v) || isPlainObject(v);
+}
+
+/**
+ * Every string in a value at level `depth`, joined: what a list item is about,
+ * read whole. Null when it holds an object or list at level MAX_DEPTH or deeper,
+ * which scrub drops unread too.
+ */
+function allText(value: unknown, depth: number): string | null {
+  if (typeof value === 'string') return value;
+  if (!value || typeof value !== 'object') return '';
+  if (depth >= MAX_DEPTH) return isContainer(value) ? null : '';
+  const parts: string[] = [];
+  for (const v of Array.isArray(value) ? value : Object.values(value)) {
+    const text = allText(v, depth + 1);
+    if (text === null) return null;
+    if (text) parts.push(text);
+  }
+  return parts.join(' ');
+}
+
 /** The value with what is about a forgotten topic left out; undefined when all of it is. */
 function scrub(value: unknown, forgotten: ForgottenCheck, depth: number): unknown {
   if (typeof value === 'string') return forgotten(value) ? undefined : value;
-  if (depth >= MAX_DEPTH) return value;
+  if (!isContainer(value)) return value;
+  if (depth >= MAX_DEPTH) return undefined;
   if (Array.isArray(value)) {
-    return value.filter((item) => !forgotten(allText(item)));
+    return value.filter((item) => {
+      const text = allText(item, depth + 1);
+      return text !== null && !forgotten(text);
+    });
   }
-  if (!isPlainObject(value)) return value;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(value)) {
     const kept = scrub(v, forgotten, depth + 1);

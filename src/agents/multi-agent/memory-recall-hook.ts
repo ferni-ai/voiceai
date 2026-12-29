@@ -34,25 +34,27 @@ import {
   type RecallFact,
   type RecallSnapshot,
 } from '../../memory/recall/session-recall.js';
-import {
-  createStoredVectors,
-  factItems,
-  factText,
-  recallVectorIndexEnabled,
-  type VectorRecallStore,
-} from '../../memory/recall/stored-fact-vectors.js';
-import { jokesForTurn, pickSafeLoreCallback } from '../../memory/recall/inside-jokes-recall.js';
+import { factText, type VectorRecallStore } from '../../memory/recall/stored-fact-vectors.js';
+import { createSharedBits } from './shared-bits.js';
 import {
   createSemanticIndex,
   estimateTokens,
-  RECALL_TOKENS_PER_TURN,
   semanticRecallEnabled,
   withinTokens,
   type RetrievalEmbedder,
   type SemanticIndex,
 } from '../../memory/recall/semantic-recall.js';
+import {
+  createSaidRecall,
+  recallEveryCallEnabled,
+  recallIndexFor,
+  turnLimits,
+  type RecallIndexDeps,
+  type SaidStore,
+} from '../../memory/index.js';
 import { skipsRecall } from '../processors/turn-processor/crisis-memory-recall.js';
-import { firestoreRecallStore } from './recall-firestore-store.js';
+import { newRecognitionTurn, noteRecognition } from '../integrations/recognition-sound.js';
+import { firestoreRecallStore, saidStore } from './recall-firestore-store.js';
 import {
   formatLedger,
   loadLedger,
@@ -62,6 +64,7 @@ import {
   type LedgerStore,
 } from '../personas/life-ledger.js';
 import { quietLedger } from '../personas/quiet-ledger.js';
+import { noteRememberedLosses } from '../personas/remembered-losses.js';
 import { loadCanon, selfRecallEnabled, selfRecallNote } from '../personas/self-recall.js';
 import { datesRecallFor, type DatesRecall } from '../../intelligence/world-model/dates/recall.js';
 import {
@@ -87,9 +90,11 @@ import { predictionCheckInFor, type PredictionCheckIn } from './prediction-check
 import { OPENER_FOLLOW_UP_LINE, openerFollowUpEnabled } from '../../memory/recall/opener.js';
 import { openerAsked, threadInBudget } from './recall-thread-budget.js';
 import { followThroughOpenerFor, type FollowThroughOpener } from './follow-through-opener.js';
+import { createReasonHold } from './reason-hold.js';
 import {
   createEpisodeRecall,
   recallEpisodesEnabled,
+  type EpisodeRecall,
   type EpisodeStore,
 } from '../../memory/recall/episodes.js';
 import { firestoreEpisodeStore } from '../../memory/storage/episode-store.js';
@@ -102,8 +107,7 @@ export function memoryRecallMode(env: Record<string, string | undefined> = proce
   return env.MEMORY_RECALL !== 'off';
 }
 
-export interface MemoryRecallDeps {
-  userId: string;
+export interface MemoryRecallDeps extends RecallIndexDeps {
   userName?: string;
   /**
    * The persona speaking on this call (default 'ferni'). Its own told-life
@@ -133,9 +137,6 @@ export interface MemoryRecallDeps {
   /** RECALL_PEOPLE=on (people.ts); read from the environment when not given. */
   people?: boolean;
   embed?: RetrievalEmbedder;
-  /** RECALL_VECTOR_INDEX=on (needs semantic; env when not given), and the model of stored vectors. */
-  vectorIndex?: boolean;
-  embeddingModel?: Promise<string>;
   /** OPENER_FOLLOW_UP=on (opener.ts); read from the environment when not given. */
   opener?: boolean;
   /** RECALL_BRIDGE=on; read from the environment when not given. */
@@ -145,6 +146,7 @@ export interface MemoryRecallDeps {
   /** RECALL_EPISODES=on (episodes.ts, needs semantic); read from the environment when not given. */
   episodes?: boolean;
   episodeStore?: EpisodeStore;
+  saidStore?: SaidStore; // every earlier call, both sides (RECALL_EVERY_CALL, in place of episodes)
   /** RECALL_SUMMARIES=on (call-summaries.ts); read from the environment when not given. */
   summaries?: boolean;
 }
@@ -171,14 +173,10 @@ export interface MemoryRecall {
   takeSelfNote(): SelfNote;
 }
 
-/**
- * Facts recalled per user turn. Interim transcripts arrive many times a turn;
- * without a turn budget each one pulled in 4 more facts about the same thing
- * (15 notes, ~45 facts for one sentence on 2026-09-27).
- */
-const FACTS_PER_TURN = 4;
-/** One person or thing can't take the whole turn ("sister" brought 4 pregnancy rows, 2026-10-04). */
-const FACTS_PER_ENTITY = 2;
+/** The people and pets in the caller's life, as one note. */
+const whoIsWho = (facts: readonly RecallFact[]): string | null =>
+  formatPeople(peopleOf([...facts]), formatPets(petsOf([...facts])));
+
 /** "How are you?", "what about you": they asked about him, so his own life is fair game. */
 const ASKS_ABOUT_YOU = /\byou(?:'re|r|rself)?\b/i;
 /** With semantic recall: open threads and Ferni's own stories kept for later in the call. */
@@ -192,9 +190,8 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
   let snapshot: RecallSnapshot | undefined;
   const surfaced = new Set<string>();
   let followUpsOffered = false;
-  // A shared bit comes once a call (INSIDE_JOKES), on a turn that touches its line.
-  let jokeOffered = false;
-  const oneJoke = flagOn('KEEPSAKE_ARTIFACTS'); // and then at most one of them (pickSafeLoreCallback)
+  // A shared bit comes once a call, on a turn that touches it (INSIDE_JOKES, SHARED_WORDS).
+  const sharedBits = createSharedBits(deps.sessionId);
   const bridge = deps.bridge ?? recallBridgeEnabled();
   // RECALL_BRIDGE: open threads not yet offered, and which caller turn this is.
   let threadsLeft: string[] = [];
@@ -204,7 +201,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
   let ledgerFacts = '';
   let toldOffered = false;
   let factsThisTurn = 0;
-  let tokensLeft = RECALL_TOKENS_PER_TURN;
+  let tokensUsed = 0;
   const entitiesThisTurn = new Map<string, number>();
 
   let ledgerNote: string | null = null;
@@ -213,11 +210,8 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
   let checkInOffered = false;
   let lastPick: RecallPick | null = null;
   const semanticOn = deps.semantic ?? semanticRecallEnabled();
-  // RECALL_VECTOR_INDEX: stored fact vectors, and older facts found by meaning.
-  const stored =
-    semanticOn && (deps.vectorIndex ?? recallVectorIndexEnabled())
-      ? createStoredVectors(deps.store ?? firestoreRecallStore, deps.userId, deps.embeddingModel)
-      : undefined;
+  // Stored fact vectors: RECALL_VECTOR_INDEX, or the one store's own (ONE_STORE_VECTORS).
+  const source = recallIndexFor(deps.store ?? firestoreRecallStore, deps, semanticOn);
   // Key points of earlier calls' summaries; loaded apart so the snapshot never waits.
   const summaryRecall =
     (deps.summaries ?? summaryRecallEnabled())
@@ -232,15 +226,16 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
   const laterFollowUps = new Map<string, string>();
   const laterTold = new Map<string, LedgerFact>();
   // The caller's own words from earlier calls; indexed apart so the snapshot never waits.
-  const episodes =
-    semanticOn && (deps.episodes ?? recallEpisodesEnabled())
-      ? createEpisodeRecall({
-          userId: deps.userId,
-          before: new Date(started),
-          store: deps.episodeStore ?? firestoreEpisodeStore,
-          embed: deps.embed,
-        })
-      : undefined;
+  const { userId, embed } = deps;
+  const earlier = { userId, before: new Date(started), embed };
+  let episodes: EpisodeRecall | undefined;
+  if (semanticOn && recallEveryCallEnabled())
+    episodes = createSaidRecall({ ...earlier, store: deps.saidStore ?? saidStore() });
+  else if (semanticOn && (deps.episodes ?? recallEpisodesEnabled()))
+    episodes = createEpisodeRecall({
+      ...earlier,
+      store: deps.episodeStore ?? firestoreEpisodeStore,
+    });
   const personaId = deps.personaId ?? 'ferni';
   let peopleGiven = false;
   // FERNI_SELF_RECALL=on: asked about himself, what he told about it (self-recall.ts).
@@ -256,18 +251,17 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
     semanticOn || selfRecall ? TOLD_KEPT : RECALL_LIMIT
   );
   const followThrough = deps.followThrough ?? followThroughOpenerFor(deps.userId);
+  const reasons = createReasonHold(deps.sessionId, deps.userId); // their reasons held on a crisis or hard news
+  const said = (ts: string[]): string[] => ts.map((t) => followThrough.say?.(t) ?? t); // + reason
   const loaded = Promise.all([
-    loadRecallSnapshot(
-      stored?.store ?? deps.store ?? firestoreRecallStore,
-      deps.userId,
-      semanticOn ? FOLLOW_UPS_KEPT : MAX_FOLLOW_UPS
-    ),
+    loadRecallSnapshot(source.store, deps.userId, semanticOn ? FOLLOW_UPS_KEPT : MAX_FOLLOW_UPS),
     ledger,
     followThrough.ready,
   ]).then(([s, told]) => {
     const threads = followThrough.threads() ?? s.followUps;
     snapshot = { ...s, followUps: threads.slice(0, MAX_FOLLOW_UPS) };
     threadsLeft = snapshot.followUps;
+    noteRememberedLosses(deps.sessionId, snapshot); // CONNECTION_NUDGE skips them
     allTold = told;
     ledgerFacts = told
       .slice(0, RECALL_LIMIT)
@@ -288,12 +282,18 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
     for (const t of s.followUps.slice(MAX_FOLLOW_UPS)) laterFollowUps.set(`thread:${t}`, t);
     for (const f of told.slice(RECALL_LIMIT)) laterTold.set(`told:${f.fact}`, f);
     const items = [
-      ...factItems(s.facts, deps.userName, stored),
+      ...source.items(s.facts, deps.userName),
       ...[...laterFollowUps].map(([id, text]) => ({ id, text })),
       ...[...laterTold].map(([id, f]) => ({ id, text: f.fact })),
+      ...sharedBits.items(s.insideJokes ?? []),
     ];
     // The snapshot is usable at once; the index joins when it is embedded.
-    const idx = (index = createSemanticIndex(items, deps.embed, stored?.nearest));
+    const idx = (index = createSemanticIndex(
+      items,
+      deps.embed ?? source.embed,
+      source.nearest,
+      source.options
+    ));
     void idx.ready.then(() =>
       log.info({ items: items.length, ms: Date.now() - started }, 'Recall index ready')
     );
@@ -337,12 +337,16 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       }
       week.heard(text);
       selfSlot.heard(text);
+      reasons.heard(text);
+      sharedBits.heard(text);
       if (!snapshot || !text) return null;
       if (skipsRecall(deps.sessionId, text)) return null; // CRISIS_NO_MEMORY_RECALL
+      if (deps.sessionId) noteRecognition(deps.sessionId, text, snapshot.facts); // MEMORY_RECOGNITION_SOUND
+      const limits = turnLimits(text); // RECALL_ASKED
       index?.observe(text);
       episodes?.observe(text);
       summaryRecall?.observe(text);
-      const semantic = index?.matches() ?? new Map<string, number>();
+      const semantic = index?.matches(sharedBits.others(limits.match)) ?? new Map<string, number>();
       // The first interim of a turn comes before its embedding. Word matches
       // alone then spent the turn's four facts ("work" -> "works long
       // shifts"), and the final transcript's meaning-matched facts found no
@@ -350,15 +354,16 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       // for the meaning unless they name someone; a final transcript never waits.
       const namedOnly = opts.final === false && (index?.awaitingTurn() ?? false);
       const blend = index ? { semantic, now: Date.now(), namedOnly } : undefined;
-      const budget = FACTS_PER_TURN - factsThisTurn;
+      const budget = limits.facts - factsThisTurn;
+      const tokensLeft = limits.tokens - tokensUsed;
       const ranked =
         budget > 0
           ? recallForTurn(
-              stored?.pool(snapshot) ?? snapshot,
+              source.pool(snapshot),
               text,
               surfaced,
               budget,
-              FACTS_PER_ENTITY,
+              (semantic.size > 0 ? source.perEntity : undefined) ?? limits.perEntity,
               entitiesThisTurn,
               blend
             )
@@ -379,10 +384,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
           ? []
           : snapshot.followUps;
       const followUps = [...threadsNow, ...extras.flatMap((id) => laterFollowUps.get(id) ?? [])];
-      // Shared bits come once a call, and only on a turn that touches the line they came from.
-      const matched = jokeOffered ? [] : jokesForTurn(snapshot.insideJokes ?? [], text);
-      const lore = oneJoke ? pickSafeLoreCallback(matched, text) : null;
-      const insideJokes = oneJoke ? (lore ? [lore] : []) : matched;
+      const insideJokes = sharedBits.forTurn(snapshot.insideJokes ?? [], text, index);
       // Ledger arrives with the first note, or with RECALL_BRIDGE only when relevant.
       const tellNow = bridge
         ? !toldOffered &&
@@ -395,10 +397,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       let people: string | null = null;
       if (!peopleGiven && (deps.people ?? recallPeopleEnabled())) {
         peopleGiven = true;
-        people = formatPeople(
-          peopleOf([...snapshot.facts]),
-          formatPets(petsOf([...snapshot.facts]))
-        );
+        people = whoIsWho(snapshot.facts);
       }
       const checkIn = checkInOffered ? null : checkInNote;
       const dateNow = followUpsOffered || checkIn || flagOn('DATES_IN_HELLO') ? null : dates.note();
@@ -432,7 +431,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
           dateNow,
           loopsNow,
           weekNow,
-          formatRecall(shown, followUps, deps.userName, Date.now(), { insideJokes, bridge }),
+          formatRecall(shown, said(followUps), deps.userName, Date.now(), { insideJokes, bridge }),
           opener,
           summary,
           people,
@@ -445,11 +444,11 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
         ]
           .filter(Boolean)
           .join('\n\n') || null;
-      const note = noteWith(facts);
+      const note = reasons.shown(noteWith(facts));
       if (!note && !self) return null;
-      lastPick = { facts, userName: deps.userName, rest: noteWith([]) };
+      lastPick = { facts, userName: deps.userName, rest: reasons.shown(noteWith([])) };
       followUpsOffered = true;
-      if (insideJokes.length > 0) jokeOffered = true;
+      if (insideJokes.length > 0) sharedBits.offered();
       if (told) toldOffered = true;
       threadsLeft = threadsLeft.filter((t) => !threadsNow.includes(t));
       if (checkIn) checkInOffered = true;
@@ -457,7 +456,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       if (dateNow) dates.raised();
       if (loopsNow) loops?.raised();
       if (checkIn || dateNow || greetingAsked || weekNow) week.raised(weekNow !== null);
-      tokensLeft -= factTokens + estimateTokens(extras.map(laterText));
+      tokensUsed += factTokens + estimateTokens(extras.map(laterText));
       for (const id of extras) surfaced.add(id);
       factsThisTurn += facts.length;
       for (const f of facts) {
@@ -471,6 +470,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
           followUps: followUps.length,
           semantic: semantic.size,
           extras: extras.length,
+          bits: insideJokes.length,
           self: self !== null,
           // Which lines came along (ids are in dates-recall's 'Date raised'), never words.
           dates: dateNow ? 1 : 0,
@@ -483,10 +483,11 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
     lastPick: () => lastPick,
     newTurn() {
       turnCounted = false;
+      if (deps.sessionId) newRecognitionTurn(deps.sessionId);
       episodes?.newTurn();
       selfNoteGiven = false;
       factsThisTurn = 0;
-      tokensLeft = RECALL_TOKENS_PER_TURN;
+      tokensUsed = 0;
       entitiesThisTurn.clear();
       index?.newTurn();
       summaryRecall?.newTurn();

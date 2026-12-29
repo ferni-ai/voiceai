@@ -33,12 +33,21 @@ export type CallOutcome = Extract<
 
 /**
  * `callMove`: a "call me" moving an app call to the phone (live-agent-call.ts);
- * `movedFrom`: that app call's conversation id, when it has one.
+ * `movedFrom`: that app call's conversation id, when it has one;
+ * `ownCallMe`: the member's own "call me", set by live-agent-call.ts from its in-code mark only.
  */
 type DispatchTrigger = Pick<ProactiveTrigger, 'kind' | 'reason' | 'sourceId'> & {
   callMove?: boolean;
   movedFrom?: string;
+  ownCallMe?: boolean;
 };
+
+/**
+ * What the action gate sees this dial as: callUser only for their own "call me", the one call
+ * it may ring through a crisis or minor hold (live-safety.ts). Every other self-call is held.
+ */
+const gatedAs = (trigger: DispatchTrigger): string =>
+  trigger.ownCallMe === true ? 'callUser' : 'proactiveSelfCall';
 
 /** The attribute the phone agent sets once its line screen knows who picked up (line-screen.ts). */
 export const ANSWERED_BY = 'ferni.answeredBy';
@@ -102,7 +111,7 @@ export function outcomeOf(error: unknown): CallOutcome {
   return 'failed';
 }
 
-async function livekitSip(): Promise<SipApi> {
+async function livekitSip(toolId: string): Promise<SipApi> {
   const { AgentDispatchClient, RoomServiceClient } = await import('livekit-server-sdk');
   const url = process.env.LIVEKIT_URL ?? '';
   const key = process.env.LIVEKIT_API_KEY ?? '';
@@ -139,7 +148,7 @@ async function livekitSip(): Promise<SipApi> {
             timeout: RING_SECONDS + 10,
           },
         },
-        { toolId: 'callUser' }
+        { toolId }
       );
     },
     async answeredBy(room) {
@@ -187,7 +196,7 @@ export async function placeSelfCall(
   }
   const callId = randomUUID();
   const room = `proactive-${callId}`;
-  const api = sip ?? (await livekitSip());
+  const api = sip ?? (await livekitSip(gatedAs(trigger)));
   try {
     await api.createRoom(room);
     const signed = signDispatch(selfCallDispatch(userId, callId, trigger, personaId), secret);

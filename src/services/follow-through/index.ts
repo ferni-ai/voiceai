@@ -14,11 +14,14 @@ export {
   ASK_ANSWERS,
   ASK_SPACING_MS,
   ASK_TYPES,
+  CHECK_IN_OUTCOMES,
   CLOSE_REASONS,
   EVENT_PRECISIONS,
   VALENCES,
+  WHY_MAX,
   type Ask,
   type AskInput,
+  type CheckInOutcome,
   type CloseReason,
   type FollowUp,
   type FollowUpAction,
@@ -32,6 +35,7 @@ export {
 export type { FollowUpAsker } from './ports.js';
 export { isCallerTimed, isQuietHour, rightMoment, type Moment } from './right-moment.js';
 export { closeFromReply, type ReplyVerdict } from './close-from-reply.js';
+export { checkInOutcome, inBrief, withCheckInAnswer, SAID_MAX } from './check-in-outcome.js';
 export type { FollowUpSources, FollowUpStore, NewFollowUp, SourceItem } from './ports.js';
 export { importFollowUps, type ImportResult } from './import-follow-ups.js';
 export {
@@ -46,6 +50,7 @@ export {
   type OutreachEnd,
   type PromiseJobCounts,
 } from './promise-outcomes.js';
+export { withTheirReason, withoutTheirReasons } from './their-reason.js';
 export { releaseForgotten } from './release-forgotten.js';
 export { closeFromSource } from './close-from-source.js';
 export {

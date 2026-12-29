@@ -4,8 +4,8 @@
  * Proves all four frontier v2 capabilities end-to-end:
  * 1. IVR / DTMF keypad navigation (`pressPhoneKey` -> RFC-4733 `publishDtmf`) & sit-on-hold
  *    detection with instant live human-rep pickup alerts in ChatContext.
- * 2. Cross-call persistent voiceprint sync — enrolling Mom on Call 1 persists her profile
- *    and automatically pre-loads + recognizes her on Call 2 without re-enrollment.
+ * 2. Guest voiceprints last one call: Mom, enrolled on Call 1, is recognized there, is never
+ *    saved, and is a guest again on Call 2, as is a guest saved before that rule.
  * 3. 3+ person live SIP conference mixing (`GROUP_CALL_MULTI_GUEST`) — admits multiple
  *    simultaneous SIP guests and keeps owner-only consent locked until every guest leaves.
  * 4. Mid-call calendar whispers (`MID_CALL_WHISPERS`) — 5-minute heads-up with deduplication
@@ -170,7 +170,7 @@ describe('Human Assistant Frontier v2 E2E', () => {
     cleanupSessionFrontierRuntime(sessionId);
   });
 
-  it('E2E 2: cross-call persistent voiceprint sync remembers Mom automatically on a brand new call', async () => {
+  it('E2E 2: a guest enrolled mid-call is known for that call, never saved, and a guest again on the next', async () => {
     process.env.VOICEPRINT_ROOM_ATTRIBUTION = 'on';
     const rememberDef = groupTools.find((t) => t.id === 'rememberVoiceprint');
     if (!rememberDef) throw new Error('rememberVoiceprint tool missing');
@@ -184,7 +184,7 @@ describe('Human Assistant Frontier v2 E2E', () => {
     mockCompareEmbeddings.mockResolvedValue(0.92);
     mockIdentifyHousehold.mockResolvedValue(null);
 
-    // Call 1: enroll Mom and persist cross-call
+    // Call 1: enroll Mom
     const call1 = {};
     const rel1 = noteLiveSession(call1, 'sess-vp-call1', { name: 'room-vp-1' });
     const det1 = installRoomVoiceprintTracker(call1, 'sess-vp-call1', 'uid-owner-1', process.env);
@@ -201,16 +201,27 @@ describe('Human Assistant Frontier v2 E2E', () => {
       agentId: 'ferni',
       agentDisplayName: 'Ferni',
     }) as { execute: (args: unknown, opts: unknown) => Promise<string> };
-    expect(
-      await tool.execute({ name: 'Mom', relationship: 'mom' }, { ctx: { session: call1 } })
-    ).toContain('Mom');
-    await vi.waitFor(() => {
-      expect(savedMembers.get('uid-owner-1')?.length).toBe(1);
-    });
+    const reply = await tool.execute(
+      { name: 'Mom', relationship: 'mom' },
+      { ctx: { session: call1 } }
+    );
+    expect(reply).toContain('Mom');
+    expect(reply).toContain("won't keep it after");
+    expect(getActiveRoomSpeaker('sess-vp-call1')?.label).toBe('Mom');
+    expect(savedProfiles.size).toBe(0);
+    expect(savedMembers.size).toBe(0);
     det1?.();
     rel1();
 
-    // Call 2: brand new session with zero re-enrollment pre-loads Mom automatically
+    // Call 2: a guest saved before the rule is still in the store, and isn't loaded either
+    savedMembers.set('uid-owner-1', [
+      { userId: 'hh_uid-owner-1_mom', displayName: 'Mom', role: 'adult' },
+    ]);
+    savedProfiles.set('hh_uid-owner-1_mom', {
+      userId: 'hh_uid-owner-1_mom',
+      centroid: [0.8, 0.2, 0.5],
+      embeddingMethod: 'neural',
+    });
     const call2 = {};
     const det2 = installRoomVoiceprintTracker(call2, 'sess-vp-call2', 'uid-owner-1', process.env);
     await new Promise<void>((r) => {
@@ -225,7 +236,7 @@ describe('Human Assistant Frontier v2 E2E', () => {
       });
     }
     await vi.waitFor(() => {
-      expect(getActiveRoomSpeaker('sess-vp-call2')?.label).toBe('Mom');
+      expect(getActiveRoomSpeaker('sess-vp-call2')?.label).toBe('Guest');
     });
     expect(speakerIsAccountOwner('sess-vp-call2')).toBe(false);
     det2?.();

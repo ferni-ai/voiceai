@@ -1,15 +1,12 @@
 /**
  * Progressive Silence Handler & Ambient Music Controls
  *
- * Tracks silence intervals and exposes ambient music play/stop helpers.
+ * Tracks silence intervals and exposes the ambient music stop helper.
  *
  * @module personas/meaningful-silence/handler
  */
 
-import {
-  playAmbientMusic as playAmbient,
-  stopAmbientMusic as stopAmbient,
-} from '../../audio/ambient-music.js';
+import { stopAmbientMusic as stopAmbient } from '../../audio/ambient-music.js';
 import type { PersonaConfig } from '../types.js';
 import { getMeaningfulSilenceResponse } from './response-generator.js';
 import type { SilenceContext, SilenceResponse, SilenceResponseType } from './types.js';
@@ -91,14 +88,6 @@ export class SilenceHandler {
     if (!this.silenceStartTime) return 0;
     return (Date.now() - this.silenceStartTime) / 1000;
   }
-}
-
-/**
- * Play ambient music during extended silence.
- * Returns true if music started playing.
- */
-export async function playAmbientMusicDuringSilence(): Promise<boolean> {
-  return playAmbient();
 }
 
 /**

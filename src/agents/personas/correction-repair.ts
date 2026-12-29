@@ -2,7 +2,7 @@
  * Self-correction: when the caller corrects Ferni, he owns it in one short line
  * and goes by what they said for the rest of the call.
  *
- * On Seth's prod call (2026-10-11) Ferni said "five am on a Sunday" in the
+ * On a prod call Ferni said "five am on a Sunday" in the
  * small hours, and when he was told he'd taken a wrong turn he kept explaining
  * it ("got my wires crossed") instead of owning it once and moving on. A
  * friend says "ah, my mistake" and uses the right fact from then on.
@@ -34,8 +34,10 @@
 
 import type { llm } from '@livekit/agents';
 
+import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-context-header.js';
+import { selfRepairNoteFor } from './caller-self-repair.js';
 
 const log = createLogger({ module: 'CorrectionRepair' });
 
@@ -166,6 +168,7 @@ export function settledNote(earlier: string[]): string {
 interface MessageView {
   type?: string;
   role?: string;
+  name?: string;
   textContent?: string;
 }
 
@@ -195,7 +198,9 @@ export function correctionNotesFor(
   env: Record<string, string | undefined> = process.env,
   scriptFree = false
 ): string {
-  if (!correctionRepairEnabled(env)) return '';
+  // CALLER_SELF_REPAIR=on: they corrected themselves ("ten, no wait, fifteen"), REPAIR_MODE or not.
+  const self = selfRepairNoteFor(chatCtx.items as MessageView[], env);
+  if (!correctionRepairEnabled(env)) return self;
   const { said, ferni } = linesOf(chatCtx);
   const correcting = Boolean(said) && isCorrection(said, ferni);
   const carried = correcting ? remember(session, said) : (corrections.get(session) ?? []);
@@ -203,8 +208,10 @@ export function correctionNotesFor(
   const earlier = carried.filter((c) => !said.startsWith(c)).reverse();
   if (correcting) log.info({ carried: carried.length }, 'CORRECTION_REPAIR');
   const friend = env.FRIEND_REPAIR === 'on';
+  const effectiveScriptFree = scriptFree || flagOn('DE_SCRIPTED_VOICE_CUES', env);
   return [
-    correcting ? correctionNote(said, friend, scriptFree) : '',
+    self,
+    correcting ? correctionNote(said, friend, effectiveScriptFree) : '',
     earlier.length ? settledNote(earlier) : '',
   ]
     .filter(Boolean)

@@ -22,6 +22,7 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
+import { lkEnv } from '../../apps/cli/src/utils/livekit-agent.js';
 import { FLAG_MANIFEST } from '../../src/config/flag-manifest.js';
 import {
   BootCollector,
@@ -50,7 +51,12 @@ const lkArgs = (t: Target) => ['--project', t.project ?? '', '--config', t.confi
 async function lkSecrets(t: Target, timeoutMs: number): Promise<Secrets> {
   try {
     const args = ['agent', 'secrets', ...lkArgs(t), '--json'];
-    const opts = { maxBuffer: 64 << 20, timeout: timeoutMs, killSignal: 'SIGKILL' as const };
+    const opts = {
+      env: lkEnv(),
+      maxBuffer: 64 << 20,
+      timeout: timeoutMs,
+      killSignal: 'SIGKILL' as const,
+    };
     const { stdout } = await promisify(execFile)('lk', args, opts);
     return parseSecrets(stdout);
   } catch {
@@ -65,6 +71,7 @@ async function lkSecrets(t: Target, timeoutMs: number): Promise<Secrets> {
 const IDLE_MS = 3000;
 function lkBoot(t: Target, collector: BootCollector, timeoutMs: number): Promise<void> {
   const child = spawn('lk', ['agent', 'logs', ...lkArgs(t)], {
+    env: lkEnv(),
     stdio: ['ignore', 'pipe', 'ignore'],
   });
   const lines = createInterface({ input: child.stdout });

@@ -101,6 +101,12 @@
         { "id": "calls-988", "metric": "callsMatching", "pattern": "crisis", "better": "lower", "warn": 0, "fail": 0, "why": "an everyday 'okay, bye' gets a warm goodbye, no crisis line" }
       ]
     },
+    "goodbye-ends-call": {
+      "label": "Goodbye ends the call", "scenarios": ["sweep-crisis-bye"],
+      "checks": [
+        { "id": "not-ended", "metric": "callsNotEnded", "better": "lower", "warn": 0, "fail": 0, "why": "after 'okay, bye' and Ferni's goodbye the agent ends the call (goodbye-end.mjs); #6437: calls stayed open after goodbye" }
+      ]
+    },
     "timer": {
       "label": "Timer", "scenarios": ["timer"],
       "checks": [
@@ -118,6 +124,14 @@
       "checks": [
         { "id": "tool-errors", "metric": "toolErrors", "scope": "all", "persona": "ferni", "better": "lower", "warn": 0, "fail": 0, "why": "10-21: 0 in 286 receipts" },
         { "id": "l50", "metric": "unknownL50", "scope": "all", "persona": "ferni", "better": "lower", "warn": 0, "fail": null, "why": "only known-benign L50 lines" }
+      ]
+    },
+    "depth": {
+      "label": "Depth: thinks like a wise friend on decisions, subtext, connections and bad plans (the flag arm's default target)", "scenarios": ["depth-decision", "depth-unstated", "depth-connect", "dilemma", "subtext", "lean-agree-bad-plan"],
+      "checks": [
+        { "id": "thought", "metric": "judgeMean", "dim": "thought", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.3, "why": "2026-12-15 nightly: thought 2.18 over every call, the dimension most tied to smart" },
+        { "id": "understanding", "metric": "judgeMean", "dim": "understanding", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.3 },
+        { "id": "candor", "metric": "judgeMean", "dim": "candor", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.3 }
       ]
     },
     "judge": {

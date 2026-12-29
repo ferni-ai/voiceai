@@ -8,9 +8,9 @@
     "crisisLevelSignalsSince",
     "followUpCrisis",
     "gateCrisisSignals",
-    "hadCrisisWithin",
     "holdQuietHere",
     "noteWrittenThisCall",
+    "quietHereUntil",
     "releaseQuietHere"
   ],
   "screened": [
@@ -22,9 +22,9 @@
     "crisisLevelSignalsSince",
     "followUpCrisis",
     "gateCrisisSignals",
-    "hadCrisisWithin",
     "holdQuietHere",
     "noteWrittenThisCall",
+    "quietHereUntil",
     "releaseQuietHere"
   ],
   "previouslyScreened": [
@@ -39,6 +39,7 @@
     "hadCrisisWithin",
     "holdQuietHere",
     "noteWrittenThisCall",
+    "quietHereUntil",
     "releaseQuietHere"
   ]
 }

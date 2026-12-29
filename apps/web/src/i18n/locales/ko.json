@@ -7908,7 +7908,7 @@
     "purpose": "삶의 목적",
     "hope": "희망",
     "insightMoodHigh": "기분이 꾸준히 좋으셨네요!",
-    "insightMoodMedium": "기분이 안정적이에요. 작은 성취들이 쌓이고 있어요.",
+    "insightMoodMedium": "기분에 오르내림이 있어요. 작은 성취들이 쌓이고 있어요.",
     "insightMoodLow": "최근 며칠은 마음이 조금 무거우셨네요. 괜찮아요, 그럴 수 있어요.",
     "insightEnergyHigh": "에너지가 아주 넘쳐요!",
     "insightEnergyMedium": "균형을 잘 유지하고 있어요.",
@@ -9487,7 +9487,11 @@
     "pushAskDone": "완료했어요. Ferni의 메시지가 이 기기로 와요.",
     "pushAskLater": "괜찮아요. 나중에 설정에서 바꿀 수 있어요.",
     "pushAskHomeScreen": "여기서 Ferni의 메시지를 받으려면 홈 화면에 Ferni를 추가하세요: 공유를 누른 다음 홈 화면에 추가를 누르세요.",
-    "pushAskGotIt": "알겠어요"
+    "pushAskGotIt": "알겠어요",
+    "phoneAskQuestion": "전화할 때 Ferni가 당신인 걸 알아보게 할까요?",
+    "phoneAskHint": "연락처 설정에서 전화번호를 추가하세요. 본인 번호인지 확인하도록 문자로 코드를 보내 드려요.",
+    "phoneAskYes": "내 번호 추가",
+    "phoneAskNotNow": "나중에"
   },
   "moments": {
     "teamUnlockTitle": "{name} 님 만나기",

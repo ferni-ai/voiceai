@@ -534,7 +534,7 @@ function createModal(): void {
             <span class="outreach-schedule-eyebrow">${t('outreachSchedule.eyebrow')}</span>
             <h2 class="outreach-schedule-title" id="outreach-schedule-title">
               ${ICONS.calendar}
-              ${t('outreachSchedule.title')}
+              ${t('menu.items.outreachSchedule')}
             </h2>
           </div>
           <button class="outreach-schedule-close" aria-label="${t('common.close')}">

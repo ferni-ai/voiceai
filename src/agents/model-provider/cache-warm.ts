@@ -29,7 +29,7 @@ import { llmContextCacheEnabled } from '../../config/llm-context-cache-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { getExplicitCacheTarget } from './explicit-cache-llm.js';
 import { prewarmExplicitContextCache } from './explicit-cache-registry.js';
-import { FastLaneLLM, fastLaneZeroToolsEnabled } from './fast-lane.js';
+import { FastLaneLLM, casualDepthOn, fastLaneZeroToolsEnabled } from './fast-lane.js';
 import { prewarmSharedDeclarations } from './gemini-declarations.js';
 import { HedgedLLM } from './hedged-llm.js';
 import {
@@ -255,6 +255,10 @@ export async function warmPromptCache(
       await Promise.all([
         ...fastModels.map(async (m) => warmOne(m, agent, emptyTools, timeoutMs, env)),
         ...mainModels.map(async (m) => warmOne(m, agent, toolCtx, timeoutMs, env)),
+        // CASUAL_DEPTH=on: the main model answers casual turns without tools too.
+        ...(casualDepthOn(env) ? mainModels : []).map(async (m) =>
+          warmOne(m, agent, emptyTools, timeoutMs, env)
+        ),
       ]);
       return toolContent(toolCtx);
     }

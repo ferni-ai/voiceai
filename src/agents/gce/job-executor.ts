@@ -17,6 +17,7 @@ import { pipelineSpanStitcher } from '../../observability/tracing/pipeline-span-
 import { traceCallMemory } from '../shared/call-memory-trace.js';
 import { watchCallLoop } from '../shared/loop-watch.js';
 import { watchTimeToFirstWord } from '../shared/time-to-first-word.js';
+import { installLiveKitToolFactory } from '../../tools/adapters/livekit-tool.js';
 import { runFullVoiceAgentEntry } from '../voice-agent-entry/index.js';
 import { emptyRoomGraceMs } from './empty-room-grace.js';
 import { endRoomWithAgent } from './room-ends-with-agent.js';
@@ -33,6 +34,10 @@ import '../voice-agent-entry/future-letter-register.js';
 import '../voice-agent-entry/returning-caller-register.js';
 // Which sessions may read their own texts with Ferni (readSMS refuses all until this loads).
 import '../voice-agent-entry/sms-owner-register.js';
+// The errand store for the errand tools (ERRANDS; they refuse until this loads).
+import '../voice-agent-entry/errand-store-register.js';
+// The shared phone code step for the phone link tools (PHONE_LINK_BY_VOICE).
+import '../voice-agent-entry/phone-link-register.js';
 // A phone caller's family circle, for identifyUser (nobody is in it until this loads).
 import '../voice-agent-entry/family-circle-register.js';
 // Which sessions may hear about the texts Ferni sent them (CALL_KNOWS_RECENT_TEXTS).
@@ -43,6 +48,11 @@ import '../person-flag-register.js';
 import '../../services/outreach/owner-report-register.js';
 // What a caller asks Ferni to remember, written where recall reads it (REMEMBER_TO_RECALL).
 import '../remembered-fact-store-register.js';
+
+// Domain tools build through the tool factory port (tools/ports/tool-factory.ts). Every process
+// that runs a call loads this module (the worker and each job child), so the LiveKit adapter is
+// installed here, once per process.
+installLiveKitToolFactory();
 
 // ============================================================================
 // TYPES

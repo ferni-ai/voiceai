@@ -10,7 +10,6 @@ import {
   setCallUserPort,
   type CallUserPort,
 } from '../../tools/domains/proactive/outreach/call-user-port.js';
-import { getFirebaseUser } from '../identity/firebase-auth.js';
 import { setEngagementReachPort } from '../engagement/engagement-reach-port.js';
 import { userTimeZone } from '../../utils/caller-time-zone.js';
 import { isValidTimeZone } from '../../utils/time-zone.js';
@@ -21,6 +20,7 @@ import { movingToPhone, type PhoneMove } from './live-agent-call.js';
 import { isSavedQuietNow } from './quiet-hours.js';
 import { escapeXml } from './twilio-ssml.js';
 import { userReach } from './user-reach.js';
+import { verifiedEmailOf } from './verified-email.js';
 import { asCrisisCallMe, asOwnCallMe } from './held-call.js';
 
 /** What Ferni says when a text to the owner was held. */
@@ -46,11 +46,7 @@ export const callUserAdapter: CallUserPort = {
   verifiedPhone: async (userId) =>
     (await userReach(userId, 'voice_call', { standingOptIn: false })).phone,
   // Only an address Firebase verified; a phone: account has none.
-  verifiedEmail: async (userId) => {
-    if (userId.startsWith('phone:')) return undefined;
-    const user = await getFirebaseUser(userId);
-    return user?.emailVerified ? (user.email ?? undefined) : undefined;
-  },
+  verifiedEmail: verifiedEmailOf,
   textOwner: async (userId, body, { askedNow }) => {
     const zone = userTimeZone({ userId });
     if (!askedNow && isValidTimeZone(zone) && isQuietHour(new Date(), zone)) {

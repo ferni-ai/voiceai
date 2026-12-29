@@ -1,7 +1,9 @@
 /**
  * Speaker cues: during a call, show who is talking and that you can cut in.
- * Ferni talking: the avatar glows, plus "Tap to interrupt" when the agent can
- * act on it. You talking: a ring that follows your mic level. Ferni thinking:
+ * Ferni talking: the avatar glows, and when the agent can act on it the avatar
+ * itself becomes a button that stops him. It shows no text on screen (the old
+ * "Tap to interrupt" pill was removed); screen readers still hear that as the
+ * button's name. You talking: a ring that follows your mic level. Ferni thinking:
  * a slow breath, no text. Screen readers hear one polite announcement per
  * settled change of speaker.
  *
@@ -87,7 +89,8 @@ function mount(): Mounted | null {
 
   const button = part('button', 'speaker-cues__interrupt', avatar) as HTMLButtonElement;
   button.type = 'button';
-  button.textContent = t('speakerCues.tapToInterrupt');
+  // No visible text: the whole avatar is the tap target, named for screen readers.
+  button.setAttribute('aria-label', t('speakerCues.tapToInterrupt'));
   button.hidden = true;
   button.addEventListener('click', () => void interrupt());
 

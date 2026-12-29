@@ -226,11 +226,7 @@ interface InitiateOutboundCallParams {
   callId: string;
   schedule: FamilyCheckinSchedule;
   identity: Awaited<ReturnType<typeof getSponsoredIdentity>>;
-  context: Awaited<
-    ReturnType<
-      typeof import('../../intelligence/context-builders/family/family-wellbeing-context.js').buildFamilyCheckinContext
-    >
-  >;
+  context: { sponsorName: string };
   systemPrompt: string;
   openingLine: string;
 }
@@ -336,8 +332,8 @@ async function initiateViaLiveKitSip(
     });
 
     // 3. Initiate the SIP call to the family member's phone via ActionGate
-    const cleanPhone = schedule.phoneNumber.replace(/\D/g, '');
-    const e164Phone = cleanPhone.startsWith('1') ? `+${cleanPhone}` : `+1${cleanPhone}`;
+    const dial = checkDialableNumber(schedule.phoneNumber); // never a foreign number as +1
+    if (!dial.ok) throw new Error(`Not calling: ${dial.reason}`);
 
     const { dialGatedSipParticipant } = await import('../gated-outbound.js');
     const sipParticipant = await dialGatedSipParticipant(
@@ -346,7 +342,7 @@ async function initiateViaLiveKitSip(
         livekitApiKey,
         livekitApiSecret,
         trunkId: sipTrunkId,
-        phone: e164Phone,
+        phone: dial.e164,
         roomName,
         userId: schedule.sponsorUserId,
         options: {
@@ -392,15 +388,14 @@ async function initiateViaTwilio(
       `${webhookBaseUrl}/api/family-checkin/response/${callId}`
     );
 
-    // Normalize phone number
-    const cleanPhone = schedule.phoneNumber.replace(/\D/g, '');
-    const e164Phone = cleanPhone.startsWith('1') ? `+${cleanPhone}` : `+1${cleanPhone}`;
+    const dial = checkDialableNumber(schedule.phoneNumber); // never a foreign number as +1
+    if (!dial.ok) throw new Error(`Not calling: ${dial.reason}`);
 
     // Make the Twilio call via ActionGate
     const { initiateGatedTwilioCall } = await import('../gated-outbound.js');
     const callRes = await initiateGatedTwilioCall(
       {
-        to: e164Phone,
+        to: dial.e164,
         twiml,
         credentials: { accountSid: twilioSid, authToken: twilioToken, phoneNumber: twilioPhone },
         userId: schedule.sponsorUserId,

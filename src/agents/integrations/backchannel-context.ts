@@ -14,6 +14,8 @@
  * @module agents/integrations/backchannel-context
  */
 
+import { flagOn, type Env } from '../../config/env-flag.js';
+
 export type BackchannelContext =
   'bad_news' | 'tender' | 'surprise' | 'funny' | 'agreement' | 'narrative';
 
@@ -198,8 +200,67 @@ export const REACTIONS: Readonly<Record<BackchannelContext, readonly string[]>> 
   narrative: ['Mm-hmm', 'Mhm'],
 };
 
+/**
+ * Persona-distinct contextual pools (LIVING_BACKCHANNEL_V2=on).
+ * Every phrase belongs to `backchannelsFor(personaId)` in reaction-clips.ts so
+ * every clip is pre-rendered and cached for that voice.
+ */
+const PERSONA_CONTEXTUAL_REACTIONS: Readonly<
+  Record<string, Readonly<Record<BackchannelContext, readonly string[]>>>
+> = {
+  ferni: {
+    bad_news: ['Oh no', 'Oof', 'I hear you', 'Mm'],
+    tender: ['Aw', 'I hear you', 'Mm'],
+    surprise: ['Whoa', 'No way', 'Oh'],
+    funny: ['Ha'],
+    agreement: ['Yeah', 'Right'],
+    narrative: ['Mm-hmm', 'Mhm', 'Mm'],
+  },
+  'maya-santos': {
+    bad_news: ['I hear you', 'Oh no', 'Mm'],
+    tender: ['Aw', 'I hear you', 'Mm'],
+    surprise: ['Oh', 'Whoa', 'No way'],
+    funny: ['Ha'],
+    agreement: ['Okay', 'Yeah', 'Mhm'],
+    narrative: ['Mhm', 'Okay', 'Mm-hmm'],
+  },
+  'peter-john': {
+    bad_news: ['Oh no', 'Oof', 'Mm'],
+    tender: ['Mm', 'Aw'],
+    surprise: ['Oh!', 'Interesting', 'Oh'],
+    funny: ['Ha'],
+    agreement: ['Right', 'Okay', 'Yeah'],
+    narrative: ['Interesting', 'Okay', 'Mm-hmm'],
+  },
+  'alex-chen': {
+    bad_news: ['Oof', 'Oh no', 'Mm'],
+    tender: ['Mm', 'I see'],
+    surprise: ['Whoa', 'Oh', 'No way'],
+    funny: ['Ha'],
+    agreement: ['Got it', 'Right', 'Okay'],
+    narrative: ['Got it', 'I see', 'Okay'],
+  },
+  'jordan-taylor': {
+    bad_news: ['Oh no', 'Oof', 'Mm'],
+    tender: ['Aw', 'Mm'],
+    surprise: ['Oh!', 'No way', 'Whoa'],
+    funny: ['Ha'],
+    agreement: ['Yes!', 'Yeah', 'Right'],
+    narrative: ['Uh-huh', 'Mhm', 'Mm-hmm'],
+  },
+  'nayan-patel': {
+    bad_news: ['Ah', 'Oh no', 'Mm'],
+    tender: ['Mm', 'Ah'],
+    surprise: ['Ah', 'Oh', 'Whoa'],
+    funny: ['Ha'],
+    agreement: ['Indeed', 'Yes', 'I see'],
+    narrative: ['I see', 'Yes', 'Mm'],
+  },
+};
+
 /** In an emotional moment only these: a "whoa" or "ha" there jars. */
 const SOFT = new Set(['Mm', 'Mhm', 'Mm-hmm', 'Aw']);
+const SOFT_V2 = new Set(['Mm', 'Mhm', 'Mm-hmm', 'Aw', 'I hear you', 'I see', 'Ah']);
 
 function words(text: string): string[] {
   return text
@@ -239,11 +300,19 @@ export function pickContextualBackchannel(
   partialTranscript: string,
   emotional: boolean,
   last: string | null,
-  random: () => number = Math.random
+  random: () => number = Math.random,
+  personaId?: string,
+  env: Env = process.env
 ): string | null {
   const category = classifyBackchannelContext(partialTranscript);
   if (category === null) return null;
-  const pool = REACTIONS[category].filter((p) => p !== last && (!emotional || SOFT.has(p)));
+  const v2 = flagOn('LIVING_BACKCHANNEL_V2', env);
+  const rawPool =
+    v2 && personaId && PERSONA_CONTEXTUAL_REACTIONS[personaId]
+      ? PERSONA_CONTEXTUAL_REACTIONS[personaId][category]
+      : REACTIONS[category];
+  const softAllowed = v2 ? SOFT_V2 : SOFT;
+  const pool = rawPool.filter((p) => p !== last && (!emotional || softAllowed.has(p)));
   if (pool.length === 0) return null;
   return pool[Math.floor(random() * pool.length)] ?? pool[0];
 }

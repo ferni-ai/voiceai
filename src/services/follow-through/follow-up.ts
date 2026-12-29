@@ -84,7 +84,15 @@ export interface FollowUp {
   readonly snoozedUntil?: string;
   /** Spacing and backoff after an answer: not asked again before this instant. */
   readonly nextEligibleAt?: string;
+  /**
+   * The caller's own reason for it, in their words (FOLLOW_THROUGH_REASONS): copied from their
+   * turn by the commitment judge, or a decision's logged rationale. At most WHY_MAX chars.
+   */
+  readonly why?: string;
 }
+
+/** Longest reason a follow-up keeps. */
+export const WHY_MAX = 140;
 
 export const EVENT_PRECISIONS = ['time', 'day', 'week', 'none'] as const;
 export type EventPrecision = (typeof EVENT_PRECISIONS)[number];
@@ -107,6 +115,9 @@ export const ASK_ANSWERS = [
   'none',
 ] as const;
 export type AskAnswer = (typeof ASK_ANSWERS)[number];
+/** Whether the promised thing happened, read from the caller's answer at a check-in. */
+export const CHECK_IN_OUTCOMES = ['kept', 'partly', 'not-yet'] as const;
+export type CheckInOutcome = (typeof CHECK_IN_OUTCOMES)[number];
 export const VALENCES = ['good', 'bad', 'mixed'] as const;
 export type Valence = (typeof VALENCES)[number];
 
@@ -129,6 +140,10 @@ export interface Ask {
   readonly valence?: Valence;
   readonly answeredAt?: string;
   readonly by?: 'live' | 'llm';
+  /** LIFE_OUTCOME_LEDGER: kept, partly or not yet (check-in-outcome.ts). */
+  readonly outcome?: CheckInOutcome;
+  /** Their answer in brief: contact details blanked, at most SAID_MAX chars. */
+  readonly said?: string;
 }
 
 /**

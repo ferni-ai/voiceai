@@ -7908,7 +7908,7 @@
     "purpose": "Sinn",
     "hope": "Hoffnung",
     "insightMoodHigh": "Deine Stimmung war durchgehend positiv!",
-    "insightMoodMedium": "Deine Stimmung ist stabil. Kleine Erfolge summieren sich.",
+    "insightMoodMedium": "Mal besser, mal schlechter. Kleine Erfolge summieren sich.",
     "insightMoodLow": "Einige schwerere Tage in letzter Zeit. Das ist völlig okay.",
     "insightEnergyHigh": "Dein Energielevel ist stark!",
     "insightEnergyMedium": "Die Balance halten.",
@@ -8172,6 +8172,7 @@
     }
   },
   "commandPalette": {
+    "noMatches": "Noch keine Treffer",
     "commands": {
       "callFerni": {
         "label": "Mit Ferni sprechen",
@@ -9487,7 +9488,11 @@
     "pushAskDone": "Erledigt. Nachrichten von Ferni kommen auf dieses Gerät.",
     "pushAskLater": "Kein Problem. Du kannst das später in den Einstellungen ändern.",
     "pushAskHomeScreen": "Um hier Nachrichten von Ferni zu bekommen, füge Ferni zum Home-Bildschirm hinzu: Tippe auf Teilen, dann auf Zum Home-Bildschirm.",
-    "pushAskGotIt": "Verstanden"
+    "pushAskGotIt": "Verstanden",
+    "phoneAskQuestion": "Soll Ferni wissen, dass du es bist, wenn du anrufst?",
+    "phoneAskHint": "Füg deine Telefonnummer in den Kontakteinstellungen hinzu. Wir schicken dir einen Code per SMS, um zu bestätigen, dass sie dir gehört.",
+    "phoneAskYes": "Nummer hinzufügen",
+    "phoneAskNotNow": "Nicht jetzt"
   },
   "moments": {
     "teamUnlockTitle": "Lerne {name} kennen",

@@ -58,6 +58,6 @@ export interface VoiceConsentStore {
   releaseClone: (uid: string, id: string) => Promise<void>;
   /** Drops the reader's speaker print once the clone exists: it is kept no longer than that. */
   forgetReaderPrint: (uid: string, id: string) => Promise<void>;
-  /** Deletes every consent made for `agentId` (statement, transcript, speaker print). */
+  /** Deletes the agent's own consents for `agentId`; voiceprint (purpose) consents are the person's and stay. */
   eraseForAgent: (uid: string, agentId: string) => Promise<number>;
 }

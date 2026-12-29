@@ -29,6 +29,7 @@ import {
   type SemanticIntelligenceInjectionResult,
 } from '../injection-builders/index.js';
 import { buildLiveSuperhumanInjections } from '../live-superhuman-injections.js';
+import { spendSurfacedRecall } from '../live-superhuman-reads.js';
 import type { BuilderName } from '../topic-builder-filter.js';
 import {
   collectTieredInjectionResults,
@@ -174,7 +175,7 @@ function runTier2Builders(params: TieredBuildersParams) {
           IMPORTANT_TIMEOUT_MS,
           SUPERHUMAN_FALLBACK,
           'live-superhuman'
-        ),
+        ).then(async (result) => spendSurfacedRecall(result, services.sessionId)),
       SUPERHUMAN_FALLBACK
     ),
     withTimeout(

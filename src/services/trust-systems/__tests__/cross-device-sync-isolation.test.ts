@@ -4,6 +4,9 @@ const batchWrites: Array<{ path: string; data: unknown }> = [];
 const commitMock = vi.fn(async () => {});
 
 vi.mock('../../../utils/firebase-admin-app.js', () => ({
+  FieldValue: {
+    serverTimestamp: () => 'SERVER_TIMESTAMP',
+  },
   getAdminFirestore: () => ({
     collection: (col: string) => ({
       doc: (uid: string) => ({

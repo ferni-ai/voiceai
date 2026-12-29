@@ -60,9 +60,7 @@ describe('the tool executors run only behind the signed-in chat route', () => {
   it("a semantic tool's delegateTo: 'scheduling-executor' is still not routed anywhere", () => {
     const named = matching(/['"]scheduling-executor['"]/);
     expect(named).toEqual(['tools/semantic-router/tool-definitions/telephony.semantic.ts']);
-    // The one reader of delegateTo turns it into an error, never a dispatch
-    expect(matching(/\.delegateTo\b/)).toEqual(['tools/semantic-router/integration/transcript-integration.ts']); // prettier-ignore
-    const reader = read('tools/semantic-router/integration/transcript-integration.ts');
-    expect(reader).toMatch(/if \(result\.delegateTo && !result\.naturalResponse\) \{[\s\S]{0,400}?success: false/); // prettier-ignore
+    // Nothing reads delegateTo, so it can never become a dispatch
+    expect(matching(/\.delegateTo\b/)).toEqual([]);
   });
 });

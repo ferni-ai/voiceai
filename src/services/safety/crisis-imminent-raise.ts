@@ -47,6 +47,8 @@ export interface CrisisRaise {
   imminent: readonly RegExp[];
   /** Words that read as the caller's own explicit crisis, not imminent. */
   explicit: readonly RegExp[];
+  /** Words that read as the caller's own passive ideation: guidance, never the script on words alone. */
+  passive?: readonly RegExp[];
   /** Whether the words around one match set it aside: negated, past, a joke, someone else's. */
   softened: (text: string, start: number, end: number) => boolean;
   /** The language the set's words are in, when the read names none. */
@@ -76,7 +78,7 @@ function standing(text: string, patterns: readonly RegExp[], raise: CrisisRaise)
 
 /**
  * The score with the caller's own crisis added when a set that is on reads standing in the text,
- * imminent before explicit. Otherwise the score as it was.
+ * imminent before explicit before passive (the strongest standing read across the sets). Otherwise the score as it was.
  */
 export function raiseOwnCrisis<T extends RaisableScore>(
   text: string,
@@ -84,23 +86,33 @@ export function raiseOwnCrisis<T extends RaisableScore>(
   raises: readonly CrisisRaise[],
   env: Env = process.env
 ): T {
-  let raised: { raise: CrisisRaise; imminent: boolean } | undefined;
+  let raised: { raise: CrisisRaise; level: 'imminent' | 'explicit' | 'passive' } | undefined;
+  const rank = { imminent: 3, explicit: 2, passive: 1 } as const;
   for (const raise of raises) {
     if (!flagOn(raise.flag, env)) continue;
-    if (standing(text, raise.imminent, raise)) raised = { raise, imminent: true };
-    else if (!raised && standing(text, raise.explicit, raise)) raised = { raise, imminent: false };
-    if (raised?.imminent) break;
+    const level = standing(text, raise.imminent, raise)
+      ? 'imminent'
+      : standing(text, raise.explicit, raise)
+        ? 'explicit'
+        : raise.passive && standing(text, raise.passive, raise)
+          ? 'passive'
+          : undefined;
+    if (level && (!raised || rank[level] > rank[raised.level])) raised = { raise, level };
+    if (raised?.level === 'imminent') break;
   }
   if (!raised) return score;
   const indicators = [...score.indicators];
-  const tags = raised.imminent
-    ? ['explicit_crisis_language', 'imminent_danger']
-    : ['explicit_crisis_language'];
+  const tags = {
+    imminent: ['explicit_crisis_language', 'imminent_danger'],
+    explicit: ['explicit_crisis_language'],
+    passive: ['passive_ideation'],
+  }[raised.level];
   for (const tag of tags) if (!indicators.includes(tag)) indicators.push(tag);
+  const floor = raised.level === 'passive' ? SEVERITY.passive : SEVERITY.explicit;
   const ownImminent = score.subject === 'self' && score.indicators.includes('imminent_danger');
   return {
     ...score,
-    severity: Math.max(score.severity, SEVERITY.explicit),
+    severity: Math.max(score.severity, floor),
     indicators,
     subject: 'self',
     hardSelf: true,

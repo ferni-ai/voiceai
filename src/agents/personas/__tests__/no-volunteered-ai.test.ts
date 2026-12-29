@@ -23,7 +23,6 @@ const CODE_PROMPTS = [
   'agents/model-provider/openai-realtime.ts',
   'agents/personas/turn-shape.ts',
   'agents/shared/tool-executors/information-executor.ts',
-  'intelligence/context-builders/safety/principal-alignment.ts',
   'intelligence/tracking/humor.ts',
   'personas/base-identity.ts',
   'personas/greetings.ts',

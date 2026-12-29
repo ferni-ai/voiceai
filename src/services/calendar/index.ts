@@ -158,9 +158,8 @@ export async function isConnected(userId: string): Promise<boolean> {
 // LEGACY EXPORTS (for gradual migration)
 // ============================================================================
 
-// Re-export the old calendar-service functions for gradual migration
-// These will be deprecated once all tools are updated
-export { formatEventForSpeech, formatDayOverviewForSpeech } from './calendar-service.js';
+// Pure speech formatters extracted from calendar-service.ts (zero I/O, no ActionGate bypass)
+export { formatEventForSpeech, formatDayOverviewForSpeech } from './calendar-speech-format.js';
 
 // Encapsulated public type re-exports
 export type { CalendarPractice } from './practice-calendar.js';

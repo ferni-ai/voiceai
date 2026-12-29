@@ -13,7 +13,7 @@
 
 import type { Env } from '../../config/env-flag.js';
 import { getGenerativeModel } from '../../config/generative-model.js';
-import { getPersonaDisplayName } from '../../personas/voice-registry.js';
+import { getPersonaDisplayName } from '../../personas/identity/index.js';
 import { getArrivingBanter, getHandoffBanter } from '../../services/team-engagement/banter.js';
 import { characterOf } from '../../speech/direction/cue-say.js';
 import { directLine, type Actor } from '../../speech/direction/director.js';
@@ -131,12 +131,14 @@ const textOf = (i: HistoryItem): string =>
 
 /**
  * The talk so far and what the outgoing persona had recalled, from its session's
- * history (or chat context): the last `maxTurns` caller and persona lines, and the
+ * history (or chat context): the last `maxTurns` caller and persona lines, each cut to
+ * `maxChars` (Infinity for either: all of it), and the
  * "- who: what = value" lines of its recall notes ([WHAT YOU REMEMBER ABOUT …]).
  */
 export function readConversation(
   session: unknown,
-  maxTurns = 10
+  maxTurns = 10,
+  maxChars = 300
 ): { turns: BriefTurn[]; remembered: string[] } {
   const s = session as {
     history?: { items?: HistoryItem[] };
@@ -152,7 +154,10 @@ export function readConversation(
       .trim();
     if (!text) continue;
     if (item.role === 'user' || item.role === 'assistant') {
-      turns.push({ speaker: item.role === 'user' ? 'caller' : 'persona', text: clip(text, 300) });
+      turns.push({
+        speaker: item.role === 'user' ? 'caller' : 'persona',
+        text: clip(text, maxChars),
+      });
     } else if (item.role === 'system' && text.startsWith('[WHAT YOU REMEMBER')) {
       for (const line of text.split('\n')) {
         if (line.startsWith('- ')) remembered.push(clip(line.slice(2), 120));

@@ -8093,7 +8093,7 @@
     "purpose": "الغاية",
     "hope": "الأمل",
     "insightMoodHigh": "المزاج إيجابي ومستقر باستمرار!",
-    "insightMoodMedium": "المزاج مستقر. الإنجازات الصغيرة تتراكم لتصنع فارقاً.",
+    "insightMoodMedium": "بعض التقلبات. الإنجازات الصغيرة تتراكم لتصنع فارقاً.",
     "insightMoodLow": "بعض الأيام كانت ثقيلة مؤخراً. لا بأس في ذلك.",
     "insightEnergyHigh": "مستويات الطاقة قوية!",
     "insightEnergyMedium": "الحفاظ على التوازن مستمر.",
@@ -9804,7 +9804,11 @@
     "pushAskDone": "تم. ستصل رسائل Ferni إلى هذا الجهاز.",
     "pushAskLater": "لا مشكلة. يمكنك تغيير ذلك من الإعدادات لاحقًا.",
     "pushAskHomeScreen": "لتصلك رسائل Ferni هنا، أضف Ferni إلى الشاشة الرئيسية: اضغط مشاركة، ثم إضافة إلى الشاشة الرئيسية.",
-    "pushAskGotIt": "حسنًا"
+    "pushAskGotIt": "حسنًا",
+    "phoneAskQuestion": "هل تريد أن يعرف Ferni أنك أنت عندما تتصل؟",
+    "phoneAskHint": "أضف رقم هاتفك في إعدادات التواصل. سنرسل لك رمزًا في رسالة نصية لنتأكد أنه رقمك.",
+    "phoneAskYes": "أضف رقمي",
+    "phoneAskNotNow": "ليس الآن"
   },
   "moments": {
     "teamUnlockTitle": "تعرف على {name}",

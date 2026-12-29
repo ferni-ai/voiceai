@@ -15,8 +15,9 @@ import { getBundleSearchPaths } from '../../personas/bundles/loader.js';
 import { getPersonaDisplayName } from '../../personas/voice-registry.js';
 import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { crisisDecidedOn } from '../safety/crisis-gate-signal.js';
+import { crisisDecidedOn, crisisVerdictPending } from '../safety/crisis-gate-signal.js';
 import { arrivalLine, departureLine, readConversation } from './handoff-brief.js';
+import { clearRolesOn } from './handoff-desk.js';
 
 const log = createLogger({ module: 'FamilyTable' });
 
@@ -69,9 +70,18 @@ const HEAVY_MOOD =
 const URGENT =
   /\b(?:right now|right away|asap|hurry|urgent|urgently|emergency|immediately|quick|quickly|now please)\b/i;
 
-/** Why this handoff gets a plain line, or undefined when a fond one fits. */
-function heavyHandoff(session: unknown, said: string[], mood?: string): string | undefined {
+/**
+ * Why this handoff gets a plain line, or undefined when a fond one fits. With `orHeld`, a reply
+ * still held for a crisis read counts too, as it may come back as one.
+ */
+export function heavyHandoff(
+  session: unknown,
+  said: string[],
+  mood?: string,
+  { orHeld = false } = {}
+): string | undefined {
   if (crisisDecidedOn(session)) return 'crisis';
+  if (orHeld && crisisVerdictPending(session as object) !== null) return 'crisis read out';
   if (HEAVY_MOOD.test(mood?.trim() ?? '')) return 'mood';
   if (isHeavyMoment(said)) return 'heavy';
   return URGENT.test(said.at(-1) ?? '') ? 'urgent' : undefined;
@@ -124,7 +134,8 @@ export function familyArrival(
   const fond = call.pending === pair;
   call.pending = undefined;
   const back = familyLines(to).back[from];
-  if (!fond || !back || call.answered.has(pair)) return line;
+  // HANDOFF_CLEAR_ROLES: `from` has left the call, so a word back to them answers no one
+  if (!fond || !back || call.answered.has(pair) || clearRolesOn(env)) return line;
   call.answered.add(pair);
   return `${back} ${line}`;
 }

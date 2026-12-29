@@ -39,6 +39,7 @@ import {
   hasActiveMindPacedBridge,
   installNonBlockingToolsAndBridge,
 } from '../non-blocking-wiring.js';
+import { SPONTANEOUS_VOICE_BANKS } from '../../../../speech/spontaneous/domain/persona-banks.js';
 
 describe('Mind-Paced Speaking Bridge, Cascade/ToolWait Coordination & Zero-PII Logging', () => {
   beforeEach(() => {
@@ -231,5 +232,63 @@ describe('Mind-Paced Speaking Bridge, Cascade/ToolWait Coordination & Zero-PII L
     for (const token of Object.values(pii)) {
       expect(serialized, `PII token leaked in logs: ${token}`).not.toContain(token);
     }
+  });
+});
+
+/** Main's first bridge line (CONVFILL_PHRASES[0]), pinned: what a grave call keeps hearing. */
+const MAIN_FIRST_BRIDGE = 'Got it — let me walk through that with you.';
+
+describe('MindPacedBridge with HUMAN_SPONTANEOUS_SPEECH', () => {
+  /** The installed bridge's first turn line on a session whose history holds `callerTurns`. */
+  function firstInstalledLine(callerTurns: string[]): string {
+    const session = Object.assign(new EventEmitter(), {
+      history: {
+        items: callerTurns.map((t) => ({ type: 'message', role: 'user', textContent: t })),
+      },
+    });
+    const cleanups: Array<() => void> = [];
+    const installed = installNonBlockingToolsAndBridge({
+      session,
+      sessionId: 'mp-spontaneous-install',
+      cleanupFunctions: cleanups,
+      env: { MIND_PACED_SPEAKING_BRIDGE: 'on', HUMAN_SPONTANEOUS_SPEECH: 'on' },
+    });
+    const bridge = installed?.bridge;
+    if (bridge === undefined || bridge === null)
+      throw new Error('the flag-on install built no bridge');
+    const line = bridge.beginTurnArticulation({ turnNumber: 1 }).utterance;
+    cleanups.forEach((fn) => fn());
+    return line;
+  }
+
+  it("flag off keeps main's line; flag on speaks the persona's bridges without a repeat", () => {
+    const off = new MindPacedBridge({
+      sessionId: 'mp-off',
+      personaId: 'alex-chen',
+      env: { HUMAN_SPONTANEOUS_SPEECH: 'off' },
+    });
+    expect(off.beginTurnArticulation({ turnNumber: 1 }).utterance).toBe(MAIN_FIRST_BRIDGE);
+
+    const on = new MindPacedBridge({
+      sessionId: 'mp-on',
+      personaId: 'alex-chen',
+      env: { HUMAN_SPONTANEOUS_SPEECH: 'on' },
+    });
+    const first = on.beginTurnArticulation({ turnNumber: 1 }).utterance;
+    const second = on.beginTurnArticulation({ turnNumber: 2 }).utterance;
+    expect(first).not.toBe(second);
+    for (const line of [first, second]) {
+      expect(SPONTANEOUS_VOICE_BANKS['alex-chen'].mind_paced_bridge).toContain(line);
+    }
+    on.dispose();
+  });
+
+  it("installed, flag on, a light call: the persona bridge, not main's line", () => {
+    const line = firstInstalledLine(['can you check my calendar']);
+    expect(SPONTANEOUS_VOICE_BANKS.ferni.mind_paced_bridge).toContain(line);
+  });
+
+  it("installed, flag on, hard news on the call: main's bridge line, never a filler", () => {
+    expect(firstInstalledLine(['my dad died last week'])).toBe(MAIN_FIRST_BRIDGE);
   });
 });

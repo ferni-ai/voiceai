@@ -4834,6 +4834,13 @@ a:focus-visible {
   outline: none;
 }
 
+/* The skip link sits on --color-ferni-green in both themes, so its text stays
+   light in both (6.35:1). This outranks dark-mode-pages.css, whose dark text
+   is for the lightened accent on base layouts. */
+:root .skip-link {
+  color: white;
+}
+
 /* ============================================
    ENHANCED TEAM CARD HOVER (Luxo Jr. style)
    ============================================ */

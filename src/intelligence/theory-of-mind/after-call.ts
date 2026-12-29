@@ -8,6 +8,7 @@
  * @module intelligence/theory-of-mind/after-call
  */
 
+import { flagOn } from '../../config/env-flag.js';
 import { withTimeout } from '../../utils/async.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { type CallSummaryView, type CallTurn, parseReading, readingPrompt } from './extract.js';
@@ -25,6 +26,13 @@ const log = createLogger({ module: 'TheoryOfMind' });
 
 export function theoryOfMindMode(env: Record<string, string | undefined> = process.env): boolean {
   return env.THEORY_OF_MIND === 'on';
+}
+
+/** MIND_NOTE_PREDICTION: readings carry what sets a pattern off and what follows (prediction-note.ts). */
+export function mindNotePredictionMode(
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  return flagOn('MIND_NOTE_PREDICTION', env);
 }
 
 /** Too little of the caller to read anything from. */
@@ -68,8 +76,10 @@ async function update(input: AfterCallInput, deps: AfterCallDeps): Promise<MindM
   }
   const stored = (await store.load(input.userId)) ?? emptyMindModel(input.userId, now);
   const model = withoutForgotten(stored, forgotten);
-  const raw = await (deps.llm ?? defaultLlm)(readingPrompt(input.turns, input.summary, model));
-  const reading = parseReading(raw);
+  const predictions = mindNotePredictionMode(deps.env);
+  const prompt = readingPrompt(input.turns, input.summary, model, { predictions });
+  const raw = await (deps.llm ?? defaultLlm)(prompt);
+  const reading = parseReading(raw, { predictions });
   if (!reading) {
     log.warn({ sessionId: input.sessionId }, 'Theory of mind: no usable reading');
     return null;

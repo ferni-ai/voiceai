@@ -84,7 +84,7 @@ export function isSingleWriterRow(d: Record<string, unknown>): boolean {
 
 /** All a row says about whom and what: a resolved statement may not name the person. */
 export function judgedRowText(d: Record<string, unknown>): string {
-  return [d.statement, d.summary, d.quote, d.person, d.personInvolved]
+  return [d.statement, d.summary, d.quote, d.person, d.personInvolved, d.why]
     .filter((x): x is string => typeof x === 'string')
     .join(' ');
 }

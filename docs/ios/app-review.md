@@ -65,7 +65,7 @@ notes as a one-time link, never in this repository.
 |---|---|---|
 | Coming back | Home, after time away | After 20 minutes away the last call's goodbye clears; after 8 hours Ferni wakes as the app opens. The greeting and the room's light follow the clock. With `GET /api/home` (server route in review), Home asks about one light thread from last time ("How's the interview on Thursday going?") and may show a note from Ferni with Talk about this; without it, the time-of-day greeting. No server flag hides UI. |
 | Touch Ferni | Home, tap Ferni at rest | He dents where touched, glances at the finger and lights up, with one soft tap in the hand. After a quiet 20 s at rest a firefly may wander by, once. Not in a call (there, a tap while Ferni speaks interrupts). Reduce Motion: a glance and a blink only. |
-| Talk to Ferni (a voice call) | Home, the Talk button | The first time, the consent screen comes first. It names the processors (Google, Anthropic, Cartesia, LiveKit). |
+| Talk to Ferni (a voice call) | Home, the Talk button | The first time, the consent screen comes first. It names the processors (Google, Anthropic, OpenAI (fallback), Cartesia, LiveKit). |
 | Microphone permission | First call | "Ferni listens only while you're talking together, so you can talk out loud." Denied: Home explains and offers Open Settings. |
 | The call on the system | During a call | LiveCommunicationKit shows the call on the Lock Screen and in the system call UI. AirPods mute and the Lock Screen's end button work. |
 | Live Activity and Dynamic Island | During a call | Who's talking, call time and an End button. |
@@ -75,9 +75,9 @@ notes as a one-time link, never in this repository.
 | Help now | More (in a call), Settings, then Help, or long-press the app icon: Get help now | Call or text 988; outside the US, findahelpline.com. The quick action is static, so it works even when Ferni can't connect. |
 | Teammates | Home, the team row (iPad: sidebar, then Team) | Choose who answers next. Locked teammates say why. |
 | The family table | During a call, when Ferni brings in a teammate | The teammate peeks in, they greet and swap, and the room light changes. |
-| "I'll remember" | Home, after a call | Up to three things Ferni kept, each with Forget. |
+| "I'll remember" | Home, after a call | Up to three things Ferni kept, each with Not quite (correct or remove) and Forget. |
 | Your next step | Home, after a call where you said you'd do something | The step in your words with its time. Add to Calendar opens the system's event sheet (EventKitUI; no calendar permission is asked, and the app can't read the calendar). Share opens the share sheet for Reminders, Things, Todoist or anything else. Needs the review account to have said something it will do. |
-| What Ferni remembers | Settings, then What Ferni remembers (iPad: sidebar) | View and forget memories. |
+| What Ferni remembers | Settings, then What Ferni remembers (iPad: sidebar) | View, correct, and forget memories. Optional Face ID / Touch ID / passcode lock in Settings; unlocks cleanly if device passcode is later removed. |
 | Account and Sign in with Apple | Settings, then Account | Links the anonymous account to an Apple ID. |
 | Delete account (5.1.1(v)) | Settings, then Delete account | Deletes the account and its data on the server, and revokes Sign in with Apple. The revoke needs PR #2004. |
 | Withdraw consent | Settings, then Privacy | Ferni asks again before the next call. |

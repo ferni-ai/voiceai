@@ -5,6 +5,7 @@ import { DURATION, EASING, STAGGER, prefersReducedMotion } from '../config/anima
 import { createEmptyState } from './components/empty-state.js';
 import {
   escapeHistoryHtml,
+  favoriteToShow,
   formatHistoryDuration,
   HISTORY_DETAIL_STYLES,
   renderExpandedSessionDetails,
@@ -15,7 +16,6 @@ import {
 } from './conversation-history-detail.js';
 
 export type { ConversationHistoryData, ConversationSession, ConversationSessionDetail };
-
 export interface ConversationHistoryUICallbacks {
   onClose?: () => void;
   onSessionClick?: (sessionId: string) => void | Promise<ConversationSessionDetail | null | undefined>;
@@ -240,7 +240,7 @@ class ConversationHistoryUI {
           </div>
         </div>
 
-        ${data.favoritePersona ? `
+        ${favoriteToShow(data) ? `
           <div class="history__favorite-persona">
             <span class="history__favorite-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -249,14 +249,14 @@ class ConversationHistoryUI {
             </span>
             <span class="history__favorite-text">
               <span class="history__favorite-label">${t('conversationHistory.mostConnectedWith')}</span>
-              <span class="history__favorite-name">${escapeHistoryHtml(data.favoritePersona)}</span>
+              <span class="history__favorite-name">${escapeHistoryHtml(favoriteToShow(data) ?? '')}</span>
             </span>
           </div>
         ` : ''}
 
         <div class="history__sessions" tabindex="0" role="region" aria-label="${t('conversationHistory.sessionsRegion')}">
           ${data.sessions.length > 0
-            ? data.sessions.map((s, i) => renderHistorySessionCard(s, i, MOOD_ICONS, data.favoritePersona)).join('')
+            ? data.sessions.map((s, i) => renderHistorySessionCard(s, i, MOOD_ICONS, favoriteToShow(data) ? data.favoritePersona : undefined)).join('')
             : ''
           }
         </div>
