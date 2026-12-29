@@ -5,24 +5,30 @@ import {
   type Effect,
   type Errand,
   type ErrandEvent,
+  type CallsInFlight,
   type ErrandStore,
   type NewErrand,
   type Signal,
 } from '../index.js';
 
 /** An in-memory ErrandStore that keeps what save() queued; `lose` makes the next saves lose. */
-export function memoryStore(): ErrandStore & {
-  rows: Map<string, Errand>;
-  queued: Effect[];
-  logged: ErrandEvent[];
-  lose: number;
-} {
+export function memoryStore(): ErrandStore &
+  CallsInFlight & {
+    rows: Map<string, Errand>;
+    /** Provider refs by idemKey, as the runner would save them on the outbox. */
+    refs: Map<string, string>;
+    queued: Effect[];
+    logged: ErrandEvent[];
+    lose: number;
+  } {
   const rows = new Map<string, Errand>();
   const queued: Effect[] = [];
   const logged: ErrandEvent[] = [];
+  const refs = new Map<string, string>();
   let n = 0;
   const store = {
     rows,
+    refs,
     queued,
     logged,
     lose: 0,
@@ -51,6 +57,12 @@ export function memoryStore(): ErrandStore & {
     open: async (userId: string) =>
       [...rows.values()].filter((e) => e.userId === userId && !e.closedAt),
     due: async () => [],
+    calling: async (now: Date) =>
+      [...rows.values()].filter(
+        (e) => e.state === 'acting' && Date.parse(e.nextWakeAt ?? '') > now.getTime()
+      ),
+    providerRef: async (_userId: string, _errandId: string, idemKey: string) =>
+      refs.get(idemKey) ?? null,
     save: async (
       next: Errand,
       expected: number,
