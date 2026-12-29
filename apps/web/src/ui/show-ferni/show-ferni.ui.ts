@@ -1,7 +1,7 @@
 /**
  * "Show Ferni": during a live call, a camera button beside Mute shares the
- * camera (or, on a computer, a screen or window) with Ferni. While sharing, a
- * small preview with Stop sits above the controls, and a still frame goes to
+ * camera (or, on a computer, a screen or window) with Ferni. While sharing, the
+ * picture takes the middle of the call (share-stage.ts), and a still frame goes to
  * Ferni about every second and a half (frame-sender.ts). Ending the call, Stop, or the
  * browser's own "stop sharing" ends it, and Ferni is told to forget the picture.
  *
@@ -26,15 +26,19 @@ import {
   type FrameRoom,
   type FrameSource,
 } from './frame-sender.js';
+import {
+  CAMERA_ICON,
+  closeChooser,
+  closeStage,
+  focusFlip,
+  openChooser,
+  openStage,
+} from './share-stage.js';
 
 const log = createLogger('ShowFerni');
 const BUTTON_ID = 'showFerniBtn';
-const PANEL_ID = 'showFerniPanel';
-const CHOOSER_ID = 'showFerniChooser';
 /** How often a still goes to Ferni while sharing. */
 export const FRAME_INTERVAL_MS = 1500;
-const CAMERA_ICON =
-  '<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>';
 
 interface Share {
   video: HTMLVideoElement;
@@ -73,77 +77,31 @@ function ferniInRoom(): { room: FrameRoom; identity: string } | null {
   return room && agent ? { room, identity: agent.identity } : null;
 }
 
-/** Stop sharing: tracks off, timer cleared, preview removed, and Ferni forgets the picture. */
+/** The camera or screen off, and Ferni told to forget the picture. */
+function endShare(): void {
+  if (!share) return;
+  clearInterval(share.timer);
+  share.stream.getTracks().forEach((track) => track.stop());
+  share = null;
+  const ferni = ferniInRoom();
+  if (!ferni) return;
+  sendShareEnded(ferni.room, ferni.identity).catch((error: unknown) =>
+    log.warn('Show Ferni stop not sent', { error: String(error) })
+  );
+}
+
+/** Stop sharing, and give the call its usual look back. */
 export function stopSharing(): void {
-  if (share) {
-    clearInterval(share.timer);
-    share.stream.getTracks().forEach((track) => track.stop());
-    share = null;
-    const ferni = ferniInRoom();
-    if (ferni) {
-      sendShareEnded(ferni.room, ferni.identity).catch((error: unknown) =>
-        log.warn('Show Ferni stop not sent', { error: String(error) })
-      );
-    }
-  }
-  document.getElementById(PANEL_ID)?.remove();
-  document.getElementById(CHOOSER_ID)?.remove();
+  endShare();
+  closeStage();
+  closeChooser();
   document.getElementById(BUTTON_ID)?.setAttribute('aria-pressed', 'false');
-}
-
-/** Above the whole row of call buttons: inside it, it would sit beside them and off a phone's screen. */
-function placeAboveControls(element: HTMLElement): void {
-  const controls = document.querySelector('.controls');
-  (controls?.closest('.controls-row') ?? controls)?.before(element);
-}
-
-function panelButton(label: string, onClick: () => void): HTMLButtonElement {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'btn btn-secondary';
-  button.textContent = label;
-  button.addEventListener('click', onClick);
-  return button;
 }
 
 /** Phones have a camera on each side: show Ferni what is in front of them, or themselves. */
 async function flipCamera(facing: Facing): Promise<void> {
   await startSharing('camera', facing === 'user' ? 'environment' : 'user');
-  document.querySelector<HTMLButtonElement>(`#${PANEL_ID} .show-ferni-flip`)?.focus();
-}
-
-function buildPanel(
-  source: FrameSource,
-  facing: Facing
-): { panel: HTMLElement; video: HTMLVideoElement } {
-  const panel = document.createElement('div');
-  panel.id = PANEL_ID;
-  panel.className = 'show-ferni-panel';
-  panel.setAttribute('role', 'region');
-  panel.setAttribute(
-    'aria-label',
-    t(source === 'screen' ? 'showFerni.sharingScreen' : 'showFerni.sharingCamera', {
-      name: 'Ferni',
-    })
-  );
-  const video = document.createElement('video');
-  // The self view is mirrored like a mirror; the frames Ferni gets are not.
-  if (source === 'camera' && facing === 'user') video.classList.add('show-ferni-mirror');
-  video.muted = true;
-  video.playsInline = true;
-  video.autoplay = true;
-  const actions = document.createElement('div');
-  actions.className = 'show-ferni-actions';
-  if (source === 'camera' && !canShareScreen()) {
-    const flip = panelButton(t('showFerni.flip'), () => void flipCamera(facing));
-    flip.classList.add('show-ferni-flip');
-    actions.append(flip);
-  }
-  const stop = panelButton(t('showFerni.stop'), stopSharing);
-  stop.classList.add('show-ferni-stop');
-  actions.append(stop);
-  panel.append(video, actions);
-  return { panel, video };
+  focusFlip();
 }
 
 async function sendCurrent(video: HTMLVideoElement, source: FrameSource): Promise<void> {
@@ -156,23 +114,27 @@ async function sendCurrent(video: HTMLVideoElement, source: FrameSource): Promis
 
 /** Start sharing `source`; a refusal (permission denied, picker cancelled) just leaves things as they were. */
 export async function startSharing(source: FrameSource, facing: Facing = 'user'): Promise<void> {
-  stopSharing();
-  if (sharingHeld()) return;
+  endShare(); // a flip keeps the last picture on the stage until the other camera is up
+  if (sharingHeld()) return stopSharing();
   let stream: MediaStream;
   try {
     stream = await openStream(source, facing);
   } catch (error) {
     log.info('Show Ferni share not started', { source, error: String(error) });
-    return;
+    return stopSharing();
   }
   if (sharingHeld()) {
     // The crisis came while the permission prompt was open
     for (const track of stream.getTracks()) track.stop();
-    return;
+    return stopSharing();
   }
-  const { panel, video } = buildPanel(source, facing);
+  const video = openStage({
+    source,
+    mirrored: source === 'camera' && facing === 'user',
+    onStop: stopSharing,
+    onFlip: source === 'camera' && !canShareScreen() ? () => void flipCamera(facing) : undefined,
+  });
   video.srcObject = stream;
-  placeAboveControls(panel);
   let sending = false; // one frame at a time: a slow send skips ticks instead of piling up
   const tick = (): void => {
     if (sending) return;
@@ -191,31 +153,11 @@ export async function startSharing(source: FrameSource, facing: Facing = 'user')
   document.getElementById(BUTTON_ID)?.setAttribute('aria-pressed', 'true');
 }
 
-/** On a computer: a two-button row, Camera or Screen, above the controls. */
-function showChooser(): void {
-  const row = document.createElement('div');
-  row.id = CHOOSER_ID;
-  row.className = 'show-ferni-chooser';
-  row.setAttribute('role', 'group');
-  row.setAttribute('aria-label', t('showFerni.choose', { name: 'Ferni' }));
-  for (const source of ['camera', 'screen'] as const) {
-    const label = t(source === 'camera' ? 'showFerni.camera' : 'showFerni.screen');
-    const pick = panelButton(label, () => {
-      row.remove();
-      void startSharing(source);
-    });
-    row.append(pick);
-  }
-  placeAboveControls(row);
-  row.querySelector('button')?.focus();
-}
-
-function onButton(): void {
+function onButton(button: HTMLButtonElement): void {
   if (share) return stopSharing();
-  const open = document.getElementById(CHOOSER_ID);
-  if (open) return open.remove();
+  if (closeChooser()) return;
   // A computer can share a screen or window, so it asks which. Phones go straight to the camera.
-  if (canShareScreen()) return showChooser();
+  if (canShareScreen()) return openChooser((source) => void startSharing(source), button);
   void startSharing('camera');
 }
 
@@ -231,7 +173,7 @@ function addCallButton(): void {
   button.title = t('showFerni.button', { name: 'Ferni' });
   button.innerHTML = CAMERA_ICON; // a constant icon, no text from anywhere else
   button.disabled = sharingHeld();
-  button.addEventListener('click', onButton);
+  button.addEventListener('click', () => onButton(button));
   controls.append(button);
 }
 
@@ -259,7 +201,6 @@ export function initShowFerni(): void {
 function holdForCrisis(): void {
   crisisHeld = true;
   stopSharing();
-  document.getElementById(CHOOSER_ID)?.remove();
   const button = document.getElementById(BUTTON_ID);
   if (button instanceof HTMLButtonElement) button.disabled = true;
 }

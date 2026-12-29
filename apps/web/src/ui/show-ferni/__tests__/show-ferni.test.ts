@@ -103,7 +103,7 @@ describe('Show Ferni in a call', () => {
   let getUserMedia: ReturnType<typeof vi.fn>;
   beforeEach(() => {
     document.body.innerHTML =
-      '<div class="controls-row"><div class="controls"><button id="muteBtn"></button></div></div>';
+      '<main class="main"><div class="controls-row"><div class="controls"><button id="muteBtn"></button></div></div></main>';
     localStorage.clear();
     conn.room = fakeRoom();
     getUserMedia = vi.fn();
@@ -141,7 +141,7 @@ describe('Show Ferni in a call', () => {
     controls?.remove();
     ui.initShowFerni();
     ferniCanSee();
-    if (controls) document.body.append(controls);
+    if (controls) document.querySelector('.main')?.append(controls);
     document.dispatchEvent(new CustomEvent('ferni:connected'));
     expect(button()).not.toBeNull();
   });
@@ -156,6 +156,7 @@ describe('Show Ferni in a call', () => {
     expect(document.querySelector('.controls-row')?.previousElementSibling?.id).toBe(
       'showFerniPanel'
     );
+    expect(document.body.classList.contains('sharing-with-ferni')).toBe(true); // Ferni moves up to look
     video?.dispatchEvent(new Event('playing'));
     await settle();
     const room = conn.room as ReturnType<typeof fakeRoom>;
@@ -168,6 +169,7 @@ describe('Show Ferni in a call', () => {
     document.querySelector<HTMLButtonElement>('.show-ferni-stop')?.click();
     expect(track.stop).toHaveBeenCalled();
     expect(document.querySelector('#showFerniPanel')).toBeNull();
+    expect(document.body.classList.contains('sharing-with-ferni')).toBe(false);
     expect(room.told).toEqual([{ message: { type: 'vision_end' }, to: ['agent-AJ_1'] }]);
     ui.stopSharing();
     expect(room.told).toHaveLength(1); // nothing was shared, so nothing to forget
@@ -197,6 +199,51 @@ describe('Show Ferni in a call', () => {
     flip()?.click();
     await settle();
     expect([facing(), mirrored()]).toEqual(['user', true]);
+  });
+
+  it('keeps the last picture up while the other camera opens, and clears it if that one fails', async () => {
+    getUserMedia.mockImplementationOnce(() => Promise.resolve(fakeStream().stream));
+    let refuse: (reason: Error) => void = () => undefined;
+    getUserMedia.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+    await ui.startSharing('camera');
+    document.querySelector<HTMLButtonElement>('.show-ferni-flip')?.click();
+    expect(document.querySelectorAll('#showFerniPanel')).toHaveLength(1);
+    refuse(new DOMException('in use', 'NotReadableError'));
+    await settle();
+    expect(document.querySelector('#showFerniPanel')).toBeNull();
+    expect(document.body.classList.contains('sharing-with-ferni')).toBe(false);
+  });
+
+  it("takes the picture's own shape, so what you see is all of what Ferni sees", async () => {
+    getUserMedia.mockResolvedValue(fakeStream().stream);
+    await ui.startSharing('camera');
+    const stage = document.querySelector<HTMLElement>('#showFerniPanel');
+    const video = stage?.querySelector('video');
+    Object.defineProperties(video, { videoWidth: { value: 720 }, videoHeight: { value: 960 } });
+    video?.dispatchEvent(new Event('loadedmetadata'));
+    expect(stage?.style.getPropertyValue('--picture-shape')).toBe('0.75');
+  });
+
+  it('asks a computer which to show, and Escape goes back to the button', async () => {
+    const getDisplayMedia = vi.fn().mockResolvedValue(fakeStream().stream);
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia, getDisplayMedia },
+    });
+    ui.initShowFerni();
+    ferniCanSee();
+    const menu = (): Element | null => document.querySelector('#showFerniChooser');
+    button()?.click();
+    expect(menu()?.contains(document.activeElement)).toBe(true);
+    menu()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(button());
+    button()?.click();
+    menu()?.querySelectorAll('button')[1]?.click();
+    await settle();
+    expect(menu()).toBeNull();
+    expect(getDisplayMedia).toHaveBeenCalled();
+    expect(getUserMedia).not.toHaveBeenCalled();
   });
 
   it('asks for the camera that faces the caller and mirrors only the self view', async () => {

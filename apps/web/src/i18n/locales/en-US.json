@@ -11409,7 +11409,7 @@
     "screen": "My screen",
     "flip": "Flip camera",
     "stop": "Stop sharing",
-    "sharingCamera": "{name} can see your camera",
+    "sharingCamera": "{name} can see this",
     "sharingScreen": "{name} can see your screen"
   }
 }
