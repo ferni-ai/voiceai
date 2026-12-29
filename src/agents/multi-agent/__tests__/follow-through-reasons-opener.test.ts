@@ -19,6 +19,8 @@ import { createFollowUpStore } from '../../../services/stores/follow-through-sto
 import { createMemoryRecall } from '../memory-recall-hook.js';
 import { clearRaisedFollowUps, createFollowThroughOpener } from '../follow-through-opener.js';
 import { createReasonHold } from '../reason-hold.js';
+import { llm } from '@livekit/agents';
+import { sendRecall } from '../../personas/context-packet/turn-packet.js';
 import { withoutTheirReasons, withTheirReason } from '../../../services/follow-through/index.js';
 
 const NOW = new Date('2026-10-14T18:00:00.000Z');
@@ -170,5 +172,48 @@ describe('the reason hold', () => {
     expect(hold.held()).toBe(true);
     expect(hold.shown(line)).toBe('"walk every morning" (they said this yesterday)');
     expect(createReasonHold(undefined).held()).toBe(true);
+  });
+});
+
+describe('a reason note already in the chat', () => {
+  /** The agent's chat as LiveKit holds it: a real ChatContext, copied and replaced. */
+  function agentChat() {
+    let ctx = llm.ChatContext.empty();
+    const agent = {
+      get chatCtx() {
+        return ctx;
+      },
+      updateChatCtx: async (next: llm.ChatContext) => {
+        ctx = next;
+      },
+    };
+    const text = () =>
+      ctx.items.map((i) => (i instanceof llm.ChatMessage ? (i.textContent ?? '') : '')).join('\n');
+    return { agent, text };
+  }
+
+  it('is rewritten without the reason once hard news comes, and the rest of the note stays', async () => {
+    vi.stubEnv('FOLLOW_THROUGH_REASONS', 'on');
+    await seed({ why: WHY });
+    const ft = createFollowThroughOpener({ userId: 'u1', store, now: () => NOW });
+    const recall = createMemoryRecall({
+      userId: 'u1',
+      sessionId: 's-reason-chat',
+      store: recallStore,
+      followThrough: ft,
+    });
+    await recall.ready;
+    const c = agentChat();
+    const hear = (said: string) => {
+      sendRecall(c.agent as never, {}, recall, recall.noteFor(said, { final: true }), said, 'u1');
+      recall.newTurn();
+    };
+    hear("Hey Ferni, it's me!");
+    await flush();
+    expect(c.text()).toContain(WHY);
+    hear('My dad died on Saturday.');
+    await flush();
+    expect(c.text()).not.toContain('grandkids');
+    expect(c.text()).toContain('walk every morning');
   });
 });

@@ -250,7 +250,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
     semanticOn || selfRecall ? TOLD_KEPT : RECALL_LIMIT
   );
   const followThrough = deps.followThrough ?? followThroughOpenerFor(deps.userId);
-  const reasons = createReasonHold(deps.sessionId); // their reasons held on a crisis or hard news
+  const reasons = createReasonHold(deps.sessionId, deps.userId); // their reasons held on a crisis or hard news
   const said = (ts: string[]): string[] => ts.map((t) => followThrough.say?.(t) ?? t); // + reason
   const loaded = Promise.all([
     loadRecallSnapshot(source.store, deps.userId, semanticOn ? FOLLOW_UPS_KEPT : MAX_FOLLOW_UPS),
