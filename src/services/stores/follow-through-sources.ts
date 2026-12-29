@@ -115,7 +115,8 @@ async function openCommitments(
 function ordinaryJudgedRow(data: Record<string, unknown>, env: Env = process.env): boolean {
   if (!flagOn('JUDGED_ORDINARY_FOLLOW_UPS', env)) return false;
   if (data.source !== JUDGED_SOURCE || data.ordinary !== true) return false;
-  // Every field that could be shown or said: statement, summary, quote and person.
+  // Writer's stamp AND a re-check of every field that could be shown (statement, summary, quote,
+  // person, why): this can only refuse a row the writer stamped, never stamp one it refused.
   return plainlyOrdinary(true, [judgedRowText(data)]);
 }
 

@@ -17,7 +17,7 @@
 
 import { canon, hasSecret, namesNumberOrMoney } from './commitment-span-guard.js';
 
-/** Money moving, owed or held, and accounts that guard it. Whole words. */
+/** Money moving, owed or held, accounts that guard it, and codes or keys. Whole words. */
 const MONEY_OR_ACCOUNT = new RegExp(
   `(?<![\\p{L}\\p{N}])(?:${[
     'pay|pays|paid|paying|payment|payments|repay|repaid|payback|reimburse',
@@ -27,6 +27,8 @@ const MONEY_OR_ACCOUNT = new RegExp(
     'bank|banking|account|accounts|login|log in|sign in|username',
     '(?:credit|debit|gift|bank) card|card number|crypto|bitcoin|invest|investing|stocks?',
     'bet|bets|betting|gamble|gambling|lottery',
+    // A code or key with no number said: "send Mike the code", "the gate code".
+    'code|codes|pin|pins|passcode|password|passwords|combo|combination|key|keys|lockbox|alarm',
   ].join('|')})(?![\\p{L}\\p{N}])`,
   'iu'
 );

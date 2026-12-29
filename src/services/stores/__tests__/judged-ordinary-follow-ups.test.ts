@@ -108,6 +108,18 @@ describe('the writer', () => {
     expect(doc.ordinary).toBeUndefined();
   });
 
+  it.each([
+    'text Sam the gate code 4821 on Friday',
+    'send Sam 55501429 on Friday',
+    'give Sam the alarm number tonight',
+    'send Mike the code',
+    'leave the spare key with Ana',
+    'tell Ana the password for the wifi',
+  ])('never stamps a code, key or bare number, even with the judge saying plain: %s', (s) => {
+    const [doc] = judgedCommitmentDocs([{ ...item(s), judgedPlain: true }], ctx);
+    expect(doc?.ordinary).toBeUndefined();
+  });
+
   it('never stamps one whose saved reason names money', () => {
     const s = 'book the dentist on Friday';
     const plain = { ...item(s), judgedPlain: true };

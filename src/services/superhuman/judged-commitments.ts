@@ -128,7 +128,7 @@ export function judgedCommitmentDocs(
       // Raised only on a call: the span guard never calls an item safe to send (#2128).
       sensitive: true,
       // Unless plainly ordinary (ordinary-commitment.ts), read only with JUDGED_ORDINARY_FOLLOW_UPS.
-      ...(plainlyOrdinary(j.judgedPlain === true, [statement, words.quote, words.why, person]) && {
+      ...(plainlyOrdinary(j.judgedPlain === true, [j.statement, j.quote, j.why, j.person]) && {
         ordinary: true,
       }),
       ...(targetDate !== undefined && { targetDate }),
