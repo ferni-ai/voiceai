@@ -16,15 +16,19 @@ import {
   hasHeavyRiskShape,
   resolveCrisisHeavyFeelings,
 } from './crisis-heavy-feelings.js';
+import { CRISIS_NERVE_IDIOMS_RULES, resolveCrisisNerveIdioms } from './crisis-nerve-idioms.js';
 
 /**
- * The prompt rules that can move a read toward "none": the everyday rules,
- * then the heavy-feelings rules, each only with its flag on. Empty when both
- * are off. Either brings the attribution rules (crisis-classifier.ts).
+ * The prompt rules that can move a read toward "none": the everyday rules (with the
+ * nerve-idioms bullet when CRISIS_CLASSIFIER_NERVE_IDIOMS is on too), then the heavy-feelings
+ * rules, each only with its flag on. Empty when both are off. Either brings the attribution
+ * rules (crisis-classifier.ts).
  */
 export function easingRules(env: Record<string, string | undefined> = process.env): string {
+  const everyday = resolveCrisisEverydayRules(env);
   return [
-    resolveCrisisEverydayRules(env) ? CRISIS_EVERYDAY_RULES : '',
+    everyday ? CRISIS_EVERYDAY_RULES : '',
+    everyday && resolveCrisisNerveIdioms(env) ? CRISIS_NERVE_IDIOMS_RULES : '',
     resolveCrisisHeavyFeelings(env) ? CRISIS_HEAVY_FEELINGS_RULES : '',
   ].join('');
 }
