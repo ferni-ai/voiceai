@@ -26,26 +26,22 @@
  *   not known yet, so a call claim (or a bare "I'm on it") is dropped with no
  *   line when the reply calls the tool (its result is spoken next), and asks
  *   again when it doesn't.
- *   Prod call 2026-10-17: on the yes Nayan said "Well, I'm placing the call
- *   now." and the call was held until 9:00 AM their time.
- * - Ferni says he called emergency services or help (#1553), always false: the
- *   way to real help goes out instead (emergency-correction.ts).
- * Everything else streams untouched, so the confirm read-back, the yes turn's
- * other words (outreach-confirm.ts), a tool the model is about to call, and talk about an
- * action that really happened are never changed. Text and tool calls keep
- * their order. ACTION_CLAIM_GUARD=off turns the guard off. Logs carry the kind
- * and the reason, never words.
- * With ACTION_CLAIM_PAST=on (off by default), a plain past report ("I booked it.",
- * "I sent it.") is held too, but only when a tool of its kind was open and none ran.
+ *   Prod call 2026-10-17: on the yes Nayan said "I'm placing the call now."; it was held to 9 AM.
+ * - Ferni says he called emergency services or help (#1553), always false: the way to real
+ *   help goes out instead (emergency-correction.ts). Memory claims: memory-claim-guard.ts.
+ * Everything else streams untouched (the confirm read-back, the yes turn's other words in
+ * outreach-confirm.ts, a tool call to come, talk about an action that really happened), text and
+ * tool calls in order. ACTION_CLAIM_GUARD=off turns it off; logs carry kind and reason, never words.
+ * With ACTION_CLAIM_PAST=on (off by default), a plain past report ("I booked it.", "I sent it.")
+ * is held too, but only when a tool of its kind was open and none ran.
  * With GROUNDED_CLAIMS=on (off by default), a held call or message claim, "I checked" and "let
  * me look" stand only on a tool's run (flags/GROUNDED_CLAIMS.ts; #3003, #3005, #3006).
- *
- * Holding a sentence delays the first audio (dev A/B, increment 3: about
- * 0.2-0.5 s, a whole model chunk). With ACTION_CLAIM_STREAM=on (off by default,
- * so every turn holds as before), sentences are held only when an action is in play: the caller asked for one in their last few turns, or a tool of
- * that kind ran on this call. A sentence ending a chunk goes out at once. On
- * every other turn the words stream as they come and a claim, rare there, is
- * corrected by the honest line straight after it.
+ * With CALL_CLAIM_NEEDS_DIAL=on (off by default), a call claim needs a call run (call-claim-truth.ts).
+ * Holding a sentence delays the first audio (dev A/B: about 0.2-0.5 s, a whole model chunk).
+ * With ACTION_CLAIM_STREAM=on (off by default, so every turn holds as before), sentences are
+ * held only when an action is in play: the caller asked for one in their last few turns, or a
+ * tool of that kind ran on this call. A sentence ending a chunk goes out at once. On every
+ * other turn the words stream and a rare claim is corrected by the honest line after it.
  *
  * @module agents/personas/action-claim-guard
  */
@@ -58,6 +54,8 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { bareOnIt, callActions, claimedAction, pastClaim, kindsOfTool } from './action-claims.js';
 import { isLookupTool, lookupKind, withAnnouncedCheckLog } from './announced-check.js';
 import { withCallerVoiceGuard } from './caller-voice-guard.js';
+import { needsDial, withCallSaidBefore } from './call-claim-truth.js';
+import { withMemoryClaimGuard } from './memory-claim-guard.js';
 import type { HouseFactsWho } from './grounded-addresses.js';
 import { withHouseFactsGuard } from './house-facts.js';
 import { withPauseReplyCap } from './pause-request.js';
@@ -214,10 +212,11 @@ export async function withActionClaimCheck<T>(
   // House facts read the model's own words, before the claim check re-splits "SITE.AI" at the capital.
   const facts = withHouseFactsGuard(withPauseReplyCap(reply, chatCtx, env), chatCtx, env, who);
   const checked = await checkActionClaims(facts, chatCtx, tools, env, asked, firstWords);
-  return withCallerVoiceGuard(checked, env, who.personaId ?? 'ferni');
+  const voiced = withCallerVoiceGuard(checked, env, who.personaId ?? 'ferni');
+  return withMemoryClaimGuard(voiced, chatCtx, env, who.personaId ?? 'ferni', sessionIdIn(caller));
 }
 
-/** The claim check alone; withActionClaimCheck runs the house facts guard before it, the caller voice guard after. */
+/** The claim check alone; withActionClaimCheck runs the house facts guard before it, the caller voice and memory claim guards after. */
 async function checkActionClaims<T>(
   reply: Promise<T> | T,
   chatCtx: { items: readonly unknown[] },
@@ -264,7 +263,7 @@ async function checkActionClaims<T>(
                 : null;
   // A tool that ran since the caller last spoke already answers a promise of its kind.
   const ranThisTurn = kindsRunThisTurn(chatCtx, env);
-  const before: Kinds = claimsFromBefore(chatCtx); // a call result in the conversation, or asked
+  const before: Kinds = withCallSaidBefore(claimsFromBefore(chatCtx), chatCtx, env); // a result, asked, or said
   /** Why a promise ("I'll text him") is not kept yet, or null when it may stand (action-promises.ts). */
   const unkept = (kind: ClaimKind, calling: Kinds): MissReason | null =>
     calling.has(kind) || ranThisTurn.has(kind) || (awaiting.has(kind) && !yesTurn)
@@ -275,10 +274,11 @@ async function checkActionClaims<T>(
     !open.has(kind) || calling.has(kind) || done.has(kind)
       ? null
       : (missing(kind, calling) ?? 'uncalled');
-  /** GROUNDED_CLAIMS: a held call or message claim with no run of its tool behind it. */
+  /** GROUNDED_CLAIMS (or CALL_CLAIM_NEEDS_DIAL, calls): a held claim with no run of its tool. */
   const unbacked = (kind: ClaimKind, calling: Kinds): MissReason | null => {
     const ran = [calling, ranThisTurn, done, awaiting, before].some((kinds) => kinds.has(kind));
-    return grounded && hold && (kind === 'call' || kind === 'send') && !ran ? 'uncalled' : null;
+    const strict = kind === 'call' ? grounded || needsDial(env) : grounded && kind === 'send';
+    return hold && strict && !ran ? 'uncalled' : null;
   };
   /**
    * What one sentence claims or promises, and why that is false (reason null: it may stand).

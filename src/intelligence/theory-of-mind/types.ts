@@ -34,6 +34,10 @@ export interface Pattern {
   kind: PatternKind;
   /** Plain words, e.g. "jokes when anxious, then wants practical help". */
   statement: string;
+  /** What sets it off, e.g. "a deadline gets close" (MIND_NOTE_PREDICTION readings only). */
+  when?: string;
+  /** What they tend to do or need next, e.g. "goes quiet, then wants one practical step". */
+  then?: string;
   moments: Moment[];
   /** Times a later call showed the opposite. */
   contradictions: number;
@@ -85,7 +89,14 @@ export function sensitivityKey(topic: string): string {
 /** What one call adds, as read from its transcript and summary. */
 export interface CallReading {
   told: string[];
-  observations: Array<{ key: string; kind: PatternKind; statement: string; cue: string }>;
+  observations: Array<{
+    key: string;
+    kind: PatternKind;
+    statement: string;
+    cue: string;
+    when?: string;
+    then?: string;
+  }>;
   /** Keys of existing patterns this call clearly went against. */
   contradicted: string[];
   current?: { state: string; days: number };
@@ -99,7 +110,7 @@ export interface CallReading {
 export type IsForgotten = (text: string) => boolean;
 export const nothingForgotten: IsForgotten = () => false;
 
-/** The model without anything about a forgotten topic: told, patterns and their moments, sensitivities, mood. */
+/** The model without anything about a forgotten topic: told, patterns, their moments and predictions, sensitivities, mood. */
 export function withoutForgotten(model: MindModel, forgotten: IsForgotten): MindModel {
   return {
     ...model,
@@ -107,11 +118,22 @@ export function withoutForgotten(model: MindModel, forgotten: IsForgotten): Mind
     // A moment's paraphrase can name the topic too; a pattern left with none goes.
     patterns: model.patterns
       .filter((p) => !forgotten(p.statement))
-      .map((p) => ({ ...p, moments: p.moments.filter((m) => !forgotten(m.cue)) }))
+      .map((p) => ({
+        ...withoutForgottenPrediction(p, forgotten),
+        moments: p.moments.filter((m) => !forgotten(m.cue)),
+      }))
       .filter((p) => p.moments.length > 0),
     sensitivities: model.sensitivities.filter((s) => !forgotten(s.topic)),
     current: model.current && !forgotten(model.current.state) ? model.current : undefined,
   };
+}
+
+/** A trigger or what follows can name the topic too (MIND_NOTE_PREDICTION): then both go, the pattern stays. */
+function withoutForgottenPrediction(p: Pattern, forgotten: IsForgotten): Pattern {
+  if (!p.when && !p.then) return p;
+  if (!forgotten(p.when ?? '') && !forgotten(p.then ?? '')) return p;
+  const { when: _when, then: _then, ...rest } = p;
+  return rest;
 }
 
 export function emptyMindModel(userId: string, now: Date): MindModel {

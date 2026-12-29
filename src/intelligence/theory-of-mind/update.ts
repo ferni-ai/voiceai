@@ -70,11 +70,13 @@ function mergePatterns(
       prev.moments = [...prev.moments, moment].slice(-MAX_MOMENTS);
       prev.lastSeen = at;
       prev.statement = o.statement || prev.statement;
+      if (o.when && o.then) Object.assign(prev, { when: o.when, then: o.then });
     } else {
       byKey.set(o.key, {
         key: o.key,
         kind: o.kind,
         statement: o.statement,
+        ...(o.when && o.then ? { when: o.when, then: o.then } : {}),
         moments: [moment],
         contradictions: 0,
         confidence: 0,

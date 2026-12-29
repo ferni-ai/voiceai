@@ -14,6 +14,8 @@ import { firestoreMindStore } from '../../memory/storage/mind-store.js';
 import { forgottenFilter } from './forgotten-filter.js';
 import { addRecallNotes, callerMemoryNote, type RecallAgent } from './recall-note.js';
 
+import { mindNotePredictionMode } from '../../intelligence/theory-of-mind/after-call.js';
+
 export { theoryOfMindMode } from '../../intelligence/theory-of-mind/after-call.js';
 
 interface SessionEvents {
@@ -29,6 +31,7 @@ export function attachMindNote(
 ): { ready: Promise<void>; detach: () => void } {
   const mind = createMindNote({
     forgotten: () => forgottenFilter(deps.userId),
+    predict: mindNotePredictionMode(),
     ...deps,
     store: deps.store ?? firestoreMindStore,
   });

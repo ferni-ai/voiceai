@@ -148,4 +148,11 @@ export const OWNED_ELSEWHERE: ReadonlyArray<
   { collection: 'saga_undo_records', field: 'userId' },
   { collection: 'scheduled_appointments', field: 'userId' },
   { collection: 'user_projects', field: 'userId' },
+  // Actions waiting on the person's approval (approvals/pending-actions.ts): what was asked and
+  // where it stands. Not the hash, the decision record or its sign-in time.
+  {
+    collection: 'pending_actions',
+    field: 'userId',
+    fields: ['kind', 'payload', 'status', 'createdAt', 'expiresAt'],
+  },
 ];

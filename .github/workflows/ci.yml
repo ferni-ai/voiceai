@@ -1499,6 +1499,11 @@ jobs:
       - name: Crisis readers ratchet
         run: pnpm tsx scripts/ci/crisis-readers-ratchet.ts
 
+      # Blocking ratchet: every store account deletion empties is exported, never exported by
+      # kind, or on the unclassified list, and that list may only shrink against origin/main's. ~5 s.
+      - name: Export and erase ratchet
+        run: pnpm tsx scripts/ci/export-erase-ratchet.ts
+
       # Blocking ratchet: a test file may not gain an assertion that cannot fail
       # (expect(true).toBe(true), a length >= 0, a row that asserts only in a catch), and the
       # allowlist may only shrink. Also runs as a scripts/ci test in Unit Tests. ~5 s.

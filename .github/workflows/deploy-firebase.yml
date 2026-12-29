@@ -392,7 +392,6 @@ jobs:
           VITE_AGENT_DROP_PROMPT: ${{ vars.VITE_AGENT_DROP_PROMPT }}
           # Leave a call room Ferni has been gone from for 3 minutes (apps/web/src/config/empty-room-hangup-flag.ts); off unless exactly "true".
           VITE_EMPTY_ROOM_HANGUP: ${{ vars.VITE_EMPTY_ROOM_HANGUP }}
-          VITE_SHOW_FERNI: ${{ vars.VITE_SHOW_FERNI }}
           # After-call recap card (apps/web/src/ui/after-call/after-call-flag.ts): ON unless "false".
           VITE_AFTER_CALL_CARD: ${{ vars.VITE_AFTER_CALL_CARD }}
           # No streak counts (apps/web/src/config/no-streaks.ts): ON unless "false".
@@ -423,6 +422,8 @@ jobs:
           VITE_READABLE_CAPS: ${{ vars.VITE_READABLE_CAPS }}
           VITE_WELCOME_FACE: ${{ vars.VITE_WELCOME_FACE }}
           VITE_MOOD_ACTING: ${{ vars.VITE_MOOD_ACTING }}
+          VITE_MEMORY_CHIME: ${{ vars.VITE_MEMORY_CHIME }}
+          VITE_PERSONA_MOTION: ${{ vars.VITE_PERSONA_MOTION }}
           # Product switches (each off by default when unset, so prod stays unchanged until opted in).
           VITE_CALL_ROOM: ${{ vars.VITE_CALL_ROOM }}
           VITE_CLIENT_TIMING_SEND: ${{ vars.VITE_CLIENT_TIMING_SEND }}
