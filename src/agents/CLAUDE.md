@@ -145,6 +145,11 @@ never toward silence: a dropped claim always leaves words behind.
   conversation (#3003, #3005, #3006). Never deny a real action: a denial that
   offers a duplicate call is worse than the claim. Off, behaviour is exactly
   main's; new claim shapes go behind the flag until verified.
+- `CALL_CLAIM_NEEDS_DIAL` (off by default, #6432): a held call claim stands only
+  on a call tool run, which covers a teammate after a handoff (whose context has
+  no tool results); more under-way shapes are read (`call-under-way.ts`); the
+  Director lists a NOT SENT YET result as not sent and drops a note saying a
+  call is under way (`call-claim-truth.ts`).
 - Extend these modules for a new claim shape; don't add a second guard.
 
 ---
