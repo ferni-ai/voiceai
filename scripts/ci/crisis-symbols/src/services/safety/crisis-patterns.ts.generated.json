@@ -1,29 +1,35 @@
 {
   "exported": [
+    "ACUTE_OVERDOSE_TRANSFER",
     "EXPLICIT_CRISIS_PATTERNS",
     "IMPLICIT_DISTRESS_PATTERNS",
     "PASSIVE_IDEATION_PATTERNS",
     "PLAN_OR_MEANS_PATTERNS",
     "SESSION_CONTEXT_PATTERNS",
     "THIRD_PARTY_PATTERNS",
-    "laterImminent"
+    "laterImminent",
+    "readsAcuteOverdose"
   ],
   "screened": [
+    "ACUTE_OVERDOSE_TRANSFER",
     "EXPLICIT_CRISIS_PATTERNS",
     "IMPLICIT_DISTRESS_PATTERNS",
     "PASSIVE_IDEATION_PATTERNS",
     "PLAN_OR_MEANS_PATTERNS",
     "SESSION_CONTEXT_PATTERNS",
     "THIRD_PARTY_PATTERNS",
-    "laterImminent"
+    "laterImminent",
+    "readsAcuteOverdose"
   ],
   "previouslyScreened": [
+    "ACUTE_OVERDOSE_TRANSFER",
     "EXPLICIT_CRISIS_PATTERNS",
     "IMPLICIT_DISTRESS_PATTERNS",
     "PASSIVE_IDEATION_PATTERNS",
     "PLAN_OR_MEANS_PATTERNS",
     "SESSION_CONTEXT_PATTERNS",
     "THIRD_PARTY_PATTERNS",
-    "laterImminent"
+    "laterImminent",
+    "readsAcuteOverdose"
   ]
 }

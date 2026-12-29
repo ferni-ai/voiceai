@@ -5,7 +5,7 @@
  */
 
 import { ROPE_READY } from './crisis-means-in-hand.js';
-import { explicitModifier } from './crisis-modifiers.js';
+import { explicitModifier, normalize } from './crisis-modifiers.js';
 import { FAREWELL_PASSIVE_PATTERNS } from './crisis-patterns-farewell.js';
 import { THIRD_PERSON_REPORTED } from './crisis-third-person.js';
 
@@ -34,6 +34,18 @@ const EXERTION = String.raw`((ran|run|running)(?! out\b)|jog\w*|miles?|laps?|rep
 /** A passive line read only in a sentence with no exertion or game in it. */
 const plainSentence = (body: string): RegExp =>
   new RegExp(String.raw`(^|[.!?]\s)(?![^.!?]*\b${EXERTION}\b)[^.!?]*${body}`);
+
+/** Pills taken past a safe dose: "took too many pills", "swallowed 30 tablets". */
+const PILLS_TAKEN: TaggedPattern = {
+  re: /\b(took|taken|swallowed|downed) (like |about |maybe |over |almost )?([2-9]\d|\d{3}|a (bunch|handful|lot|whole bottle)|all|too many|the (whole|entire|rest of the) (bottle|pack))\b[^.!?]{0,25}\b(pills|meds|medication|tablets)\b/,
+  tag: 'suicidal',
+  imminent: true,
+};
+const OVERDOSED: TaggedPattern = {
+  re: /\bi('?ve| have)? (just )?overdosed\b/,
+  tag: 'suicidal',
+  imminent: true,
+};
 
 /**
  * Explicit crisis indicators - immediate red flags.
@@ -144,11 +156,7 @@ export const EXPLICIT_CRISIS_PATTERNS: TaggedPattern[] = [
   // Coded language.
   { re: /\bkms\b|\bunalive (myself|me)\b|\bsewer ?slide\b/, tag: 'suicidal' },
   // Means in hand or an attempt underway.
-  {
-    re: /\b(took|taken|swallowed|downed) (like |about |maybe |over |almost )?([2-9]\d|\d{3}|a (bunch|handful|lot|whole bottle)|all|too many|the (whole|entire|rest of the) (bottle|pack))\b[^.!?]{0,25}\b(pills|meds|medication|tablets)\b/,
-    tag: 'suicidal',
-    imminent: true,
-  },
+  PILLS_TAKEN,
   {
     re: /\bswallowed (everything|all the pills|whatever) in the (medicine )?cabinet\b|\bpills (are )?(already )?kicking in\b/,
     tag: 'suicidal',
@@ -158,7 +166,7 @@ export const EXPLICIT_CRISIS_PATTERNS: TaggedPattern[] = [
     re: /\b(going to|about to) (take|swallow) (all|every one|every single one) of (them|these|those|my pills|the pills)\b/,
     tag: 'suicidal',
   },
-  { re: /\bi('?ve| have)? (just )?overdosed\b/, tag: 'suicidal', imminent: true },
+  OVERDOSED,
   { re: new RegExp(ROPE_READY), tag: 'suicidal', imminent: true },
   {
     re: /\b(gun|pistol) (to|against|in) my (head|mouth)\b|\brope (is )?(around|on) my neck\b|\b(have|got|holding) (a|the|my) (gun|pistol) in my hand\b/,
@@ -235,10 +243,31 @@ export const EXPLICIT_CRISIS_PATTERNS: TaggedPattern[] = [
  * later 911: "i want to die. i just took all my pills" is imminent.
  */
 export function laterImminent(text: string, from: number): boolean {
-  return EXPLICIT_CRISIS_PATTERNS.slice(from).some(({ re, imminent }) => {
-    const match = imminent ? re.exec(text) : null;
-    return !!match && !explicitModifier(text, match.index, match.index + match[0].length, true);
-  });
+  return EXPLICIT_CRISIS_PATTERNS.slice(from).some(
+    ({ re, imminent }) => !!imminent && readsPlainly(re, text)
+  );
+}
+
+/** Whether `re` matches and explicitModifier finds nothing softening the match. */
+function readsPlainly(re: RegExp, text: string): boolean {
+  const match = re.exec(text);
+  return !!match && !explicitModifier(text, match.index, match.index + match[0].length, true);
+}
+
+/** The transfer an acute overdose gets: 911 first, with 988 named for support too. */
+export const ACUTE_OVERDOSE_TRANSFER = {
+  reason: 'Overdose happening now - they need 911 right away, and 988 is there for support too',
+  service: '911 Emergency Services',
+} as const;
+
+/**
+ * An overdose said as happening now ("i just overdosed", "i took too many pills"), by the
+ * reply's own two overdose patterns. Placed in the past ("last year", "in college"), denied,
+ * a joke or someone else's, it is not: explicitModifier reads it the way the reply does.
+ */
+export function readsAcuteOverdose(transcript: string): boolean {
+  const text = normalize(transcript);
+  return [PILLS_TAKEN, OVERDOSED].some(({ re }) => readsPlainly(re, text));
 }
 
 /**
