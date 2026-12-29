@@ -25,6 +25,16 @@ const safety = vi.hoisted(() => ({
   crisisQuietNow: vi.fn(async (): Promise<boolean> => false),
 }));
 vi.mock('../../safety/index.js', () => safety);
+const logged = vi.hoisted(() => [] as string[]);
+vi.mock('../../../utils/safe-logger.js', async (orig) => {
+  const real = await orig<typeof import('../../../utils/safe-logger.js')>();
+  const record = (fields: unknown, message?: string): void =>
+    void logged.push(JSON.stringify(fields) + (message ?? ''));
+  return {
+    ...real,
+    createLogger: () => ({ info: record, warn: record, error: record, debug: record }),
+  };
+});
 vi.mock('../../../utils/firestore-utils.js', () => ({ getFirestoreDb: () => ({}) }));
 vi.mock('../../stores/productivity-store.js', () => ({ getProductivityStore: () => store }));
 vi.mock('../maya-habit-outreach.js', () => maya);
@@ -168,6 +178,18 @@ describe('MISSED_DAY_RESCUE=on: after a crisis', () => {
     safety.crisisQuietNow.mockRejectedValue(new Error('firestore unavailable'));
     expect(await rescue([habit()], doneOn(18, 19, 20))).toBeNull();
     expect(publisher.publishOutreachTrigger).not.toHaveBeenCalled();
+  });
+
+  it('the held note logs no crisis word, level, reason or session', async () => {
+    logged.length = 0;
+    safety.crisisQuietNow.mockResolvedValue(true);
+    expect(await rescue([habit()], doneOn(18, 19, 20))).toBeNull();
+    safety.crisisQuietNow.mockRejectedValue(new Error('crisis_events read failed: level high'));
+    expect(await rescue([habit()], doneOn(18, 19, 20))).toBeNull();
+    expect(logged.length).toBeGreaterThan(0);
+    for (const line of logged) {
+      expect(line).not.toMatch(/crisis|suicid|self.?harm|level|risk|reason|session/i);
+    }
   });
 
   it('holds a longer setback too', async () => {

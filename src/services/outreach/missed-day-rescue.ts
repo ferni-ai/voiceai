@@ -110,7 +110,9 @@ async function inCrisisQuiet(userId: string): Promise<boolean> {
   try {
     return await crisisQuietNow(getFirestoreDb(), userId);
   } catch (error) {
-    log.warn({ error: String(error) }, 'MISSED_DAY_RESCUE crisis read failed; holding the note');
+    // Only the error's name: its message could name the record it failed to read.
+    const errorName = error instanceof Error ? error.name : 'unknown';
+    log.warn({ errorName }, 'MISSED_DAY_RESCUE quiet-window read failed; holding the note');
     return true;
   }
 }
@@ -124,7 +126,7 @@ async function publishComeBack(
   now: Date
 ): Promise<boolean> {
   if (await inCrisisQuiet(userId)) {
-    log.info({ outreachType, held: 'crisis_quiet' }, 'MISSED_DAY_RESCUE_HELD');
+    log.info({ outreachType, held: 'quiet_window' }, 'MISSED_DAY_RESCUE_HELD');
     return false;
   }
   const result = await publishOutreachTrigger({
