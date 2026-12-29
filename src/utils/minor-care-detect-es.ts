@@ -36,9 +36,9 @@ const END = String.raw`(?!${L})`;
 const START = String.raw`(?<!${L})`;
 /** "solo", "apenas", "ya": said between "tengo" and the age. */
 const ONLY = String.raw`(?:(?:solo|sólo|solamente|apenas|nada más|nomás|ya|como|casi) )?`;
-/** "años" and the words after it that make it a duration, not an age: "de casado", "trabajando". */
+/** "años" and the words after it that make it a duration, not an age: "de casado", "trabajando" ("de edad" is still an age). */
 const YEARS = String.raw`(?:años|añitos)${END}`;
-const DURATION = String.raw`(?! (?:de|del|en|con|sin|trabajando|viviendo|estudiando|haciendo|esperando|casad\w*|aquí|acá|allí|ahí|juntos|juntas|que|dando|sufriendo|luchando|cuidando|así|más|menos)${END})`;
+const DURATION = String.raw`(?! (?:de(?! edad${END})|del|en|con|sin|trabajando|viviendo|estudiando|haciendo|esperando|casad\w*|aquí|acá|allí|ahí|juntos|juntas|que|dando|sufriendo|luchando|cuidando|así|más|menos)${END})`;
 /** Never the past or a condition: "cuando tengo 14 años" is a story, "si tuviera 15" a wish. */
 const NOT_STORY = String.raw`(?<!${START}(?:cuando|si|como si) )`;
 /** "tengo 14 años", "solo tengo quince años", "yo tengo 13 años". */

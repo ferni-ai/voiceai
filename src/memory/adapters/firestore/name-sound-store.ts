@@ -8,6 +8,7 @@
 import type { Firestore } from '@google-cloud/firestore';
 import { nameOf, nameSoundKey, soundsLikeOf, type NameSound } from '../../domain/name-sound.js';
 import type { NameSoundStore } from '../../ports/name-sound-store.js';
+import { safeSet } from '../../../utils/safe-firestore.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'name-sound-store' });
@@ -35,9 +36,7 @@ export function firestoreNameSoundStore(db: Firestore): NameSoundStore {
       }
     },
     async save(userId, sound) {
-      await sounds(userId)
-        .doc(nameSoundKey(sound.name))
-        .set({ ...sound });
+      await safeSet(sounds(userId).doc(nameSoundKey(sound.name)), { ...sound });
     },
   };
 }

@@ -89,6 +89,7 @@ import { predictionCheckInFor, type PredictionCheckIn } from './prediction-check
 import { OPENER_FOLLOW_UP_LINE, openerFollowUpEnabled } from '../../memory/recall/opener.js';
 import { openerAsked, threadInBudget } from './recall-thread-budget.js';
 import { followThroughOpenerFor, type FollowThroughOpener } from './follow-through-opener.js';
+import { createReasonHold } from './reason-hold.js';
 import {
   createEpisodeRecall,
   recallEpisodesEnabled,
@@ -249,6 +250,8 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
     semanticOn || selfRecall ? TOLD_KEPT : RECALL_LIMIT
   );
   const followThrough = deps.followThrough ?? followThroughOpenerFor(deps.userId);
+  const reasons = createReasonHold(deps.sessionId, deps.userId); // their reasons held on a crisis or hard news
+  const said = (ts: string[]): string[] => ts.map((t) => followThrough.say?.(t) ?? t); // + reason
   const loaded = Promise.all([
     loadRecallSnapshot(source.store, deps.userId, semanticOn ? FOLLOW_UPS_KEPT : MAX_FOLLOW_UPS),
     ledger,
@@ -332,6 +335,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       }
       week.heard(text);
       selfSlot.heard(text);
+      reasons.heard(text);
       sharedBits.heard(text);
       if (!snapshot || !text) return null;
       if (skipsRecall(deps.sessionId, text)) return null; // CRISIS_NO_MEMORY_RECALL
@@ -425,7 +429,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
           dateNow,
           loopsNow,
           weekNow,
-          formatRecall(shown, followUps, deps.userName, Date.now(), { insideJokes, bridge }),
+          formatRecall(shown, said(followUps), deps.userName, Date.now(), { insideJokes, bridge }),
           opener,
           summary,
           people,
@@ -438,9 +442,9 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
         ]
           .filter(Boolean)
           .join('\n\n') || null;
-      const note = noteWith(facts);
+      const note = reasons.shown(noteWith(facts));
       if (!note && !self) return null;
-      lastPick = { facts, userName: deps.userName, rest: noteWith([]) };
+      lastPick = { facts, userName: deps.userName, rest: reasons.shown(noteWith([])) };
       followUpsOffered = true;
       if (insideJokes.length > 0) sharedBits.offered();
       if (told) toldOffered = true;
