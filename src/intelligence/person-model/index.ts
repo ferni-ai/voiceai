@@ -8,6 +8,7 @@
  */
 export { buildPersonModel, type PersonModelInputs } from './build.js';
 export { limitIsSafe, lineIsSafe, oneLine } from './line-guard.js';
+export { buildMonthPatterns, keepMonthPatterns, monthPatternsDue } from './month-patterns.js';
 export { renderPersonModel } from './render.js';
 export { PERSON_MODEL_VERSION, type PersonModel } from './types.js';
 export { hasContactData } from './util.js';

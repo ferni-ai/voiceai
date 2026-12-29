@@ -89,6 +89,22 @@ export interface Topics {
   fading: string[];
 }
 
+/** One pattern across months (month-patterns.ts), with the calls that show it. */
+export interface MonthPattern {
+  kind: 'weekday' | 'steady';
+  topic: string;
+  /** weekday only: 0 = Sunday, in their own zone. */
+  dow: number | null;
+  /** Calls that show it, out of `of` calls about the topic. */
+  calls: number;
+  of: number;
+  /** Distinct months it came up in, and the first one (YYYY-MM). */
+  months: number;
+  since: string;
+  /** Up to 6 session ids, so a reader can check it. */
+  evidence: string[];
+}
+
 export interface PersonModel {
   v: typeof PERSON_MODEL_VERSION;
   userId: string;
@@ -106,6 +122,8 @@ export interface PersonModel {
   unfinished: Section<Unfinished>;
   topics: Section<Topics>;
   changed: Section<string[]>;
+  /** PERSON_MODEL_MONTH_PATTERNS: rebuilt weekly; absent on older sheets. */
+  monthPatterns?: Section<MonthPattern[]>;
 }
 
 const HOUR_MS = 60 * 60 * 1000;

@@ -185,6 +185,16 @@ const canonicalDocsOf = async (q: Query): Promise<RawCanonicalFactDoc[]> =>
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
 
 /**
+ * One person's latest call summaries (the build keeps up to 180 days), newest first, for the weekly
+ * patterns-across-months section (PERSON_MODEL_MONTH_PATTERNS). Bounded at 250 calls.
+ */
+export async function loadMonthSummaries(db: Firestore, uid: string): Promise<Docs> {
+  // Newest 250 by timestamp; the build keeps only the last MONTH_PATTERN_DAYS, so a
+  // timestamp stored in another shape is not silently dropped by a string range here.
+  return docsOf(userDoc(db, uid).collection('summaries').orderBy('timestamp', 'desc').limit(250));
+}
+
+/**
  * Everything the build reads for one person, or null when their record is gone or being
  * erased. Throws when a store can't be read, so a half-read person is never built.
  * Reads canonical `bogle_users/{uid}/facts` when MEMORY_ONE_STORE=on; byte-identical to
