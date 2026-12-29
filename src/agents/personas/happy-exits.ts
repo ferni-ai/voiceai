@@ -35,6 +35,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-intelligence.js';
 import { callerSaysGoodbye } from '../shared/call-farewell.js';
 import { connectionNudgeLine } from './connection-nudge.js';
+import { rememberedLossesOf } from './remembered-losses.js';
 import { groundedFirstGoodbyeOn } from './first-call.js';
 import { priorCallsOf } from './personal-beats.js';
 import { hardNews } from './turn-candor.js';
@@ -148,6 +149,8 @@ export interface ExitInput {
   firstCallGrounded?: boolean;
   /** Calls before this one (CONNECTION_NUDGE, connection-nudge.ts). Set by happyExitNote. */
   priorCalls?: number;
+  /** People memory ties to a loss (remembered-losses.ts). Set by happyExitNote. */
+  losses?: ReadonlySet<string>;
 }
 
 export interface Exit {
@@ -196,6 +199,9 @@ type Remember = (userId: string, plan: string) => Promise<unknown>;
 /** Plans already kept, per call: the preemptive and final requests both see the goodbye. */
 const kept = new WeakMap<object, Set<string>>();
 
+const sessionIdOf = (userData: unknown): string | undefined =>
+  (userData as { services?: { sessionId?: string } } | undefined)?.services?.sessionId;
+
 function userIdOf(session: object): string | undefined {
   const data = (session as { userData?: unknown }).userData as
     { userId?: string; services?: { userId?: string } } | undefined;
@@ -215,7 +221,8 @@ export function happyExitNote(
   const { userData } = session as { userData?: unknown };
   const firstCallGrounded = groundedFirstGoodbyeOn(userData, env);
   const priorCalls = priorCallsOf(userData);
-  const exit = happyExitFor({ ...input, firstCallGrounded, priorCalls }, env);
+  const losses = rememberedLossesOf(sessionIdOf(userData));
+  const exit = happyExitFor({ ...input, firstCallGrounded, priorCalls, losses }, env);
   if (exit.fired === 'none') {
     const short = shortGoodbyeNote(input.said, env);
     if (short) log.info('SHORT_GOODBYE');

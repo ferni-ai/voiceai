@@ -1,0 +1,56 @@
+/**
+ * The people a caller's memory ties to a loss or hardship, per call, so the
+ * connection nudge (connection-nudge.ts, CONNECTION_NUDGE) never suggests
+ * reaching someone who died or who the caller is grieving: "Dad passed away"
+ * saved on an earlier call, then "had coffee with my dad today" on this one
+ * (a visit to his grave, a memory) must not end with "reach your dad soon".
+ *
+ * The recall hook (multi-agent/memory-recall-hook.ts) notes them once the
+ * call's recall snapshot loads, from person-valence.ts rememberedPeople: every
+ * person whose remembered facts read `comfort`. The nudge reads them by call id
+ * and fails closed: a call with no loaded snapshot never nudges.
+ *
+ * @module agents/personas/remembered-losses
+ */
+import { rememberedPeople, type RecallSnapshot } from '../../memory/index.js';
+
+/** Calls kept: one entry per live call, oldest dropped first. */
+const KEPT = 500;
+const losses = new Map<string, ReadonlySet<string>>();
+
+/** Role words that name the same person ("Mom" saved, "my mother" said). */
+const SAME = [
+  ['mom', 'mum', 'mother', 'mama', 'mommy'],
+  ['dad', 'father', 'papa', 'daddy'],
+  ['grandma', 'grandmother', 'granny', 'nana'],
+  ['grandpa', 'grandfather', 'granddad', 'grandad'],
+  ['wife', 'spouse'],
+  ['husband', 'spouse'],
+];
+
+function withSame(name: string): string[] {
+  const n = name.toLowerCase();
+  return [n, ...SAME.filter((group) => group.includes(n)).flat()];
+}
+
+/** Note the call's remembered losses, lower-case, with each role's other words. */
+export function noteRememberedLosses(
+  sessionId: string | undefined,
+  snapshot: RecallSnapshot
+): void {
+  if (!sessionId) return;
+  const names = rememberedPeople(snapshot)
+    .filter((p) => p.effect === 'comfort')
+    .flatMap((p) => p.names.flatMap(withSame));
+  losses.delete(sessionId);
+  losses.set(sessionId, new Set(names));
+  if (losses.size > KEPT) {
+    const oldest = losses.keys().next().value;
+    if (oldest !== undefined) losses.delete(oldest);
+  }
+}
+
+/** The call's remembered losses, or undefined before its snapshot loaded (never nudge then). */
+export function rememberedLossesOf(sessionId: string | undefined): ReadonlySet<string> | undefined {
+  return sessionId ? losses.get(sessionId) : undefined;
+}
