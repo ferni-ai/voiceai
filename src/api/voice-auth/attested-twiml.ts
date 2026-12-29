@@ -47,13 +47,31 @@ export function generateAttestedTwiml(
 ): string {
   const token = mintPhoneAttestation(call, config.secret);
   const sipUri = `sip:${call.to}@${config.sipHost};transport=tls?${PHONE_ATTEST_HEADER}=${token}`;
+  return inboundDialTwiml(call.from, sipUri);
+}
+
+/** Twilio asks this after the dial ends (relative: resolved against the signed inbound URL). */
+export const INBOUND_DIAL_DONE_ROUTE = '/inbound/dial-done';
+
+/**
+ * Dial Ferni's SIP leg. Its `action` decides what follows: a verb after <Dial> would play
+ * after every call, so the caller heard "I wasn't able to connect" once Ferni said goodbye.
+ */
+export function inboundDialTwiml(callerId: string, sipUri: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Dial callerId="${escapeXml(call.from)}" timeout="30">
+  <Dial callerId="${escapeXml(callerId)}" timeout="30" action="/api/voice${INBOUND_DIAL_DONE_ROUTE}" method="POST">
     <Sip>${escapeXml(sipUri)}</Sip>
   </Dial>
-  <Say voice="Polly.Joanna">I'm sorry, I wasn't able to connect. Please try again later.</Say>
-  <Hangup/>
+</Response>`;
+}
+
+/** After the dial: hang up on a call that connected; apologise only when it never did. */
+export function inboundDialDoneTwiml(dialCallStatus: string | undefined): string {
+  const connected = dialCallStatus === 'completed' || dialCallStatus === 'answered';
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  ${connected ? '' : `<Say voice="Polly.Joanna">I'm sorry, I wasn't able to connect. Please try again later.</Say>\n  `}<Hangup/>
 </Response>`;
 }
 

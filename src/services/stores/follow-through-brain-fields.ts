@@ -14,6 +14,7 @@ import {
   CLOSE_REASONS,
   EVENT_PRECISIONS,
   SAID_MAX,
+  WHY_MAX,
   VALENCES,
   type Ask,
   type FollowUp,
@@ -77,5 +78,7 @@ export function brainFieldsOf(data: Record<string, unknown>): Partial<FollowUp> 
   if (salience) out.salience = salience;
   if (Array.isArray(data.asks)) out.asks = data.asks.flatMap(askOf);
   for (const k of ['snoozedUntil', 'nextEligibleAt']) if (isTime(data[k])) out[k] = data[k];
+  const why = typeof data.why === 'string' ? data.why.trim() : '';
+  if (why && why.length <= WHY_MAX) out.why = why;
   return out as Partial<FollowUp>;
 }

@@ -59,6 +59,8 @@ export type ImportTaskOutcome =
 interface ImportSources {
   readonly withTasks: boolean;
   readonly withDecisions: boolean;
+  /** FOLLOW_THROUGH_REASONS: a commitment's or decision's reason rides along as `why`. */
+  readonly withReasons: boolean;
 }
 
 function firestoreStores(
@@ -95,6 +97,7 @@ export async function importFollowUpsAfterCall(
   const stores = (deps.stores ?? firestoreStores)({
     withTasks: flagOn('FOLLOW_THROUGH_TASKS', env),
     withDecisions: flagOn('FOLLOW_THROUGH_DECISIONS', env),
+    withReasons: flagOn('FOLLOW_THROUGH_REASONS', env),
   });
   if (!stores) return { imported: false, reason: 'no-store' };
   const now = (deps.now ?? (() => new Date()))();
