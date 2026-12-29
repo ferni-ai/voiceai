@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { EVAL_PREFIX } from '../eval-users.ts';
-import { median, parseScorerOutput, scoreRun } from '../listener-score.mjs';
+import { NOT_CHECKED_ON_FERNI, median, parseScorerOutput, scoreRun } from '../listener-score.mjs';
 import {
   LISTENER_RATE,
   TEST_UID_PREFIX,
@@ -105,6 +105,7 @@ describe('scoreRun', () => {
     };
     const result = scoreRun(testRun(), scorer, { readWav });
     expect(result).toMatchObject({ model: 'fake-listener', scored: 2, median: 0.5 });
+    expect(result.caveat).toBe(NOT_CHECKED_ON_FERNI); // every saved score says it is unchecked on Sonic
     expect(seen.windows.map((w) => w.id)).toEqual(['w2', 'w4']);
     expect(seen.windows[0].conversation[0].content[0].text).toBe('Long day today');
     expect(seen.replyBytes).toBe(44 + 2.5 * LISTENER_RATE * 2); // 3.5 s to 6.0 s

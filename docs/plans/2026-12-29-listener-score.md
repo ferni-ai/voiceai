@@ -14,7 +14,7 @@ The audio judge (`scripts/voice-eval/audio-judge.mjs`) asks a general audio LLM 
    - It names and downloads no model.
 2. **A scorer:** one of the two below, after Seth decides.
 3. **Checks before anyone trusts it:** both use consented audio of real two-person calls, which does not exist yet.
-   - *Same words:* a person's real turns beat the same words re-voiced with Ferni's Cartesia voice in at least 90% of 50 or more pairs. This shows the model transfers to Sonic and to call audio. It was trained on neither.
+   - *Same words:* a person's real turns beat the same words in a TTS voice the model was not trained on, in at least 90% of 50 or more pairs. Seth decided on 2026-12-29 not to spend Cartesia credits on this, so the check uses free local voices only. **The score is not tested on Ferni's real voice.** Every report of it must say so, and it must not be used to judge changes to that voice.
    - *People agree:* on about 30 blind pairs of Ferni clips (two builds, same scenario), each rated by three people for which sounds more like a person, the model agrees at least 70% of the time, and more often than the audio judge does.
 4. **Into the bar:** only after both checks pass, as its own row beside `voiceHuman`.
 
@@ -24,7 +24,7 @@ The audio judge (`scripts/voice-eval/audio-judge.mjs`) asks a general audio LLM 
 |---|---|---|
 | SDiaReward-3B | weights Apache-2.0, but its base Qwen2.5-Omni-3B is under the Qwen Research License (non-commercial) | Not usable |
 | SDiaReward-7B | weights tagged Apache-2.0 "for research use", base Qwen2.5-Omni-7B Apache-2.0, trained on a research-only dataset | Waiting on Seth: ask the authors first, or skip it |
-| Our own pairwise model | SDiaReward's training code (Apache-2.0) on an Apache or MIT base (Qwen2.5-Omni-7B, Qwen2-Audio-7B-Instruct), trained on Sonic re-voicings of consented human audio | Fallback |
+| Our own pairwise model | WavLM (MIT) with a small head and SDiaReward's pairwise loss, trained on AMI meeting audio (CC BY 4.0) against the same words in Kokoro (Apache-2.0), all run locally | Being built |
 
 The SDiaReward dataset is gated to non-commercial academic use and is not used.
 

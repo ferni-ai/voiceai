@@ -22,6 +22,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isTestRun, listenerWindows } from './listener-windows.mjs';
 
+/** Said wherever this score is reported, until a check on Ferni's own voice has passed. */
+export const NOT_CHECKED_ON_FERNI =
+  "not tested on Ferni's real voice (Cartesia Sonic): don't use it to judge changes to that voice";
+
 /** The middle score, or null with none. */
 export function median(values) {
   const v = values.filter(Number.isFinite).sort((a, b) => a - b);
@@ -70,7 +74,13 @@ export function scoreRun(run, runScorer, { workDir, readWav } = {}) {
       score: scores[w.id],
     }));
     const scored = perWindow.map((w) => w.score).filter((s) => s !== null);
-    return { model, windows: perWindow, scored: scored.length, median: median(scored) };
+    return {
+      model,
+      caveat: NOT_CHECKED_ON_FERNI,
+      windows: perWindow,
+      scored: scored.length,
+      median: median(scored),
+    };
   } finally {
     if (!workDir) rmSync(dir, { recursive: true, force: true });
   }
