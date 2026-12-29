@@ -1,6 +1,7 @@
 /**
  * POST /api/responsiveness (frontier move 18): the flag, who may answer, the
- * strict body, and exactly which hashed BigQuery rows are queued.
+ * strict body, and exactly which zero-PII eval_results rows are queued (never
+ * call_events, whose readers count every row as a call).
  */
 import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
@@ -11,7 +12,6 @@ import { handleResponsivenessRoutes, type ResponsivenessDeps } from '../responsi
 
 const GOOD = {
   schema: 1,
-  call: 'room-abc_123',
   persona: 'ferni',
   understood: 'yes',
   valued: 'somewhat',
@@ -67,20 +67,23 @@ describe('POST /api/responsiveness', () => {
     expect(r.emit).not.toHaveBeenCalled();
   });
 
-  it('queues one call_events row per answer, for the verified caller', async () => {
+  it('queues one zero-PII eval_results row per answer, never a call_events row', async () => {
     const r = await call(GOOD);
     expect(r.status).toBe(202);
     expect(JSON.parse(r.sent)).toEqual({ ok: true, rows: 2 });
+    expect(r.emit).toHaveBeenCalledTimes(2);
+    expect(r.emit).not.toHaveBeenCalledWith('call_events', expect.anything(), expect.anything());
     expect(r.emit).toHaveBeenCalledWith(
-      'call_events',
-      { event_type: 'responsiveness_understood', persona: 'ferni', quality_score: 1 },
-      { userId: r.uid, sessionId: 'room-abc_123' }
+      'eval_results',
+      expect.objectContaining({ metric: 'responsiveness_understood', value: 1, scenario: 'ferni' }),
+      {}
     );
     expect(r.emit).toHaveBeenCalledWith(
-      'call_events',
-      { event_type: 'responsiveness_valued', persona: 'ferni', quality_score: 0.5 },
-      { userId: r.uid, sessionId: 'room-abc_123' }
+      'eval_results',
+      expect.objectContaining({ metric: 'responsiveness_valued', value: 0.5, scenario: 'ferni' }),
+      {}
     );
+    expect(JSON.stringify(vi.mocked(r.emit).mock.calls)).not.toContain(r.uid);
   });
 
   it('refuses free text, unknown keys, other answers and a wrong schema, queuing nothing', async () => {
@@ -88,7 +91,7 @@ describe('POST /api/responsiveness', () => {
       { ...GOOD, note: 'he got me' },
       { ...GOOD, understood: 'very' },
       { ...GOOD, persona: 'Ferni Bot' },
-      { ...GOOD, call: 'a b' },
+      { ...GOOD, call: 'room-abc_123' },
       { ...GOOD, schema: 2 },
       'not json',
     ]) {
@@ -115,25 +118,54 @@ describe('POST /api/responsiveness', () => {
 });
 
 describe('responsivenessRows', () => {
+  const NOW = new Date('2027-01-04T10:00:00Z');
+
   it('skips an unanswered question and scores no, somewhat, yes as 0, 0.5, 1', () => {
-    const one = responsivenessRows('u', { schema: 1, call: 'c', persona: 'ferni', valued: 'no' });
+    const one = responsivenessRows(
+      { schema: 1, persona: 'ferni', valued: 'no' },
+      NOW,
+      'abc1234def'
+    );
     expect(one).toEqual([
       {
-        row: { event_type: 'responsiveness_valued', persona: 'ferni', quality_score: 0 },
-        ids: { userId: 'u', sessionId: 'c' },
+        run_id: 'live-20270104-abc123',
+        scenario: 'ferni',
+        arm: 'after_call',
+        agent_version: null,
+        metric: 'responsiveness_valued',
+        value: 0,
+        flags: [],
       },
     ]);
-    expect(responsivenessRows('u', { schema: 1, call: 'c', persona: 'ferni' })).toEqual([]);
+    expect(responsivenessRows({ schema: 1, persona: 'ferni' }, NOW)).toEqual([]);
+    const all = ['no', 'somewhat', 'yes'].map(
+      (a) =>
+        responsivenessRows({ schema: 1, persona: 'ferni', understood: a as 'no' }, NOW)[0]?.value
+    );
+    expect(all).toEqual([0, 0.5, 1]);
   });
 
-  it('builds rows call_events accepts, with the user and call hashed', () => {
-    const [{ row, ids }] = responsivenessRows('user-1', { ...GOOD, valued: undefined } as never);
-    const built = buildRow('call_events', row, ids, { LOG_HASH_SECRET: 'test-secret' });
+  it('names the run like the live flywheel, with 000000 when the build is unknown', () => {
+    const [row] = responsivenessRows(
+      { schema: 1, persona: 'ferni', understood: 'yes' },
+      NOW,
+      undefined
+    );
+    expect(row?.run_id).toBe('live-20270104-000000');
+  });
+
+  it('builds rows eval_results accepts, with every value kept by the allowlist', () => {
+    const [row] = responsivenessRows({ ...GOOD, valued: undefined } as never, NOW, 'abc123');
+    const built = buildRow('eval_results', row!, {}, { LOG_HASH_SECRET: 'test-secret' });
     expect('row' in built).toBe(true);
     const out = (built as { row: Record<string, unknown> }).row;
-    expect(out.event_type).toBe('responsiveness_understood');
-    expect(out.user_hash).toMatch(/^[0-9a-f]+$/);
-    expect(JSON.stringify(out)).not.toContain('user-1');
-    expect(JSON.stringify(out)).not.toContain('room-abc_123');
+    expect(out).toMatchObject({
+      run_id: 'live-20270104-abc123',
+      scenario: 'ferni',
+      arm: 'after_call',
+      metric: 'responsiveness_understood',
+      value: 1,
+    });
+    expect(out).not.toHaveProperty('user_hash');
   });
 });

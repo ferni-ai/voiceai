@@ -18,16 +18,7 @@ const PERSONAS = [
 ] as const;
 
 export const BQ_ENUMS = {
-  event_type: [
-    'call_end',
-    'send',
-    'hold',
-    'skip',
-    'fail',
-    // the after-call taps (api/responsiveness)
-    'responsiveness_understood',
-    'responsiveness_valued',
-  ],
+  event_type: ['call_end', 'send', 'hold', 'skip', 'fail'],
   env: ['prod', 'dev', 'unknown'],
   end_reason: ['natural', 'disconnect', 'error'],
   persona: PERSONAS,
@@ -69,6 +60,8 @@ export const BQ_ENUMS = {
       'live_kv_cache_hit_rate',
       'live_turn_quality_score',
     ],
+    // the after-call taps (api/responsiveness)
+    ...['responsiveness_understood', 'responsiveness_valued'],
   ],
   // a bench, or the persona a per-persona row is about
   scenario: [

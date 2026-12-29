@@ -2,7 +2,7 @@
  * POST /api/responsiveness: the after-call "did Ferni understand you?" taps
  * (responsiveness-input.ts). Behind RESPONSIVENESS_CHECK (off: 404, as if the
  * route did not exist). Verified uid from the token, a small per-person limit,
- * a strict body, and hashed BigQuery rows only.
+ * a strict body, and zero-PII BigQuery eval_results rows only.
  *
  *   202 { ok, rows }   accepted (rows: how many answers were queued)
  *   400 / 401 / 404 / 405 / 429
@@ -66,8 +66,8 @@ export async function handleResponsivenessRoutes(
       `Invalid answer: ${parsed.error.issues.map((i) => i.path.join('.')).join(', ')}`
     );
   }
-  const rows = responsivenessRows(caller.userId, parsed.data);
-  const queued = rows.filter(({ row, ids }) => deps.emit('call_events', row, ids)).length;
+  const rows = responsivenessRows(parsed.data);
+  const queued = rows.filter((row) => deps.emit('eval_results', row, {})).length;
   if (queued < rows.length)
     log.warn({ queued, answered: rows.length }, 'Responsiveness rows not all queued');
   sendJSON(res, { ok: true, rows: queued }, 202);
