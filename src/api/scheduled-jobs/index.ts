@@ -72,6 +72,7 @@ import { handlePersonModel } from './person-model-job.js';
 import { handleReplyReportSummaryJob } from '../reply-reports/reply-report-summary.js';
 import { handleMonthlyBecomingLetterJob } from './keepsakes-jobs.js';
 import { handleDailyProgressNoteJob } from './daily-progress-note-job.js';
+import { handleEmailRepliesJob } from './email-replies-job.js';
 import { handlePassiveSyncJob } from './passive-sync-job.js';
 import {
   handleCalendarTriggers,
@@ -259,6 +260,10 @@ async function dispatchJob(
 
     case '/api/jobs/memory-validity':
       await handleMemoryValidity(req, res);
+      return true;
+
+    case '/api/jobs/email-replies':
+      await handleEmailRepliesJob(res);
       return true;
 
     case '/api/jobs/deliver-reminders':

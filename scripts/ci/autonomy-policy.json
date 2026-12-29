@@ -207,6 +207,7 @@
         "src/services/call-capture-consent.ts",
         "src/services/cognitive-intelligence/ant-tracker.ts",
         "src/services/conversation-thread/group-outreach.ts",
+        "src/services/conversation-thread/inbound-email.ts",
         "src/services/conversation-thread/thread-manager.ts",
         "src/services/conversation-thread/thread-recorder.ts",
         "src/services/creative-you/conversation-integration.ts",
