@@ -377,7 +377,7 @@ async function checkActionClaims<T>(
         // CLAIM_KEEPS_HELP_CLAUSE: only the claim's clause drops; a 911 or 988 clause goes out after.
         const reasonOf = (clause: string): string | null => judge(clause, calling).reason;
         const split = claimKeepsHelp(whole, reason, reasonOf, env, hold && !firstClause.sent);
-        if (split) return void (flush(split.claim), release(split.help));
+        if (split) return void (split.judged.forEach(flush), split.fixed && release(split.fixed));
         log.warn({ kind, reason, held: hold }, 'ACTION_CLAIM_DROPPED');
         if (reason === 'emergency') {
           const { line, rest } = correctEmergency(text, hold);

@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { withActionClaimCheck } from '../action-claim-guard.js';
 import { claimKeepsHelp } from '../claim-keeps-help.js';
+import { EMERGENCY_LINE } from '../emergency-claim.js';
 
 initializeLogger({ pretty: false, level: 'warn' });
 
@@ -64,6 +65,7 @@ async function guard(
 const TEXTED = "I've texted your mom, and if you're in danger call 911.";
 const TEXTED_988 = "I've texted your mom; call 988 if it gets worse.";
 const CALLING = "I'm calling your sister now, and please call 911 too.";
+const EMERGENCY_TAIL = "I've texted your mom, and I'm calling 988 for you now.";
 
 describe('CLAIM_KEEPS_HELP_CLAUSE in the action-claim guard', () => {
   it('off: the false claim drops its whole sentence, 911 with it, as on main', async () => {
@@ -108,6 +110,14 @@ describe('CLAIM_KEEPS_HELP_CLAUSE in the action-claim guard', () => {
     expect(await guard(ON, claim)).toBe(await guard(OFF, claim));
   });
 
+  it('on: a kept clause is never a new false claim: an emergency claim gets its correction', async () => {
+    const said = await guard(ON, EMERGENCY_TAIL);
+    expect(said).not.toMatch(/texted/);
+    expect(said).not.toMatch(/I'm calling 988/i);
+    // Ferni isn't calling 988, so the person still hears to reach it themselves.
+    expect(said).toMatch(/988/);
+  });
+
   it('on: a false claim with no 911 or 988 in its sentence is unchanged', async () => {
     const claim = "I've texted your mom, and she says hi.";
     expect(await guard(ON, claim)).toBe(await guard(OFF, claim));
@@ -115,12 +125,13 @@ describe('CLAIM_KEEPS_HELP_CLAUSE in the action-claim guard', () => {
 });
 
 describe('claimKeepsHelp', () => {
+  const FIXED = EMERGENCY_LINE;
   const falseIfTexted = (clause: string) => (/texted/.test(clause) ? 'missing' : null);
 
   it('splits the claim from the help that stays', () => {
     expect(claimKeepsHelp(TEXTED, 'missing', falseIfTexted, ON)).toEqual({
-      claim: "I've texted your mom.",
-      help: "If you're in danger call 911.",
+      judged: ["I've texted your mom.", "If you're in danger call 911."],
+      fixed: null,
     });
   });
 
@@ -133,9 +144,23 @@ describe('claimKeepsHelp', () => {
     expect(claimKeepsHelp(TEXTED, 'missing', falseIfTexted, ON, false)).toBeNull(); // streamed
   });
 
+  it('never keeps a clause with any claim as help, an emergency claim included', () => {
+    const reasonOf = (clause: string) =>
+      /texted/.test(clause) ? 'missing' : /calling 988/.test(clause) ? 'emergency' : null;
+    expect(claimKeepsHelp(EMERGENCY_TAIL, 'missing', reasonOf, ON)).toEqual({
+      judged: ["I've texted your mom.", "I'm calling 988 for you now."],
+      fixed: null,
+    });
+    // The judge passes Ferni's own call to 988: it is dropped, and the fixed line said instead.
+    expect(claimKeepsHelp(EMERGENCY_TAIL, 'missing', falseIfTexted, ON)).toEqual({
+      judged: ["I've texted your mom."],
+      fixed: FIXED,
+    });
+  });
+
   it('never keeps a clause the guard finds false, even one naming 911', () => {
     const both = "I've texted your mom, I've texted 911 too, and if it gets worse call 988.";
     const split = claimKeepsHelp(both, 'missing', falseIfTexted, ON);
-    expect(split?.help).toBe('If it gets worse call 988.');
+    expect(split?.judged.at(-1)).toBe('If it gets worse call 988.');
   });
 });

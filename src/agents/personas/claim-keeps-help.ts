@@ -4,23 +4,33 @@
  * The action-claim guard (action-claim-guard.ts) checks a held reply a sentence at a time, and a
  * sentence with a false claim is dropped whole. So "I've texted your mom, and if you're in danger
  * call 911." lost the 911 with the false text claim. With the flag on, such a sentence is split
- * into its clauses: the clauses the guard finds false are the claim, judged as before, and the
- * rest, which must name 911 or 988, goes out after it as its own sentence.
+ * into its clauses. Each clause the guard finds any claim in is judged again on its own, so an
+ * emergency claim ("I'm calling 988 for you") gets its own correction, which points them to the
+ * line themselves. The clauses with no claim, which must name 911 or 988, go out after as their
+ * own sentence, and are checked again too. A clause with any claim is never kept as help.
  *
  * Only a held reply is split (streamed words were already spoken), only when the sentence names
- * 911 or 988, and never for an emergency claim ("I've called 911"), which has its own correction.
+ * 911 or 988, and never when the whole sentence is an emergency claim, which has its correction.
  *
  * @module ClaimKeepsHelp
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { namesCrisisLine } from '../safety/crisis-guard.js';
+import { EMERGENCY_LINE } from './emergency-claim.js';
 
-/** The claim's own words and the help that goes out after it. */
+/**
+ * `judged`: the claim clauses, then the help, each sentence checked again by the guard.
+ * `fixed`: the way to real help, in place of Ferni saying he is reaching a crisis line himself.
+ */
 export interface ClaimAndHelp {
-  claim: string;
-  help: string;
+  judged: string[];
+  fixed: string | null;
 }
+
+/** Ferni says he reaches out himself: "I'm calling 988 for you", "I'll text them", "I've rung". */
+const FERNI_ACTS =
+  /\b(?:i'?m|i am|i'?ve|i have|i'?ll|i will|i'?d|i would|i|let me|i'?m going to|i'?m gonna)\b(?:\s+\w+){0,2}\s+(?:call\w*|ring\w*|rang|dial\w*|phon\w*|text\w*|messag\w*|contact\w*|reach\w*|connect\w*|alert\w*|notif\w*|sen[dt]\w*|get\w*|got)\b/i;
 
 /** Clause breaks: after , ; : or a dash, or before a joining word. The break stays with its clause. */
 const BREAK = /(?<=[,;:—–])\s+|\s+(?=(?:and|but|so|then|or) )/i;
@@ -42,7 +52,7 @@ type Reason = string | null;
  * `reason` is the guard's verdict on the whole sentence and `reasonOf` its check of one clause.
  * `whole` says the guard holds the full sentence (a streamed one was already spoken). Null when
  * the flag is off, it isn't whole, the sentence is an emergency claim or names no help line, no
- * clause alone is a false claim, or the clauses that stay name no help line.
+ * clause holds a claim, or no clause that stays names a help line and no claim is an emergency.
  */
 export function claimKeepsHelp(
   sentence: string,
@@ -55,12 +65,31 @@ export function claimKeepsHelp(
   if (!namesCrisisLine(sentence)) return null;
   const clauses = sentence.trim().split(BREAK).filter(Boolean);
   if (clauses.length < 2) return null;
-  const falseOnes = clauses.map((clause) => {
-    const why = reasonOf(clause);
-    return why !== null && why !== 'emergency';
-  });
-  const claim = clauses.filter((_, i) => falseOnes[i]);
-  const rest = clauses.filter((_, i) => !falseOnes[i]);
-  if (claim.length === 0 || rest.length === 0 || !namesCrisisLine(rest.join(' '))) return null;
-  return { claim: asSentence(claim.join(' ')), help: asSentence(rest.join(' ')) };
+  const reasons = clauses.map(reasonOf);
+  const { claims, help, fixed } = sortClauses(clauses, reasons);
+  // Split only when the line still reaches them: help kept, an emergency claim's own correction,
+  // or the fixed line.
+  if (claims.length === 0 && !fixed) return null;
+  if (!help && !fixed && !reasons.includes('emergency')) return null;
+  return { judged: help ? [...claims, help] : claims, fixed };
+}
+
+/**
+ * Ferni reaching a crisis line himself is never help, whatever the judge says: that clause is
+ * dropped and the way to real help is said in its place (`fixed`).
+ */
+interface Sorted {
+  claims: string[];
+  help: string | null;
+  fixed: string | null;
+}
+
+function sortClauses(clauses: string[], reasons: Reason[]): Sorted {
+  const actsOnLine = clauses.map(
+    (c, i) => reasons[i] === null && FERNI_ACTS.test(c) && namesCrisisLine(c)
+  );
+  const claims = clauses.filter((_, i) => reasons[i] !== null).map(asSentence);
+  const rest = clauses.filter((_, i) => reasons[i] === null && !actsOnLine[i]).join(' ');
+  const help = namesCrisisLine(rest) ? asSentence(rest) : null;
+  return { claims, help, fixed: actsOnLine.includes(true) ? EMERGENCY_LINE : null };
 }
