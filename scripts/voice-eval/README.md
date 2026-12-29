@@ -148,3 +148,12 @@ UNVALIDATED, and the judge is never called, until `node coach-metrics.mjs valida
 agrees with `coach-reflection-labels.tsv` (accuracy 0.85, kappa 0.6) and that file is passed as
 `--validation <file>`. Logs: `gcloud logging read` of `cloud-agents` for the run's uid, as JSON,
 passed as `--logs <file>`.
+
+## Who said it
+
+`who-said-it.mjs` checks whether the teammates sound like different people. It takes three
+consecutive replies by the call's own persona (a teammate who arrives by handoff is left out), masks
+every teammate's name, and asks a Flash Lite judge which of the eight said them. Chance is 1 in 8;
+the target is 90%. Run the same caller scenarios for every persona (`run.sh --persona`) so a topic
+can't give the speaker away. `--per N` caps the samples per persona (default 10), and `--dry` prints
+the first prompt and calls no model. Set `GEMINI_BILLING_JOB=teammate_whosaid`.
