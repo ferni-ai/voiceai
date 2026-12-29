@@ -46,7 +46,6 @@ describe('orphaned merge-queue runs are swept when the queue builds a group', ()
 
 describe('a stalled checkout fetch aborts so actions/checkout retries it', () => {
   it.each([
-    'ci.yml',
     'menu-e2e.yml',
     'data-layer-e2e.yml',
     'crisis-sweep.yml',
@@ -58,5 +57,27 @@ describe('a stalled checkout fetch aborts so actions/checkout retries it', () =>
     const env = wf.slice(wf.search(/^env:\n/m), wf.search(/^jobs:\n/m));
     expect(env).toContain("GIT_HTTP_LOW_SPEED_LIMIT: '1000'");
     expect(env).toContain("GIT_HTTP_LOW_SPEED_TIME: '60'");
+  });
+});
+
+describe('ci.yml limits each checkout fetch without reaching the gate files guard', () => {
+  const wf = read('ci.yml');
+  const jobs = wf.split(/^(?=  [A-Za-z0-9_-]+:\s*$)/m);
+
+  it('keeps git env out of workflow-level env', () => {
+    const env = wf.slice(wf.search(/^env:\n/m), wf.search(/^jobs:\n/m));
+    expect(env).not.toMatch(/GIT_/);
+  });
+
+  it('sets the low-speed limits on every checkout outside the guard job', () => {
+    const checkouts = jobs
+      .filter((job) => !job.includes('- name: Gate files guard'))
+      .flatMap((job) => job.split(/^(?=\s+- )/m))
+      .filter((step) => step.includes('uses: actions/checkout@'));
+    expect(checkouts.length).toBeGreaterThan(5);
+    for (const step of checkouts) {
+      expect(step).toContain("GIT_HTTP_LOW_SPEED_LIMIT: '1000'");
+      expect(step).toContain("GIT_HTTP_LOW_SPEED_TIME: '60'");
+    }
   });
 });
