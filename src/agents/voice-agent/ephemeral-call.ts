@@ -17,6 +17,12 @@
  * the call closes can land after a first erase. The erase runs twice, then checks what
  * is left and logs store labels only, never an id or content.
  *
+ * Leftovers: the subject's record is marked when the call starts (its owner and start time,
+ * services/platform/ephemeral-leftovers.ts), and the finished erase removes the mark with
+ * the record. When a call that keeps nothing ends, it also finishes up to a few older ones
+ * still marked (the worker died, or a failed safety move stopped their erase): move, then
+ * erase, the same way.
+ *
  * @module agents/voice-agent/ephemeral-call
  */
 
@@ -35,7 +41,13 @@ const log = createLogger({ module: 'ephemeral-call' });
 export const EPHEMERAL_PREFIX = 'ephemeral:';
 
 /** Waits before the first and the second erase, so closing writes land first. */
-const ERASE_WAITS_MS = [1_000, 8_000] as const;
+const ERASE_WAITS_MS: readonly number[] = [1_000, 8_000];
+/** A leftover's call ended long ago: one pass, no wait */
+const LEFTOVER_WAITS_MS: readonly number[] = [0];
+/** A marked subject this old is a leftover, not a call still running */
+const LEFTOVER_AFTER_MS = 6 * 60 * 60 * 1000;
+/** At most this many leftovers are finished at the end of one call */
+const LEFTOVERS_PER_CALL = 3;
 
 interface ShutdownHost {
   addShutdownCallback: (callback: () => Promise<void>) => void;
@@ -47,6 +59,14 @@ interface EraseDeps {
   sleep: (ms: number) => Promise<void>;
   /** Safety mode: move the call's crisis records to the owner's account; returns how many */
   keep: (subjectId: string, owner: string) => Promise<number>;
+}
+
+interface LeftoverDeps {
+  mark: (subjectId: string, owner: string | null) => Promise<void>;
+  stale: () => Promise<{
+    stale: Array<{ subject: string; owner: string | null }>;
+    unmarked: number;
+  }>;
 }
 
 /** @internal Exported for tests: whether the raw dispatch metadata asks for a call that keeps nothing. */
@@ -115,11 +135,27 @@ async function defaultDeps(): Promise<EraseDeps> {
   };
 }
 
+async function defaultLeftoverDeps(): Promise<LeftoverDeps> {
+  const { getAdminFirestore } = await import('../../utils/firebase-admin-app.js');
+  const { markEphemeralCall, staleEphemeralCalls } =
+    await import('../../services/platform/ephemeral-leftovers.js');
+  const { ensureFirebaseAdmin } = await import('../../services/identity/firebase-auth.js');
+  const db = (): FirebaseFirestore.Firestore => {
+    if (!ensureFirebaseAdmin()) throw new Error('Firebase Admin is not initialized');
+    return getAdminFirestore();
+  };
+  return {
+    mark: async (id, owner) => markEphemeralCall(db(), id, owner, new Date()),
+    stale: async () => staleEphemeralCalls(db(), LEFTOVER_AFTER_MS, new Date()),
+  };
+}
+
 /** @internal Exported for tests: erase the throwaway subject twice, then report the stores still holding it (labels only). */
 export async function eraseEphemeralSubject(
   subjectId: string,
   deps: Partial<EraseDeps> = {},
-  owner: string | null = null
+  owner: string | null = null,
+  waits: readonly number[] = ERASE_WAITS_MS
 ): Promise<string[]> {
   if (!subjectId.startsWith(EPHEMERAL_PREFIX)) {
     throw new Error('Refusing to erase a subject that is not a throwaway ephemeral id');
@@ -129,7 +165,7 @@ export async function eraseEphemeralSubject(
       ? (deps as EraseDeps)
       : { ...(await defaultDeps()), ...deps };
   // In order on purpose: each pass waits for closing writes, then erases what they left
-  for (const wait of ERASE_WAITS_MS) {
+  for (const wait of waits) {
     // eslint-disable-next-line no-await-in-loop
     await d.sleep(wait);
     // Safety mode: crisis records go to the caller's own account before anything is erased
@@ -141,19 +177,72 @@ export async function eraseEphemeralSubject(
   }
   const left = await d.remnants(subjectId);
   if (left.length > 0) log.warn({ stores: left }, 'Ephemeral call left records after erasure');
-  else log.info({ passes: ERASE_WAITS_MS.length }, 'Ephemeral call erased');
+  else log.info({ passes: waits.length }, 'Ephemeral call erased');
   return left;
+}
+
+/**
+ * @internal Exported for tests: finish up to LEFTOVERS_PER_CALL older calls that keep
+ * nothing whose erase never finished: move their crisis records, then erase. One failure
+ * doesn't stop the rest. Returns how many were erased clean. Logs counts only.
+ */
+export async function finishLeftoverCalls(
+  ownSubject: string,
+  leftovers: Partial<LeftoverDeps> = {},
+  deps: Partial<EraseDeps> = {}
+): Promise<number> {
+  const l = leftovers.stale ? (leftovers as LeftoverDeps) : await defaultLeftoverDeps();
+  const { stale, unmarked } = await l.stale();
+  const todo = stale.filter((x) => x.subject !== ownSubject).slice(0, LEFTOVERS_PER_CALL);
+  let finished = 0;
+  // One at a time on purpose: each is a full move and erase
+  for (const { subject, owner } of todo) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      const left = await eraseEphemeralSubject(subject, deps, owner, LEFTOVER_WAITS_MS);
+      if (left.length === 0) finished += 1;
+    } catch (error) {
+      log.error(
+        { error: error instanceof Error ? error.name : 'unknown' },
+        'Ephemeral leftover not finished'
+      );
+    }
+  }
+  if (todo.length > 0 || unmarked > 0) {
+    log.info({ found: todo.length, finished, unmarked }, 'Ephemeral leftovers checked');
+  }
+  return finished;
 }
 
 /** Register the erase to run when the job shuts down. Never throws into the shutdown. */
 function eraseWhenCallEnds(host: ShutdownHost, subjectId: string, owner: string | null): void {
+  // The mark lets a later call finish this one if its own erase never does
+  const marked = defaultLeftoverDeps()
+    .then(async (l) => l.mark(subjectId, owner))
+    .catch((error: unknown) => {
+      log.warn(
+        { error: error instanceof Error ? error.name : 'unknown' },
+        'Ephemeral call not marked'
+      );
+    });
   host.addShutdownCallback(async () => {
+    await marked;
     try {
-      await eraseEphemeralSubject(subjectId, {}, owner);
+      const left = await eraseEphemeralSubject(subjectId, {}, owner);
+      // The erase took the mark with the record: mark again what it left, for a later call
+      if (left.length > 0) await (await defaultLeftoverDeps()).mark(subjectId, owner);
     } catch (error) {
       log.error(
         { error: error instanceof Error ? error.name : 'unknown' },
         'Ephemeral call erasure failed'
+      );
+    }
+    try {
+      await finishLeftoverCalls(subjectId);
+    } catch (error) {
+      log.error(
+        { error: error instanceof Error ? error.name : 'unknown' },
+        'Ephemeral leftovers not checked'
       );
     }
   });
