@@ -1,0 +1,118 @@
+/**
+ * A call that keeps nothing leaves nothing, on the Firestore emulator (EPHEMERAL_CALL).
+ *
+ * The person and the call's throwaway subject each get a document in every store
+ * account deletion walks (ERASED_STORES), with one under it. A write lands between the
+ * two erase passes, as a closing write from another shutdown callback would. Then the
+ * real erase runs: nothing may name the throwaway subject, and every one of the person's
+ * documents is still there, unchanged.
+ */
+import type { CollectionReference, DocumentReference, Firestore } from 'firebase-admin/firestore';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { ERASED_STORES, storeLabel } from '../../../services/platform/user-stores.js';
+import { eraseUserRecord } from '../../../services/platform/erase-user-record.js';
+import { eraseEphemeralSubject } from '../ephemeral-call.js';
+
+vi.mock('firebase-admin/app', async () => vi.importActual('firebase-admin/app'));
+vi.mock('firebase-admin/firestore', async () => vi.importActual('firebase-admin/firestore'));
+// A throwaway subject has no sign-in: Firebase answers user-not-found, which reads as null
+vi.mock('../../../services/identity/firebase-auth.js', () => ({
+  ensureFirebaseAdmin: () => true,
+  getFirebaseUserOrThrow: vi.fn(async () => null),
+}));
+
+const emulator = !!process.env.FIRESTORE_EMULATOR_HOST;
+const PROJECT = 'demo-ephemeral-call';
+if (emulator) {
+  vi.stubEnv('GCP_PROJECT_ID', PROJECT);
+  vi.stubEnv('GOOGLE_CLOUD_PROJECT', PROJECT);
+  vi.stubEnv('FIREBASE_PROJECT_ID', PROJECT);
+  vi.stubEnv('GCLOUD_PROJECT', PROJECT);
+}
+
+let db: Firestore;
+
+beforeAll(async () => {
+  if (!emulator) return;
+  const host = process.env.FIRESTORE_EMULATOR_HOST;
+  await fetch(`http://${host}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, {
+    method: 'DELETE',
+  });
+  const { getAdminFirestore } = await import('../../../utils/firebase-admin-app.js');
+  db = getAdminFirestore();
+});
+
+/** One document in a store and one under it, keyed the way the store's label says */
+async function seed(store: string, uid: string, marker: string): Promise<void> {
+  const field = /^(.+)\[(.+)\]$/.exec(store);
+  let doc: DocumentReference;
+  if (field) {
+    const value = field[2]!
+      .replace('{uid}', uid)
+      .split('.')
+      .reduceRight<unknown>((v, key) => ({ [key]: v }), uid);
+    doc = await db.collection(field[1]!).add({ ...(value as object), marker });
+  } else {
+    const path = store.replace('{uid}', uid);
+    doc = path.split('/').length % 2 === 0 ? db.doc(path) : db.collection(path).doc();
+    await doc.set({ marker });
+  }
+  await doc.collection('nested').add({ marker });
+}
+
+const holds = (value: unknown, name: string): boolean =>
+  typeof value === 'string'
+    ? value === name
+    : typeof value === 'object' &&
+      value !== null &&
+      Object.values(value).some((v) => holds(v, name));
+
+/** Every document naming uid in its path or any field (or under one that does), with its data */
+async function docsNaming(uid: string): Promise<Map<string, unknown>> {
+  const found = new Map<string, unknown>();
+  const walk = async (collections: CollectionReference[], underNamed: boolean): Promise<void> => {
+    for (const collection of collections) {
+      const [existing, refs] = await Promise.all([collection.get(), collection.listDocuments()]);
+      const data = new Map(existing.docs.map((d) => [d.ref.path, d.data()]));
+      for (const ref of refs) {
+        const fields = data.get(ref.path);
+        const named = underNamed || ref.path.split('/').includes(uid) || holds(fields, uid);
+        if (named && fields) found.set(ref.path, fields);
+        await walk(await ref.listCollections(), named);
+      }
+    }
+  };
+  await walk(await db.listCollections(), false);
+  return found;
+}
+
+describe.skipIf(!emulator)('a call that keeps nothing (EPHEMERAL_CALL)', () => {
+  it('erases every store for the throwaway subject, late writes included, and none of the person', async () => {
+    const person = `person${Date.now()}`.padEnd(28, '0').slice(0, 28);
+    const subject = `ephemeral:${Date.now()}`;
+    const stores = ERASED_STORES.map(storeLabel);
+    for (const store of stores) {
+      await seed(store, person, 'person');
+      await seed(store, subject, 'call');
+    }
+    const before = await docsNaming(person);
+    expect(before.size).toBeGreaterThanOrEqual(stores.length);
+    expect((await docsNaming(subject)).size).toBeGreaterThanOrEqual(stores.length);
+
+    let erases = 0;
+    // The real erase and check; the waits are skipped, and a closing write from another
+    // shutdown callback lands right after the first erase
+    const left = await eraseEphemeralSubject(subject, {
+      sleep: async () => undefined,
+      erase: async (id) => {
+        await eraseUserRecord(id);
+        erases += 1;
+        if (erases === 1) await seed('bogle_users/{uid}/conversations', subject, 'late');
+      },
+    });
+
+    expect(left).toEqual([]);
+    expect([...(await docsNaming(subject)).keys()]).toEqual([]);
+    expect(await docsNaming(person)).toEqual(before);
+  });
+});

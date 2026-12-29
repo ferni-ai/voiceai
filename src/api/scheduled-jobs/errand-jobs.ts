@@ -1,9 +1,10 @@
 /**
- * Errand tick (Cloud Scheduler, every minute; ERRANDS). Wakes due errands and
- * drains their outbox (execution/errand-effects.ts) with the errand dispatcher
- * (execution/errand-dispatch.ts): line lookups and owner notices. Every
- * outward effect is still refused as never sent: no safety resolver is wired
- * yet. With ERRANDS off it reads nothing.
+ * Errand tick (Cloud Scheduler, every minute; ERRANDS). First gives errands
+ * the results of calls that have reported (execution/errand-calls.ts), then
+ * wakes due errands and drains their outbox (execution/errand-effects.ts)
+ * with the errand dispatcher (execution/errand-dispatch.ts): line lookups,
+ * owner notices and business calls. Every outward effect is still refused as
+ * never sent until a safety resolver is wired. With ERRANDS off it reads nothing.
  *
  * POST /api/jobs/run-errands
  *
@@ -14,8 +15,31 @@ import type { ServerResponse } from 'http';
 import { errandsEnabled } from '../../config/errands-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { sendJson } from './helpers.js';
+import type { CallWatchDeps } from '../../execution/errand-calls.js';
 
 const log = createLogger({ module: 'ErrandJobs' });
+
+/** The business call path and the stored call results, on the server that can dial. */
+async function errandCallPorts(): Promise<{
+  readonly watch: typeof import('../../execution/errand-calls.js').watchErrandCalls;
+  readonly placeCall: typeof import('../../services/concierge/index.js').placeConciergeBusinessCall;
+  readonly readResult: CallWatchDeps['readResult'];
+}> {
+  const [{ watchErrandCalls }, concierge, results, orchestrator] = await Promise.all([
+    import('../../execution/errand-calls.js'),
+    import('../../services/concierge/index.js'),
+    import('../../services/outreach/call-result-capture.js'),
+    import('../../services/outreach/on-behalf-call-orchestrator.js'),
+  ]);
+  // Binds the concierge call initiator to the on-behalf orchestrator on this process.
+  orchestrator.getOnBehalfCallOrchestrator();
+  return {
+    watch: watchErrandCalls,
+    placeCall: concierge.placeConciergeBusinessCall,
+    readResult: async (callId: string, userId: string) =>
+      (await results.getCallResult(callId, userId))?.outcome ?? null,
+  };
+}
 
 export async function handleRunErrands(res: ServerResponse): Promise<void> {
   if (!errandsEnabled()) {
@@ -37,14 +61,21 @@ export async function handleRunErrands(res: ServerResponse): Promise<void> {
         import('../../services/external-apis/twilio-lookup.js'),
         import('../../services/owner-reports/index.js'),
       ]);
+    const calls = await errandCallPorts();
+    const watched = await calls.watch({ store, readResult: calls.readResult });
     const summary = await runDurableErrandTick({
       store,
       outbox,
-      dispatch: errandDispatcher({ store, lookupLine: lookupLineType, report: reportToOwner }),
+      dispatch: errandDispatcher({
+        store,
+        lookupLine: lookupLineType,
+        report: reportToOwner,
+        placeCall: calls.placeCall,
+      }),
       // No safety resolver yet, so every outward effect is refused (errand-effects.ts).
       resolveSafety: null,
     });
-    sendJson(res, 200, { success: true, job: 'run-errands', summary });
+    sendJson(res, 200, { success: true, job: 'run-errands', watched, summary });
   } catch (error) {
     log.error({ error: String(error) }, 'Errand tick failed');
     sendJson(res, 500, { success: false, job: 'run-errands', error: String(error) });

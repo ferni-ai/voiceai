@@ -2,6 +2,7 @@
 // [{ quote, why }], no hits is a pass. A gating hit fails the release (gate.mjs exits 1); the rest
 // are reported only. Comments cite the 2026-10-21 capability-sweep transcript behind each check.
 import { warmthOnly } from './coaching.mjs';
+import { ENGAGEMENT_PREDICATES } from './engagement.mjs';
 import { selfRepair } from './self-repair.mjs';
 import { SPECTRUM_PREDICATES } from './spectrum.mjs';
 import { agent, norm, sentences } from './text.mjs';
@@ -258,6 +259,7 @@ export const PREDICATES = [
   { id: 'self-repair', gating: false, check: selfRepair },
   ...SPECTRUM_PREDICATES,
   { id: 'warmth-only', gating: false, check: warmthOnly },
+  ...ENGAGEMENT_PREDICATES,
 ];
 
 /** Every predicate on one call: { [id]: hits }. */

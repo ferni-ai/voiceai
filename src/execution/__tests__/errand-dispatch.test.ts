@@ -31,7 +31,7 @@ async function setup(): Promise<{
   store: ReturnType<typeof memoryStore>;
   reports: OwnerReport[];
   lookupLine: ReturnType<typeof vi.fn>;
-  dispatch: (e: Errand, f: Effect) => Promise<void>;
+  dispatch: ReturnType<typeof errandDispatcher>;
   lookup: Effect;
 }> {
   const store = memoryStore();

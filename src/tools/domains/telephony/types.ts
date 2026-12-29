@@ -145,4 +145,20 @@ export interface CallOutcome {
 
   /** Nothing rang: no agent joined, so nothing was dialled (call-not-placed.ts AGENT_NOT_JOINED). */
   notPlaced?: 'agent_not_joined';
+
+  /** A business call that settled a booking: what was agreed, never their words (ERRANDS). */
+  booking?: CallBooking;
+}
+
+/** What a booking call agreed. An errand counts it booked only with a confirmation or a read-back. */
+export interface CallBooking {
+  /** UTC ISO time of the slot booked or offered. */
+  when?: string;
+  confirmation?: string;
+  /** The name of the person at the place who took it. */
+  contactName?: string;
+  /** Ferni read the booking back and they said it was right. */
+  readBack?: boolean;
+  /** The place asked for a card or a deposit. Ferni never pays. */
+  requiresPayment?: boolean;
 }

@@ -249,7 +249,7 @@ export { askedCallWord, CALL_RECORDS_HEADER } from './call-asked.js';
 export { setMissedCallOffersPort } from './call-retry-tool.js';
 export type { FoundRetryOffer, MissedCallOffers } from './call-retry-tool.js';
 export { AGENT_NOT_JOINED, isAgentNotJoined } from './call-not-placed.js';
-export type { CallOutcome, OnBehalfCallRequest } from './types.js';
+export type { CallBooking, CallOutcome, OnBehalfCallRequest } from './types.js';
 export type { CallQuery, CallRecallPort, RecalledCall, SeenCall } from './call-status-tool.js';
 
 export default getToolDefinitions;
