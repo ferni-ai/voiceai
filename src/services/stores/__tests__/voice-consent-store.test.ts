@@ -24,9 +24,33 @@ function memoryFirestore(docs: Map<string, Doc>): Firestore {
     get: async () => snap(path),
     update: async (data: Doc) => update(path, data),
   });
-  const col = (path: string) => ({ doc: (id: string) => ref(`${path}/${id}`) });
+  const col = (path: string) => ({
+    doc: (id: string) => ref(`${path}/${id}`),
+    where: (field: string, _op: '==', value: unknown) => ({
+      get: async () => {
+        const hits = [...docs.keys()].filter(
+          (key) =>
+            key.startsWith(`${path}/`) &&
+            !key.slice(path.length + 1).includes('/') &&
+            docs.get(key)?.[field] === value
+        );
+        return {
+          docs: hits.map((key) => ({ ref: { path: key } })),
+          empty: !hits.length,
+          size: hits.length,
+        };
+      },
+    }),
+  });
   const db = {
     collection: (name: string) => col(name),
+    batch: () => {
+      const gone: string[] = [];
+      return {
+        delete: (r: { path: string }) => void gone.push(r.path),
+        commit: async () => gone.forEach((path) => docs.delete(path)),
+      };
+    },
     runTransaction: async <T>(work: (tx: unknown) => Promise<T>): Promise<T> =>
       work({
         get: async (r: { path: string }) => snap(r.path),
@@ -149,8 +173,8 @@ describe('firestoreVoiceConsentStore', () => {
       expect(docs.get('bogle_users/uid-1/voice_consents/consent-1')?.speakerPrint).toEqual(reader);
       const same = { vector: [0.9, 0.43589, 0], method: 'neural' as const };
       const other = { vector: [0, 1, 0], method: 'neural' as const };
-      expect(await store.sampleRefusal('uid-1', 'consent-1', 'agent-1', NOW, same)).toBeNull();
-      expect(await store.sampleRefusal('uid-1', 'consent-1', 'agent-1', NOW, other)).toBe(
+      expect(await store.sampleRefusal('uid-1', 'consent-1', 'agent-1', NOW, [same])).toBeNull();
+      expect(await store.sampleRefusal('uid-1', 'consent-1', 'agent-1', NOW, [other])).toBe(
         'speaker_mismatch'
       );
       expect(await store.sampleRefusal('uid-1', 'consent-1', 'agent-1', NOW, null)).toBe(
@@ -161,13 +185,18 @@ describe('firestoreVoiceConsentStore', () => {
     it('records the samples, then spends the consent once on exactly those', async () => {
       const { docs, store } = setup();
       await passed(store);
+      const reader = { vector: [1, 0, 0], method: 'neural' as const };
+      await store.markVerified('uid-1', 'consent-1', VERIFIED_AT, 'heard', reader);
       await store.attachUpload('uid-1', 'consent-1', 'upload-1');
       expect(await store.spendOnClone('uid-1', 'consent-1', 'agent-1', 'upload-2', NOW)).toBe(
         'wrong_sample'
       );
       expect(docs.get(CONSENT)?.usedAt).toBeUndefined();
+      expect(docs.get(CONSENT)?.speakerPrint).toEqual(reader);
       expect(await store.spendOnClone('uid-1', 'consent-1', 'agent-1', 'upload-1', NOW)).toBeNull();
       expect(docs.get(CONSENT)?.usedAt).toBe(NOW);
+      // The reader's print is dropped once it has done its job
+      expect(docs.get(CONSENT)?.speakerPrint).toBeNull();
       expect(await store.spendOnClone('uid-1', 'consent-1', 'agent-1', 'upload-1', NOW)).toBe(
         'consent_used'
       );
@@ -204,5 +233,17 @@ describe('firestoreVoiceConsentStore', () => {
       await expect(store.releaseClone('uid-1', 'consent-1')).rejects.toThrow(/erased/);
       expect(docs.get(CONSENT)?.usedAt).toBe(NOW);
     });
+  });
+
+  it("erases a deleted agent's consents and leaves other agents' alone", async () => {
+    const { docs, store } = setup();
+    await store.create('uid-1', 'consent-1', RECORD);
+    await store.create('uid-1', 'consent-2', RECORD);
+    await store.create('uid-1', 'consent-3', { ...RECORD, agentId: 'agent-2' });
+    expect(await store.eraseForAgent('uid-1', 'agent-1')).toBe(2);
+    expect(docs.has(CONSENT)).toBe(false);
+    expect(docs.has('bogle_users/uid-1/voice_consents/consent-2')).toBe(false);
+    expect(docs.has('bogle_users/uid-1/voice_consents/consent-3')).toBe(true);
+    expect(await store.eraseForAgent('uid-1', 'agent-1')).toBe(0);
   });
 });

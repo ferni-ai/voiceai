@@ -7,7 +7,7 @@ import { EventEmitter } from 'events';
 import type { IncomingMessage, ServerResponse } from 'http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { getCustomAgent, updateAgentVoice, speakerPrintOf } = vi.hoisted(() => {
+const { getCustomAgent, updateAgentVoice, samplePrintsOf } = vi.hoisted(() => {
   process.env.CARTESIA_API_KEY = 'test-cartesia-key';
   delete process.env.GCS_CUSTOM_AGENT_BUCKET;
   delete process.env.GCS_VOICE_BUCKET;
@@ -15,7 +15,7 @@ const { getCustomAgent, updateAgentVoice, speakerPrintOf } = vi.hoisted(() => {
   return {
     getCustomAgent: vi.fn(async () => ({ id: 'agent-1', name: 'Grandpa', voice: undefined })),
     updateAgentVoice: vi.fn(async () => true),
-    speakerPrintOf: vi.fn(),
+    samplePrintsOf: vi.fn(),
   };
 });
 vi.mock('../../../services/custom-agent/custom-agent-persistence-service.js', async (real) => ({
@@ -23,7 +23,10 @@ vi.mock('../../../services/custom-agent/custom-agent-persistence-service.js', as
   getCustomAgent,
   updateAgentVoice,
 }));
-vi.mock('../../../services/custom-agent/speaker-print.js', () => ({ speakerPrintOf }));
+vi.mock('../../../services/custom-agent/speaker-print.js', () => ({
+  samplePrintsOf,
+  speakerPrintOf: vi.fn(),
+}));
 
 // The consent store: a map of consents by id, the real rule deciding (sampleRefusal)
 const consents = vi.hoisted(() => new Map<string, Record<string, unknown>>());
@@ -90,7 +93,7 @@ beforeEach(() => {
   vi.stubEnv('VOICE_CLONE_CREATION', 'on');
   vi.stubEnv('TWIN_VOICE_CONSENT', 'on');
   vi.stubEnv('TWIN_CONSENT_SPEAKER_MATCH', 'on');
-  speakerPrintOf.mockReset();
+  samplePrintsOf.mockReset();
   updateAgentVoice.mockClear();
   consents.clear();
 });
@@ -102,42 +105,43 @@ afterEach(() => {
 describe('voice samples with TWIN_CONSENT_SPEAKER_MATCH on', () => {
   it('stores samples in the voice that read the consent, printing the uploaded audio', async () => {
     passedConsent();
-    speakerPrintOf.mockResolvedValueOnce({ vector: [0.9, 0.43589, 0], method: 'neural' });
+    samplePrintsOf.mockResolvedValueOnce([{ vector: [0.9, 0.43589, 0], method: 'neural' }]);
     const uploaded = await upload();
     expect(uploaded.status).toBe(200);
-    expect(speakerPrintOf).toHaveBeenCalledWith(Buffer.from(SAMPLE, 'base64'));
+    expect(samplePrintsOf).toHaveBeenCalledWith(Buffer.from(SAMPLE, 'base64'));
     expect(consents.get('consent-1')?.uploadId).toBe(uploaded.body.uploadId);
   });
 
   it('refuses samples in another voice, and stores nothing', async () => {
     passedConsent();
-    speakerPrintOf.mockResolvedValueOnce({ vector: [0, 1, 0], method: 'neural' });
+    // Matches at the start, another voice after it: the whole sample would be cloned
+    samplePrintsOf.mockResolvedValueOnce([READER, { vector: [0, 1, 0], method: 'neural' }]);
     expect(await upload()).toEqual({ status: 403, body: { error: 'speaker_mismatch' } });
     expect(updateAgentVoice).not.toHaveBeenCalled();
     expect(consents.get('consent-1')?.uploadId).toBeUndefined();
   });
 
-  it('refuses when no print can be made, or the consent was kept without one', async () => {
+  it('answers 503 when no print can be made, or the consent was kept without one', async () => {
     passedConsent();
-    speakerPrintOf.mockResolvedValueOnce(null);
-    expect(await upload()).toEqual({ status: 403, body: { error: 'speaker_check_unavailable' } });
+    samplePrintsOf.mockResolvedValueOnce(null);
+    expect(await upload()).toEqual({ status: 503, body: { error: 'speaker_check_unavailable' } });
     passedConsent({ speakerPrint: undefined });
-    speakerPrintOf.mockResolvedValueOnce(READER);
-    expect(await upload()).toEqual({ status: 403, body: { error: 'speaker_check_unavailable' } });
+    samplePrintsOf.mockResolvedValueOnce([READER]);
+    expect(await upload()).toEqual({ status: 503, body: { error: 'speaker_check_unavailable' } });
     expect(updateAgentVoice).not.toHaveBeenCalled();
   });
 
   it('makes no print for samples the consent refuses anyway', async () => {
     passedConsent({ status: 'pending', verifiedAt: undefined });
     expect(await upload()).toEqual({ status: 403, body: { error: 'not_verified' } });
-    expect(speakerPrintOf).not.toHaveBeenCalled();
+    expect(samplePrintsOf).not.toHaveBeenCalled();
   });
 
   it('makes no print and checks no speaker with the flag off', async () => {
     vi.stubEnv('TWIN_CONSENT_SPEAKER_MATCH', 'off');
     passedConsent({ speakerPrint: undefined });
     expect((await upload()).status).toBe(200);
-    expect(speakerPrintOf).not.toHaveBeenCalled();
+    expect(samplePrintsOf).not.toHaveBeenCalled();
   });
 
   it('refuses audio that is not a base64 string with a 400, before any check', async () => {
@@ -145,6 +149,6 @@ describe('voice samples with TWIN_CONSENT_SPEAKER_MATCH on', () => {
     const call = post({ audio: 12345, mimeType: 'audio/webm', consentId: 'consent-1' });
     await handleVoiceUpload(call.req, call.res, 'u1', 'agent-1');
     expect(call.result()).toEqual({ status: 400, body: { error: 'Audio data is required' } });
-    expect(speakerPrintOf).not.toHaveBeenCalled();
+    expect(samplePrintsOf).not.toHaveBeenCalled();
   });
 });

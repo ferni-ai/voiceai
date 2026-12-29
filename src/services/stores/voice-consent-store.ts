@@ -81,10 +81,10 @@ export function firestoreVoiceConsentStore(db: Firestore): VoiceConsentStore {
       });
     },
 
-    async sampleRefusal(uid, id, agentId, now, samplePrint) {
+    async sampleRefusal(uid, id, agentId, now, samplePrints) {
       const snap = await consents(db, uid).doc(id).get();
       const record = snap.exists ? (snap.data() as VoiceConsentRecord) : null;
-      return sampleRefusal(record, agentId, now, samplePrint);
+      return sampleRefusal(record, agentId, now, samplePrints);
     },
 
     async attachUpload(uid, id, uploadId) {
@@ -98,7 +98,8 @@ export function firestoreVoiceConsentStore(db: Firestore): VoiceConsentStore {
         const snap = await tx.get(ref);
         const record = snap.exists ? (snap.data() as VoiceConsentRecord) : null;
         const refusal = cloneRefusal(record, agentId, now, uploadId);
-        if (!refusal) tx.update(ref, { usedAt: now });
+        // The reader's print is only needed until the clone: kept no longer than that
+        if (!refusal) tx.update(ref, { usedAt: now, speakerPrint: null });
         return refusal;
       });
     },
@@ -109,6 +110,14 @@ export function firestoreVoiceConsentStore(db: Firestore): VoiceConsentStore {
         await refuseErased(db, tx, uid);
         if ((await tx.get(ref)).exists) tx.update(ref, cleanForFirestore({ usedAt: null }));
       });
+    },
+
+    async eraseForAgent(uid, agentId) {
+      const snap = await consents(db, uid).where('agentId', '==', agentId).get();
+      const batch = db.batch();
+      snap.docs.forEach((doc) => batch.delete(doc.ref));
+      if (!snap.empty) await batch.commit();
+      return snap.size;
     },
   };
 }

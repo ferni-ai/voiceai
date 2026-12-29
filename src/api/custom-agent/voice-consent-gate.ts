@@ -59,7 +59,8 @@ export function openConsentGate(
 
 /**
  * True, with a 403 sent, when the consent doesn't allow recording samples now. With
- * TWIN_CONSENT_SPEAKER_MATCH on, `sample` must also be the voice that read the consent.
+ * TWIN_CONSENT_SPEAKER_MATCH on, every voiced window of `sample` must also be the voice
+ * that read the consent; when no print can be made it answers 503, as the reading does.
  */
 export async function refusedSamples(
   res: ServerResponse,
@@ -74,17 +75,17 @@ export async function refusedSamples(
   // The print costs a decode and a model run, so only for samples the consent allows
   if (!refusal && flagOn('TWIN_CONSENT_SPEAKER_MATCH')) {
     // Loaded only with the check on: the context's index pulls in the agent stores
-    const print = await import('../../services/custom-agent/index.js')
-      .then(({ speakerPrintOf }) => speakerPrintOf(sample))
+    const prints = await import('../../services/custom-agent/index.js')
+      .then(({ samplePrintsOf }) => samplePrintsOf(sample))
       .catch((error: unknown) => {
         log.error({ error: String(error), userId }, 'Speaker check failed');
         return null; // no print refuses the samples
       });
-    refusal = await store.sampleRefusal(userId, consentId, agentId, Date.now(), print);
+    refusal = await store.sampleRefusal(userId, consentId, agentId, Date.now(), prints);
   }
   if (!refusal) return false;
   log.info({ userId, agentId, refusal }, 'Voice samples refused: no usable consent');
-  sendJson(res, 403, { error: refusal });
+  sendJson(res, refusal === 'speaker_check_unavailable' ? 503 : 403, { error: refusal });
   return true;
 }
 
@@ -108,6 +109,24 @@ export async function refusedClone(
   log.info({ userId, agentId, refusal }, 'Voice clone refused: no usable consent');
   sendJson(res, 403, { error: refusal });
   return true;
+}
+
+/** Deletes the deleted agent's consents (statement, transcript, speaker print). Logged, never thrown. */
+export async function eraseAgentConsents(userId: string, agentId: string): Promise<void> {
+  const store = consentStore();
+  if (!store) {
+    log.error({ userId, agentId }, 'Agent deleted but its voice consents were not: no store');
+    return;
+  }
+  try {
+    const erased = await store.eraseForAgent(userId, agentId);
+    if (erased) log.info({ userId, agentId, erased }, 'Voice consents erased with their agent');
+  } catch (error) {
+    log.error(
+      { error: String(error), userId, agentId },
+      'Agent deleted but its voice consents were not'
+    );
+  }
 }
 
 /** After the provider failed to clone: give the spent consent back. Logged, never thrown. */

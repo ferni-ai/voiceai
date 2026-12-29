@@ -47,7 +47,7 @@ export function isUsablePrint(print: SpeakerPrint | null | undefined): print is 
  * `reader` print, or null when they match. A missing or non-neural print on either side
  * refuses: no print, no proof of who is speaking.
  */
-export function speakerRefusal(
+function speakerRefusal(
   reader: SpeakerPrint | null | undefined,
   sample: SpeakerPrint | null | undefined,
   threshold = CONSENT_SPEAKER_MATCH
@@ -55,4 +55,23 @@ export function speakerRefusal(
   if (!isUsablePrint(reader) || !isUsablePrint(sample)) return 'speaker_check_unavailable';
   if (reader.vector.length !== sample.vector.length) return 'speaker_check_unavailable';
   return cosine(reader.vector, sample.vector) >= threshold ? null : 'speaker_mismatch';
+}
+
+/**
+ * Why samples whose voiced windows have `samples` prints can't be recorded under a consent
+ * read with `reader` print, or null when every window matches. The whole upload is cloned,
+ * so every window must be the reader: a matching start can't carry another voice after it.
+ * No windows (null or empty) refuses.
+ */
+export function samplesRefusal(
+  reader: SpeakerPrint | null | undefined,
+  samples: readonly SpeakerPrint[] | null,
+  threshold = CONSENT_SPEAKER_MATCH
+): SpeakerRefusal | null {
+  if (!samples || samples.length === 0) return 'speaker_check_unavailable';
+  for (const sample of samples) {
+    const refusal = speakerRefusal(reader, sample, threshold);
+    if (refusal) return refusal;
+  }
+  return null;
 }

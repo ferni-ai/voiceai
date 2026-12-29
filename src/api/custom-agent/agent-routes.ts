@@ -16,6 +16,7 @@ import {
 import type { CreateCustomAgentRequest } from '../../types/custom-agent-api.js';
 import { eraseCustomAgent } from '../../services/custom-agent/index.js';
 import { sendJson } from './helpers.js';
+import { eraseAgentConsents } from './voice-consent-gate.js';
 import { withoutJournalEcho, withStoreJournal } from './journal-view.js';
 import { activationErrors, readAgentUpdate } from './agent-update-policy.js';
 
@@ -133,6 +134,7 @@ export async function handleDeleteAgent(
     sendJson(res, 404, { error: 'Agent not found' });
     return true;
   }
+  await eraseAgentConsents(userId, agentId);
 
   log.info({ userId, agentId }, 'Custom agent deleted');
   res.writeHead(204);

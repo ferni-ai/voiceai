@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { speakerRefusal, type SpeakerPrint } from '../consent-speaker.js';
+import { samplesRefusal, type SpeakerPrint } from '../consent-speaker.js';
 import { sampleRefusal, type VoiceConsentRecord } from '../voice-consent-record.js';
 
 /** The rule under test: same speaker at cosine 0.6 or more. */
@@ -9,28 +9,43 @@ const neural = (vector: number[]): SpeakerPrint => ({ vector, method: 'neural' }
 const at = (cos: number): SpeakerPrint => neural([cos, Math.sqrt(1 - cos * cos), 0]);
 const reader = neural([1, 0, 0]);
 
-describe('speakerRefusal', () => {
+describe('samplesRefusal', () => {
+  it('passes only when every voiced window of the sample is the reader', () => {
+    expect(samplesRefusal(reader, [at(0.95), at(0.9)])).toBeNull();
+    // A matching start can't carry another voice after it: the whole sample is cloned
+    expect(samplesRefusal(reader, [at(0.95), neural([0, 1, 0])])).toBe('speaker_mismatch');
+  });
+
+  it('refuses a sample with no prints at all', () => {
+    expect(samplesRefusal(reader, [])).toBe('speaker_check_unavailable');
+    expect(samplesRefusal(reader, null)).toBe('speaker_check_unavailable');
+  });
+});
+
+describe('one window against the reader', () => {
   it('lets the reader record samples', () => {
-    expect(speakerRefusal(reader, at(0.93))).toBeNull();
-    expect(speakerRefusal(reader, at(CONSENT_SPEAKER_MATCH))).toBeNull();
+    expect(samplesRefusal(reader, [at(0.93)])).toBeNull();
+    expect(samplesRefusal(reader, [at(CONSENT_SPEAKER_MATCH)])).toBeNull();
   });
 
   it('refuses samples in another voice', () => {
-    expect(speakerRefusal(reader, at(CONSENT_SPEAKER_MATCH - 0.01))).toBe('speaker_mismatch');
-    expect(speakerRefusal(reader, neural([0, 1, 0]))).toBe('speaker_mismatch');
+    expect(samplesRefusal(reader, [at(CONSENT_SPEAKER_MATCH - 0.01)])).toBe('speaker_mismatch');
+    expect(samplesRefusal(reader, [neural([0, 1, 0])])).toBe('speaker_mismatch');
   });
 
   it('refuses when either print is missing, DSP, empty or another size', () => {
-    expect(speakerRefusal(undefined, reader)).toBe('speaker_check_unavailable');
-    expect(speakerRefusal(reader, null)).toBe('speaker_check_unavailable');
-    expect(speakerRefusal(reader, { vector: [1, 0, 0], method: 'dsp' })).toBe(
+    expect(samplesRefusal(undefined, [reader])).toBe('speaker_check_unavailable');
+    expect(samplesRefusal(reader, [null as unknown as SpeakerPrint])).toBe(
       'speaker_check_unavailable'
     );
-    expect(speakerRefusal({ vector: [1, 0, 0], method: 'dsp' }, reader)).toBe(
+    expect(samplesRefusal(reader, [{ vector: [1, 0, 0], method: 'dsp' }])).toBe(
       'speaker_check_unavailable'
     );
-    expect(speakerRefusal(reader, neural([]))).toBe('speaker_check_unavailable');
-    expect(speakerRefusal(reader, neural([1, 0]))).toBe('speaker_check_unavailable');
+    expect(samplesRefusal({ vector: [1, 0, 0], method: 'dsp' }, [reader])).toBe(
+      'speaker_check_unavailable'
+    );
+    expect(samplesRefusal(reader, [neural([])])).toBe('speaker_check_unavailable');
+    expect(samplesRefusal(reader, [neural([1, 0])])).toBe('speaker_check_unavailable');
   });
 });
 
@@ -62,9 +77,9 @@ describe('sampleRefusal', () => {
   });
 
   it('puts the consent rules first, then the speaker', () => {
-    expect(sampleRefusal(null, 'agent-1', VERIFIED_AT, at(0.1))).toBe('no_consent');
-    expect(sampleRefusal(passed, 'agent-1', VERIFIED_AT + 10, at(0.1))).toBe('speaker_mismatch');
-    expect(sampleRefusal(passed, 'agent-1', VERIFIED_AT + 10, at(0.95))).toBeNull();
+    expect(sampleRefusal(null, 'agent-1', VERIFIED_AT, [at(0.1)])).toBe('no_consent');
+    expect(sampleRefusal(passed, 'agent-1', VERIFIED_AT + 10, [at(0.1)])).toBe('speaker_mismatch');
+    expect(sampleRefusal(passed, 'agent-1', VERIFIED_AT + 10, [at(0.95)])).toBeNull();
   });
 
   it('refuses samples whose print could not be made, or a consent kept without a print', () => {
@@ -72,7 +87,7 @@ describe('sampleRefusal', () => {
       'speaker_check_unavailable'
     );
     const noPrint = { ...passed, speakerPrint: undefined };
-    expect(sampleRefusal(noPrint, 'agent-1', VERIFIED_AT + 10, at(0.95))).toBe(
+    expect(sampleRefusal(noPrint, 'agent-1', VERIFIED_AT + 10, [at(0.95)])).toBe(
       'speaker_check_unavailable'
     );
   });

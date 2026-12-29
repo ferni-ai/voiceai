@@ -31,19 +31,19 @@ export interface VoiceConsentStore {
   ) => Promise<void>;
   /**
    * Why the consent doesn't let samples be recorded now (domain sampleRefusal), or null.
-   * With `samplePrint` it also checks the samples' speaker matches the consent's reader.
+   * With `samplePrints` (one per voiced window) it also checks every window is the reader.
    */
   sampleRefusal: (
     uid: string,
     id: string,
     agentId: string,
     now: number,
-    samplePrint?: SpeakerPrint | null
+    samplePrints?: readonly SpeakerPrint[] | null
   ) => Promise<CloneRefusal | SpeakerRefusal | null>;
   /** Records the samples uploaded under the consent (the latest replaces any earlier). */
   attachUpload: (uid: string, id: string, uploadId: string) => Promise<void>;
   /**
-   * Spends the consent on one clone, in a transaction, if domain cloneRefusal allows it for
+   * Spends the consent on one clone, in a transaction, and drops the reader's speaker print, if domain cloneRefusal allows it for
    * these samples; returns the refusal otherwise. Spent before the provider is called, so two
    * clones sent at once can't both use it.
    */
@@ -56,4 +56,6 @@ export interface VoiceConsentStore {
   ) => Promise<CloneRefusal | null>;
   /** Unspends the consent when the provider failed to clone, so it can be tried again. */
   releaseClone: (uid: string, id: string) => Promise<void>;
+  /** Deletes every consent made for `agentId` (statement, transcript, speaker print). */
+  eraseForAgent: (uid: string, agentId: string) => Promise<number>;
 }
