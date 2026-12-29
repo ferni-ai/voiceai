@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Standalone real-audio-in -> real-audio-out Synthetic Voice Canary probe (Wave S3 / PR S3.1).
 // Exit codes: 0 = PASS, 1 = SLO/CLARITY FAIL, 2 = INFRA/AUTH ERROR. Zero PII in output.
+import { writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 
@@ -248,7 +249,7 @@ export async function runVoiceCanary(options = {}) {
 }
 
 async function main() {
-  const { env, targetsPath } = parseCliArgs(process.argv.slice(2));
+  const { env, targetsPath, outPath } = parseCliArgs(process.argv.slice(2));
   const livekitUrl = process.env.LIVEKIT_URL || '';
   const apiKey = process.env.LIVEKIT_API_KEY || '';
   const apiSecret = process.env.LIVEKIT_API_SECRET || '';
@@ -258,7 +259,11 @@ async function main() {
       ? createLiveKitCanaryTransport({ livekitUrl, apiKey, apiSecret, agentName })
       : null;
   const report = await runVoiceCanary({ env, targetsPath, transport });
-  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  // --out keeps the report apart from stdout, where the LiveKit client library
+  // also logs (lk-rtc lines ahead of the report broke the BigQuery sink's parse).
+  const json = `${JSON.stringify(report, null, 2)}\n`;
+  if (outPath) writeFileSync(outPath, json);
+  else process.stdout.write(json);
   process.exit(report.exitCode);
 }
 
