@@ -134,7 +134,7 @@
   {
     "name": "happyExitNote",
     "file": "src/agents/personas/happy-exits.ts",
-    "kinds": ["world-facts"],
+    "kinds": ["call-history", "world-facts"],
     "sources": ["clock", "session", "flag"]
   },
   {
