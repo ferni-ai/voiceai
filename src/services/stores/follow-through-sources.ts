@@ -4,7 +4,9 @@
  *
  * - pending reminders (bogle_users/{uid}/reminders, status 'pending');
  * - open commitments (bogle_users/{uid}/commitments), parsed by the same
- *   rules the call check-in uses, so sign-offs like "I need to go" stay out;
+ *   rules the call check-in uses, so sign-offs like "I need to go" stay out; a
+ *   sensitive one only with `callOnlyCommitments` (FOLLOW_THROUGH_CALL_ONLY_COMMITMENTS),
+ *   marked call-only;
  * - with `withTasks` (FOLLOW_THROUGH_TASKS), open tasks: productivityData.tasks on the user
  *   doc, pending or in progress, the store the voice task tool and the morning brief read. The
  *   ref is the task id, as the brief's ref names it (morning-brief/default-deps.ts);
@@ -75,7 +77,8 @@ async function pendingReminders(db: Firestore, userId: string): Promise<SourceIt
 
 async function openCommitments(
   userId: string,
-  forgotten: readonly string[]
+  forgotten: readonly string[],
+  callOnly: boolean
 ): Promise<SourceItem[]> {
   const docs = await firestoreCommitmentStore.active(userId);
   const judgedOnly = await singleWriterFor(userId);
@@ -84,7 +87,9 @@ async function openCommitments(
     // A judged row's resolved statement may not name the person: check its person too.
     if (!c || isForgotten(judgedOnly ? judgedRowText(d.data) : c.statement, forgotten)) return [];
     // A money or credential item is raised only on a call, never in a follow-through text.
-    if (c.sensitive) return [];
+    // FOLLOW_THROUGH_CALL_ONLY_COMMITMENTS: it joins the record as call-only instead (#6519);
+    // the judged writer marks every row so (#2128), else none of its rows ever got here.
+    if (c.sensitive && !callOnly) return [];
     return [
       {
         kind: 'commitment' as const,
@@ -92,6 +97,7 @@ async function openCommitments(
         dueAt: iso(c.targetDate ?? c.followUpAfter),
         repeat: null,
         source: { store: 'commitments', ref: c.id },
+        ...(c.sensitive ? { callOnly: true as const } : {}),
       },
     ];
   });
@@ -167,14 +173,18 @@ export function createFollowUpSources(
   {
     withTasks = false,
     withDecisions = false,
-  }: { withTasks?: boolean; withDecisions?: boolean } = {}
+    callOnlyCommitments = false,
+  }: { withTasks?: boolean; withDecisions?: boolean; callOnlyCommitments?: boolean } = {}
 ): FollowUpSources {
   return {
     async itemsFor(userId, now) {
       const forgotten = await forgottenTopicsOrNull(userId);
       const reads: Array<Promise<SourceItem[]>> = [pendingReminders(db, userId)];
       if (forgotten !== null) {
-        reads.push(openCommitments(userId, forgotten), lastCallThreads(db, userId, forgotten));
+        reads.push(
+          openCommitments(userId, forgotten, callOnlyCommitments),
+          lastCallThreads(db, userId, forgotten)
+        );
         if (withTasks) reads.push(openTasks(db, userId, forgotten));
         if (withDecisions) reads.push(activeDecisions(db, userId, forgotten, now));
       } else log.warn({ userId }, 'Forgotten topics unreadable: importing reminders only');

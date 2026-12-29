@@ -418,6 +418,17 @@ describe('what may go in a follow-up text, whatever its source', () => {
     expect(report.scanned).toBe(1);
   });
 
+  it('a follow-up marked call-only (a judged commitment, #6519) is never texted', async () => {
+    const { d, saved } = deps([
+      followUp({ id: 'j1', text: 'apply for that job', callOnly: true }),
+      followUp({ id: 'f2', text: 'call the vet' }),
+    ]);
+    await sendDueFollowUpTexts(d, { now: NOW });
+    expect(d.sendText).toHaveBeenCalledTimes(1);
+    expect(d.sendText).toHaveBeenCalledWith(expect.objectContaining({ refId: 'f2' }));
+    expect(saved.map((f) => f.id)).toEqual(['f2']);
+  });
+
   it('screen on: words with a scam instruction are not texted, and the next one goes', async () => {
     vi.stubEnv('OWNER_OUTREACH_STORED_TEXT_SCREEN', 'on');
     const older = followUp({ id: 'bad', dueAt: '2026-10-13T15:30:00.000Z', text: scam });

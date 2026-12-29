@@ -55,10 +55,11 @@ export type ImportTaskOutcome =
   | { imported: true; result: ImportResult }
   | { imported: false; reason: 'flag-off' | 'not-owner' | 'no-zone' | 'no-store' };
 
-/** The sources each behind its own flag: FOLLOW_THROUGH_TASKS, FOLLOW_THROUGH_DECISIONS. */
+/** The sources each behind its own flag: FOLLOW_THROUGH_TASKS, _DECISIONS, _CALL_ONLY_COMMITMENTS. */
 interface ImportSources {
   readonly withTasks: boolean;
   readonly withDecisions: boolean;
+  readonly callOnlyCommitments: boolean;
 }
 
 function firestoreStores(
@@ -95,6 +96,7 @@ export async function importFollowUpsAfterCall(
   const stores = (deps.stores ?? firestoreStores)({
     withTasks: flagOn('FOLLOW_THROUGH_TASKS', env),
     withDecisions: flagOn('FOLLOW_THROUGH_DECISIONS', env),
+    callOnlyCommitments: flagOn('FOLLOW_THROUGH_CALL_ONLY_COMMITMENTS', env),
   });
   if (!stores) return { imported: false, reason: 'no-store' };
   const now = (deps.now ?? (() => new Date()))();

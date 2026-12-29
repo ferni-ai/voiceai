@@ -11,7 +11,7 @@ import type { AskInput, FollowUp } from './follow-up.js';
 /** A new follow-up, before the store gives it an id and timestamps. */
 export type NewFollowUp = Pick<
   FollowUp,
-  'userId' | 'kind' | 'text' | 'dueAt' | 'zone' | 'repeat' | 'source' | 'action'
+  'userId' | 'kind' | 'text' | 'dueAt' | 'zone' | 'repeat' | 'source' | 'action' | 'callOnly'
 >;
 
 export interface FollowUpStore {
@@ -52,6 +52,7 @@ export interface SourceItem {
   readonly repeat: NewFollowUp['repeat'];
   readonly source: NewFollowUp['source'];
   readonly zone?: string;
+  readonly callOnly?: true;
 }
 
 export interface FollowUpSources {

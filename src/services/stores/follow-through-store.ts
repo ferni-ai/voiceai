@@ -128,6 +128,7 @@ export function toFollowUp(id: string, data: unknown): FollowUp | null {
     updatedAt: String(updatedAt),
     ...(str(data.closedAt) ? { closedAt: String(data.closedAt) } : {}),
     ...(action ? { action } : {}),
+    ...(data.callOnly === true ? { callOnly: true as const } : {}),
     ...brainFieldsOf(data),
   };
 }

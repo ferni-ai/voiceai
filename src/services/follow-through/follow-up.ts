@@ -64,6 +64,8 @@ export interface FollowUp {
   /** Why it was released, when a rule (not the person's answer) closed it. */
   readonly closedReason?: CloseReason;
   readonly action?: FollowUpAction;
+  /** Raised on a call only, never texted or listed as an upcoming text (a judged commitment, #6519). */
+  readonly callOnly?: true;
 
   // Follow-up brain fields (follow-up brain design §2.2). All optional: rows
   // written before them still parse, and nothing on a live path reads them yet.
