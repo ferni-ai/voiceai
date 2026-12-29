@@ -47,6 +47,17 @@ export const FAIL_CLOSED_DELIGHT_AND_LOOP: Readonly<Record<string, readonly Memo
       ],
     },
   ],
+  // The good-news callback (good-news-callback.ts) is an after-call task that reads crisis state
+  // only to keep nothing: risk on the call, a read in flight, or an unreadable risk read. It never
+  // changes a reply and reads no detector.
+  GOOD_NEWS_CALLBACK: [
+    {
+      file: 'src/agents/__tests__/good-news-callback.test.ts',
+      rows: [
+        "reads the call's own crisis state: risk noted or a read still in flight keeps nothing",
+      ],
+    },
+  ],
 };
 
 export default FAIL_CLOSED_DELIGHT_AND_LOOP;
