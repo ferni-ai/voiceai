@@ -34,16 +34,7 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-/** The names written under bogle_users/{uid} and users/{uid} */
-export const userRecordSubcollections = (repo: string): Map<string, string> =>
-  recordSubcollections(repo, ['bogle_users', 'users']);
-
-const escaped = (s: string): string => s.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&');
-
-/** The subcollection names the code writes under a document of any of these collections */
-export function recordSubcollections(repo: string, roots: readonly string[]): Map<string, string> {
-  const ROOTS = roots.map(escaped).join('|');
-  const isRoot = new Set(roots);
+export function userRecordSubcollections(repo: string): Map<string, string> {
   const apps = readdirSync(join(repo, 'apps'), { withFileTypes: true })
     .filter((e) => e.isDirectory())
     .map((e) => join(repo, 'apps', e.name, 'src'))
@@ -54,7 +45,7 @@ export function recordSubcollections(repo: string, roots: readonly string[]): Ma
   // exported string constants, resolvable from any file (unique values only)
   const exported = new Map<string, string | null>();
   for (const src of sources.values()) {
-    for (const m of src.matchAll(/export const (\w+)\s*=\s*['"]([\w/-]+)['"]/g)) {
+    for (const m of src.matchAll(/export const (\w+)\s*=\s*['"]([A-Za-z_]+)['"]/g)) {
       const [, id = '', value = ''] = m;
       exported.set(id, exported.has(id) && exported.get(id) !== value ? null : value);
     }
@@ -66,26 +57,25 @@ export function recordSubcollections(repo: string, roots: readonly string[]): Ma
   };
 
   for (const [file, src] of sources) {
-    const userRoots = isRoot.has('bogle_users');
-    const mentions = new RegExp(
-      String.raw`['"\`](?:${ROOTS})\b${userRoots ? '|USER_RECORDS_COLLECTION|create(Persistence|UserOAuth)Store' : ''}`
-    );
     if (
-      !mentions.test(src) &&
-      ![...exported].some(([id, v]) => v && isRoot.has(v) && src.includes(id))
+      !/['"`](bogle_users|users)\b|USER_RECORDS_COLLECTION|create(Persistence|UserOAuth)Store/.test(
+        src
+      )
     ) {
       continue;
     }
     const strings = new Map<string, string>();
     for (const [id, value] of exported) if (value) strings.set(id, value);
-    for (const m of src.matchAll(/(\w+)\s*(?::\s*[\w<>]+)?\s*[=:]\s*['"]([\w/-]+)['"]/g)) {
+    for (const m of src.matchAll(/(\w+)\s*(?::\s*[\w<>]+)?\s*[=:]\s*['"]([A-Za-z_]+)['"]/g)) {
       const [, id = '', value = ''] = m;
       if (!strings.has(id) || exported.has(id)) strings.set(id, value);
     }
-    const rootIds = [...strings].filter(([, v]) => isRoot.has(v)).map(([k]) => k);
+    const rootIds = [...strings]
+      .filter(([, v]) => v === 'bogle_users' || v === 'users')
+      .map(([k]) => k);
     const ids = rootIds.length ? `(?:this\\.|\\w+\\.)?(?:${rootIds.join('|')})` : '';
-    const ROOT = String.raw`\.collection\(\s*(?:['"](?:${ROOTS})['"]${ids ? `|${ids}` : ''})\s*\)\s*\.doc\(${ARG}\)`;
-    const TPL_HEAD = `(?:${ROOTS}${ids ? `|\\$\\{${ids}\\}` : ''})`;
+    const ROOT = String.raw`\.collection\(\s*(?:['"](?:bogle_users|users)['"]${ids ? `|${ids}` : ''})\s*\)\s*\.doc\(${ARG}\)`;
+    const TPL_HEAD = `(?:bogle_users|users${ids ? `|\\$\\{${ids}\\}` : ''})`;
     const TPL_ROOT = String.raw`\.doc\(\s*\`${TPL_HEAD}/\$\{[^}]+\}\`\s*\)`;
     const SUB = String.raw`\.collection\(\s*((?:['"][A-Za-z_]+['"])|[\w.]+)\s*\)`;
     const resolve = (token: string): string | undefined =>
@@ -128,7 +118,7 @@ export function recordSubcollections(repo: string, roots: readonly string[]): Ma
         .forEach((seg, i) => i % 2 === 0 && /^[A-Za-z_]+$/.test(seg) && add(seg, file));
     }
 
-    for (const m of (userRoots ? src : '').matchAll(
+    for (const m of src.matchAll(
       /create(?:Persistence|UserOAuth)Store(?:<[^(]*>)?\(\s*\{([^}]*)\}/g
     )) {
       const body = m[1] ?? '';
