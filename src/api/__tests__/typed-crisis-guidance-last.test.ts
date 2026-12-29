@@ -60,6 +60,8 @@ vi.mock('../../services/custom-agent/custom-agent-persistence-service.js', () =>
 const { startCrisisGate } = await import('../../agents/personas/crisis-gate.js');
 const { buildAgentChatPrompt, handleAgentChat } = await import('../custom-agent/chat-routes.js');
 const { handleJournalRoutes } = await import('../journal-routes.js');
+const { answerReply, screenReply } =
+  await import('../../services/outreach/email-reply/answer-reply.js');
 const { smsMemberReply } = await import('../../services/outreach/sms-reply/sms-reply.js');
 
 // Lower tier: the gate guides the model rather than replacing its reply.
@@ -256,10 +258,33 @@ describe('SMS reply (SMS_REPLY on)', () => {
   );
 });
 
+describe('email reply (EMAIL_REPLY on)', () => {
+  it("at the lower tier: the real read's guidance ends the model's prompt, once", async () => {
+    const earlier: Turn[] = [{ from: 'agent', text: 'what made it so long?' }];
+    const guidance = voiceGuidance(GUIDE, earlier);
+    const generate = vi.fn(async (_system: string, _contents: string) => 'a reply');
+    const reads = {
+      lastCrisisAt: async () => undefined,
+      recall: async () => ({ note: null, count: 0 }),
+      identity: async () => 'You are Ferni.',
+      reserveReply: async () => true,
+      generate,
+    };
+    const email = { text: GUIDE, earlier, held: false };
+    const { crisisReply, guidanceNote } = await screenReply(email);
+    expect(crisisReply).toBeUndefined();
+    const who = { userId: 'uid-email-guide', personaId: 'ferni', answersToday: 0 };
+    await answerReply({ ...email, ...who, guidanceNote }, reads as never);
+    const contents = generate.mock.calls[0]?.[1] ?? '';
+    expect(count(contents, guidance)).toBe(1);
+    expect(contents.endsWith(guidance)).toBe(true);
+  });
+});
+
 // Every production caller of the typed crisis read must thread its guidance into the model's
 // prompt; a new caller fails here until a case above proves it does.
 describe('the typed crisis read has no other callers', () => {
-  it('only the custom-agent chat, the journal twin and the SMS reply call readTypedMessageForCrisis', () => {
+  it('only the custom-agent chat, the journal twin and the SMS and email replies call readTypedMessageForCrisis', () => {
     const callers: string[] = [];
     const walk = (dir: string): void => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -276,6 +301,7 @@ describe('the typed crisis read has no other callers', () => {
       'src/agents/personas/crisis-gate-text.ts',
       'src/api/custom-agent/chat-routes.ts',
       'src/api/journal-twin-route.ts',
+      'src/services/outreach/email-reply/answer-reply.ts',
       'src/services/outreach/sms-reply/sms-reply.ts',
     ]);
   });
