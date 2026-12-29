@@ -3,8 +3,10 @@
  * the results of calls that have reported (execution/errand-calls.ts), then
  * wakes due errands and drains their outbox (execution/errand-effects.ts)
  * with the errand dispatcher (execution/errand-dispatch.ts): line lookups,
- * owner notices and business calls. Every outward effect is still refused as
- * never sent until a safety resolver is wired. With ERRANDS off it reads nothing.
+ * owner notices, business calls and the booking on the owner's calendar.
+ * Every outward effect is sent only past errand-effects.ts's gates: the owner's spoken yes, their live
+ * holds (crisis, minor care, erasing: services/actions/live-safety.ts) and the
+ * action gate (UNIFIED_ACTION_GATE). With ERRANDS off it reads nothing.
  *
  * POST /api/jobs/run-errands
  *
@@ -16,28 +18,42 @@ import { errandsEnabled } from '../../config/errands-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { sendJson } from './helpers.js';
 import type { CallWatchDeps } from '../../execution/errand-calls.js';
+import type { ErrandDispatchDeps } from '../../execution/errand-dispatch.js';
+import type { ActionSafetyState } from '../../services/actions/index.js';
 
 const log = createLogger({ module: 'ErrandJobs' });
+
+/** The owner's live holds for an errand effect, read with no call in progress. */
+async function errandSafety(userId: string): Promise<ActionSafetyState> {
+  const { liveSafetyState } = await import('../../services/actions/index.js');
+  return liveSafetyState(userId, undefined);
+}
 
 /** The business call path and the stored call results, on the server that can dial. */
 async function errandCallPorts(): Promise<{
   readonly watch: typeof import('../../execution/errand-calls.js').watchErrandCalls;
-  readonly placeCall: typeof import('../../services/concierge/index.js').placeConciergeBusinessCall;
+  readonly placeCall: NonNullable<ErrandDispatchDeps['placeCall']>;
   readonly readResult: CallWatchDeps['readResult'];
+  readonly addEvent: NonNullable<ErrandDispatchDeps['addEvent']>;
 }> {
-  const [{ watchErrandCalls }, concierge, results, orchestrator] = await Promise.all([
+  const [{ watchErrandCalls }, concierge, results, orchestrator, calendar] = await Promise.all([
     import('../../execution/errand-calls.js'),
     import('../../services/concierge/index.js'),
     import('../../services/outreach/call-result-capture.js'),
     import('../../services/outreach/on-behalf-call-orchestrator.js'),
+    import('../../services/calendar/index.js'),
   ]);
   // Binds the concierge call initiator to the on-behalf orchestrator on this process.
   orchestrator.getOnBehalfCallOrchestrator();
   return {
     watch: watchErrandCalls,
-    placeCall: concierge.placeConciergeBusinessCall,
+    // ERRANDS is the switch for errand calls: each one already has the owner's verified yes.
+    placeCall: async (req) =>
+      concierge.placeConciergeBusinessCall(req, { ...process.env, CONCIERGE_LIVE_CALLS: 'on' }),
     readResult: async (callId: string, userId: string) =>
       (await results.getCallResult(callId, userId))?.outcome ?? null,
+    addEvent: async (userId, event) =>
+      calendar.createEvent(userId, { ...event, reminders: [...event.reminders] }),
   };
 }
 
@@ -71,9 +87,12 @@ export async function handleRunErrands(res: ServerResponse): Promise<void> {
         lookupLine: lookupLineType,
         report: reportToOwner,
         placeCall: calls.placeCall,
+        addEvent: calls.addEvent,
       }),
-      // No safety resolver yet, so every outward effect is refused (errand-effects.ts).
-      resolveSafety: null,
+      // The owner's live holds (crisis, minor care, erasing); the action gate reads them again.
+      resolveSafety: errandSafety,
+      // Errand effects always go through the action gate, whatever the rest of the server does.
+      env: { ...process.env, UNIFIED_ACTION_GATE: 'on' },
     });
     sendJson(res, 200, { success: true, job: 'run-errands', watched, summary });
   } catch (error) {

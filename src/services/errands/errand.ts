@@ -229,7 +229,9 @@ export type OwnerNotice =
   | 'cancelled'
   | 'late_booking'
   | 'text_reply'
-  | 'no_outcome';
+  | 'no_outcome'
+  /** The owner said no to keeping a booking the place made anyway: it stands until they cancel. */
+  | 'booking_stands';
 
 /** What the owner is told; the place details let them act on it themselves. */
 interface Notice {

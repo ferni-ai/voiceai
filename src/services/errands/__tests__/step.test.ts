@@ -118,6 +118,8 @@ const outcome = (
   over: Partial<Extract<Signal, { type: 'call_outcome' }>>
 ): Signal => ({ type: 'call_outcome', placeId, status: 'booked', when: WHEN, ...over });
 const wake = (time: Date): [Signal, Date] => [{ type: 'wake' }, time];
+/** The ask call comes back with a time and the owner says book it: an accept call is live. */
+const accepting = (id: string): Step[] => [outcome(id, { status: 'offered' }), yes('book', id)];
 const kinds = (fx: Effect[]): string[] => fx.map((f) => f.kind);
 const notes = (r: Run): string[] =>
   r.events.flatMap((e) => (e.type === 'decision' ? [e.note] : []));
@@ -361,7 +363,46 @@ describe('line types come only from a lookup', () => {
 });
 
 describe('verifying a booking', () => {
-  const calling = drive(errand(), [found(place('p1'), place('p2')), yes('call', 'p1')]).next;
+  const asking = drive(errand(), [found(place('p1'), place('p2')), yes('call', 'p1')]).next;
+  const calling = drive(asking, accepting('p1')).next;
+
+  it('a place that books on an ask-only call is an offer: the owner is told and asked to keep it', () => {
+    const r = drive(asking, [outcome('p1', { confirmation: '4821' })]);
+    expect(r.next).toMatchObject({
+      state: 'awaiting_owner',
+      pending: { action: ap('book', 'p1') },
+    });
+    expect(r.next.outcome).toMatchObject({ status: 'offered', confirmation: '4821', when: WHEN });
+    expect(r.last).toContainEqual(
+      expect.objectContaining({ kind: 'notify_owner', about: 'late_booking', placeId: 'p1' })
+    );
+    expect(drive(r.next, [yes('book', 'p1')]).last).toEqual([
+      expect.objectContaining({ kind: 'call', purpose: 'accept', placeId: 'p1' }),
+    ]);
+  });
+
+  it('a no to keeping it tells the owner the booking stands, and only asks about the next place', () => {
+    const offered = drive(asking, [outcome('p1', { confirmation: '4821' })]).next;
+    const r = drive(offered, [no('book', 'p1')]);
+    expect(r.effects).toContainEqual(
+      expect.objectContaining({
+        kind: 'notify_owner',
+        about: 'booking_stands',
+        placeId: 'p1',
+        phone: '+15550100001',
+        confirmation: '4821',
+        when: WHEN,
+      })
+    );
+    expect(r.effects.filter((f) => f.kind === 'call')).toEqual([]);
+    expect(r.next.pending?.action).toEqual(ap('call', 'p2'));
+  });
+
+  it('a no to a plain offer says nothing about a booking standing', () => {
+    const offered = drive(asking, [outcome('p1', { status: 'offered' })]).next;
+    const r = drive(offered, [no('book', 'p1')]);
+    expect(r.effects.filter((f) => f.kind === 'notify_owner')).toEqual([]);
+  });
 
   it('booked with a confirmation at a real time is scheduled and asks about the calendar', () => {
     const r = drive(calling, [outcome('p1', { confirmation: '4821', callId: 'c1' })]);
@@ -401,7 +442,7 @@ describe('verifying a booking', () => {
   });
 
   it('a yes to an offer calls back to accept it; a no moves to the next place', () => {
-    const offered = drive(calling, [outcome('p1', { status: 'offered' })]).next;
+    const offered = drive(asking, [outcome('p1', { status: 'offered' })]).next;
     expect(drive(offered, [yes('book', 'p1')]).last).toEqual([
       expect.objectContaining({ kind: 'call', purpose: 'accept', idemKey: 'e1:call:p1:2' }),
     ]);
@@ -558,7 +599,7 @@ describe('parallel calls and questions', () => {
       'p2',
       'p3',
     ]);
-    const won = drive(live, [outcome('p2', { readBack: true })], par);
+    const won = drive(live, [...accepting('p2'), outcome('p2', { readBack: true })], par);
     expect(won.next.state).toBe('scheduled');
     expect(won.last.filter((f) => f.kind === 'cancel_call')).toEqual([
       expect.objectContaining({
@@ -591,14 +632,19 @@ describe('parallel calls and questions', () => {
   it('a booking withdraws questions it made moot, so a stale yes cannot double-book', () => {
     const offered = drive(live, [outcome('p2', { status: 'offered' })], par).next;
     const staleId = offered.pending?.id ?? '';
-    const won = drive(offered, [outcome('p1', { readBack: true })], par);
+    const p1 = drive(offered, [outcome('p1', { status: 'offered' })], par).next;
+    const won = drive(
+      p1,
+      [no('book', 'p2'), yes('book', 'p1'), outcome('p1', { readBack: true })],
+      par
+    );
     expect(won.next.pending?.action).toEqual(ap('schedule', 'p1'));
     const stale = drive(won.next, [{ type: 'owner_confirmed', questionId: staleId }], par);
     expect(stale.last).toEqual([]);
   });
 
   it('a second place booking after the first is never dropped: the owner is told and asked', () => {
-    const won = drive(live, [outcome('p1', { readBack: true })], par).next;
+    const won = drive(live, [...accepting('p1'), outcome('p1', { readBack: true })], par).next;
     const r = drive(won, [outcome('p3', { confirmation: '77' })], par);
     expect(r.last[0]).toMatchObject({
       kind: 'notify_owner',
@@ -680,6 +726,7 @@ describe('calendar, follow-up and closing', () => {
   const booked = drive(errand(), [
     found(place('p1')),
     yes('call', 'p1'),
+    ...accepting('p1'),
     outcome('p1', { confirmation: '4821' }),
   ]).next;
 
@@ -787,13 +834,17 @@ describe('invariants over random signal sequences', () => {
             questionId: e.pending.id,
           };
         } else if (roll <= 5) {
-          const live = e.candidates.find((c) => c.status === 'calling')?.placeId;
+          const call = e.candidates.find((c) => c.status === 'calling');
+          const live = call?.placeId;
+          // An accept call often comes back booked, so the booking rules get exercised.
+          const accepting = call?.approval?.verb === 'book' && r() < 0.5;
           signal = outcome(live ?? (r() < 0.1 ? id : 'none'), {
             status: pick(r, ['booked', 'offered', 'declined', 'no_answer', 'voicemail'] as const),
             ...(r() < 0.4 ? { confirmation: pick(r, ['', ' ', '4821']) } : {}),
             ...(r() < 0.4 ? { readBack: r() < 0.5 } : {}),
             ...(r() < 0.1 ? { requiresPayment: true } : {}),
             when: pick(r, [WHEN, WHEN, WHEN, '2026-12-01T13:00:00.000Z', 'soon']),
+            ...(accepting ? { status: 'booked', confirmation: '4821' } : {}),
           });
         } else if (roll === 6) signal = { type: 'wake' };
         else if (roll === 7 && r() < 0.04) signal = { type: 'owner_cancelled' };
@@ -815,6 +866,9 @@ describe('invariants over random signal sequences', () => {
           booked++;
           expect(Boolean(e.outcome.confirmation) || e.outcome.readBack === true).toBe(true);
           expect(inWindow(e.outcome.when, e.constraints.window)).toBe(true);
+          const { placeId } = e.outcome;
+          const kept = e.approvals.some((a) => a.verb === 'book' && a.placeIds.includes(placeId));
+          expect(kept).toBe(true);
         }
       }
     }
