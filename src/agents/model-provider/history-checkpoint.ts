@@ -21,13 +21,13 @@
 import { createHash } from 'node:crypto';
 import { llm } from '@livekit/agents';
 import { flagOn, type Env } from '../../config/env-flag.js';
-import { getGeminiClient } from '../../config/gemini-config.js';
 import { oneCallPerProcess } from '../../config/one-call-per-process.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
   buildCachedChatContext,
   type ExplicitCacheToolDeclaration,
 } from './explicit-cache-context.js';
+import { defaultVertex, type CheckpointVertex } from './history-checkpoint-vertex.js';
 
 const log = createLogger({ module: 'HistoryCheckpoint' });
 
@@ -44,6 +44,8 @@ export function historyCheckpointOn(env: Env = process.env): boolean {
   return flagOn('LLM_HISTORY_CHECKPOINT', env) && oneCallPerProcess(env);
 }
 
+export type { CheckpointVertex };
+
 export interface CheckpointBase {
   model: string;
   location: string;
@@ -51,19 +53,6 @@ export interface CheckpointBase {
   canonicalTools: ExplicitCacheToolDeclaration[];
   /** The explicit prefix cache's key: a checkpoint is only used with the prefix it was made on. */
   prefixKey: string;
-}
-
-export interface CheckpointVertex {
-  create: (input: {
-    model: string;
-    location: string;
-    systemInstruction: string;
-    declarations: ExplicitCacheToolDeclaration[];
-    contents: Array<{ role: string; parts: unknown }>;
-    ttlSeconds: number;
-  }) => Promise<{ name: string; expireTimeMs?: number } | null>;
-  update: (input: { name: string; location: string; ttlSeconds: number }) => Promise<unknown>;
-  remove: (input: { name: string; location: string }) => Promise<unknown>;
 }
 
 interface Checkpoint {
@@ -110,41 +99,6 @@ function coverage(
   }
   return { hash: h.digest('hex'), chars };
 }
-
-async function vertexClient(location: string): Promise<{
-  caches?: Record<
-    string,
-    ((req: Record<string, unknown>) => Promise<{ name?: string; expireTime?: string }>) | undefined
-  >;
-} | null> {
-  return (await getGeminiClient(location)) as never;
-}
-
-const defaultVertex: CheckpointVertex = {
-  create: async (input) => {
-    const created = await (
-      await vertexClient(input.location)
-    )?.caches?.create?.({
-      model: input.model,
-      config: {
-        systemInstruction: input.systemInstruction,
-        ...(input.declarations.length > 0 && {
-          tools: [{ functionDeclarations: input.declarations }],
-        }),
-        contents: input.contents,
-        ttl: `${input.ttlSeconds}s`,
-        displayName: 'ferni-history-checkpoint',
-      },
-    });
-    const ms = created?.expireTime ? Date.parse(created.expireTime) : Number.NaN;
-    return created?.name
-      ? { name: created.name, expireTimeMs: Number.isFinite(ms) ? ms : undefined }
-      : null;
-  },
-  update: async ({ name, location, ttlSeconds }) =>
-    (await vertexClient(location))?.caches?.update?.({ name, config: { ttl: `${ttlSeconds}s` } }),
-  remove: async ({ name, location }) => (await vertexClient(location))?.caches?.delete?.({ name }),
-};
 
 /** The history checkpoints of the call in this process. */
 class HistoryCheckpoints {
