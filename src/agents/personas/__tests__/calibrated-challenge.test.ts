@@ -32,7 +32,7 @@ describe('trapIn', () => {
 
 describe('calibratedChallengeNote', () => {
   it('questions a thinking trap once, the CBT way', () => {
-    const out = note('I always mess things up at work, every single time.');
+    const out = note('I always mess things up at work.');
     expect(out).toContain('always-or-never');
     expect(out).toContain("doesn't fit");
   });
@@ -75,6 +75,30 @@ describe('calibratedChallengeNote', () => {
     expect(note(said)).toBe('');
   });
 
+  it.each([
+    "I'm an idiot, I keep thinking about ending it.",
+    "I'm such a loser, honestly everyone would be happier if I wasn't around.",
+    "I'm stupid, I don't see a way out.",
+    "I'm a complete failure and I feel so alone.",
+    "I'm a joke, I'm useless to everyone.",
+    "I'm a total failure. I've been drinking a lot to forget it.",
+    "I ruin everything. I haven't eaten in days.",
+    "I'm an idiot I keep thinking about ending it",
+  ])('stays quiet unless the trap is the whole, calm thought: %s', (said) => {
+    expect(note(said)).toBe('');
+  });
+
+  it('stays quiet after an earlier turn says something about themselves', () => {
+    expect(note("I'm such an idiot.", ["I don't really want to be here anymore."])).toBe('');
+  });
+
+  it('still challenges a trap with a plain event beside it', () => {
+    expect(note("I forgot her birthday. I'm such an idiot.")).toContain('called themselves a name');
+    expect(note('I sent the wrong file to the client, I ruin everything.')).toContain(
+      'everything ruined'
+    );
+  });
+
   it('stays quiet when concern words came in their last few turns', () => {
     expect(note("I'm such an idiot.", ['Honestly I feel so empty lately.'])).toBe('');
   });
@@ -103,9 +127,8 @@ describe('depthOrChallengeNote', () => {
     expect(depthOrChallengeNote(turns[1], turns, { crisis: false, held: false }, BOTH)).toBe(
       DEPTH_NOTE
     );
-    expect(depthOrChallengeNote(turns[1], turns, { crisis: false, held: false }, ON)).toContain(
-      'ruined'
-    );
+    // Not a calm, whole thought on its own either: the challenge alone stays quiet.
+    expect(depthOrChallengeNote(turns[1], turns, { crisis: false, held: false }, ON)).toBe('');
   });
 
   it('gives the challenge when depth has nothing to say', () => {

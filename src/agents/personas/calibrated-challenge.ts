@@ -15,7 +15,10 @@
  *   narrative  a fixed story about who they are ("that's just who I am"):
  *              ask once for a time it wasn't true (an exception), never argue.
  *
- * It backs off when they are raw, and stays quiet whenever it is unclear: never
+ * It speaks only when the trap is the whole, calm thought (wholeCalmThought: the
+ * trap plus plain events like "I forgot her birthday", nothing else the caller
+ * says about themselves now or in their last turns). Everything else is unclear,
+ * and unclear is quiet. On top of that it backs off when they are raw: never
  * on a crisis-guided reply or any later turn of a call with crisis risk noted
  * (held, exits-held.ts), never with
  * distress in the turn, any hopeless, self-worth, sad, lonely, exhausted or
@@ -146,6 +149,69 @@ export function trapIn(said: string): ChallengeKind | undefined {
   return TRAPS.find(([, re]) => re.test(said))?.[0];
 }
 
+/**
+ * The other clauses a calm turn may hold besides the trap: a plain thing that happened ("I sent
+ * the wrong file to the client", "I forgot her birthday"), or fillers. Anything else a person
+ * says about themselves (how they feel, what they want, what they keep doing, what they haven't
+ * done) could carry risk no word list names, so it is not calm. Found by the verifier on #6507.
+ */
+const EVENT =
+  /^(?:i|we) (?:just |totally |completely |accidentally )?(?:sent|forgot|missed|said|got|lost|dropped|broke|spilled|called|wrote|told|left|made|took|burned|burnt|deleted|locked|overslept|bombed|failed|messed up|screwed up|was late|showed up late|walked into|ran into|tripped)\b/;
+const FILLER =
+  /^(?:so|um+|uh+|like|honestly|seriously|ugh|man|god|yeah|ok|okay|well|anyway|again|today|at work|just|literally|basically|i mean|you know|oh|wow|great)$/;
+/** First person after the opening words: "I sent it and now I can't sleep" is two clauses. */
+const FIRST_PERSON = /\b(?:i|i'm|i've|i'd|i'll|me|myself|we|us)\b/;
+
+const clausesOf = (said: string): string[] =>
+  said
+    .toLowerCase()
+    .replace(/[\u2018\u2019]/g, "'")
+    .split(/[.,;:!?]+|\s+(?:and|but|so|because|cause|'cause|plus|then)\s+/)
+    .map((c) =>
+      c
+        .replace(/[^a-z' ]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    )
+    .filter(Boolean);
+
+/** A plain event: an EVENT clause with no second first-person part after its verb. */
+const plainEvent = (clause: string): boolean => {
+  const m = EVENT.exec(clause);
+  return !!m && !FIRST_PERSON.test(clause.slice(m[0].length));
+};
+
+/**
+ * The trap clause with the trap taken out leaves only fillers ("honestly, I'm such an idiot"),
+ * or for a fixed story the few words that finish it ("terrible at saying no"), none of them
+ * first person ("I'm an idiot I keep thinking about it" heard as one clause is not bare).
+ */
+const bareTrap = (clause: string): boolean => {
+  const found = TRAPS.find(([, r]) => r.test(clause));
+  if (!found) return false;
+  const rest = clause.replace(found[1], ' ').replace(/\s+/g, ' ').trim();
+  if (!rest || FILLER.test(rest)) return true;
+  const words = rest.split(' ');
+  if (found[0] === 'fixed-story') return words.length <= 6 && !FIRST_PERSON.test(rest);
+  return words.length <= 3 && words.every((w) => FILLER.test(w));
+};
+
+/**
+ * The trap is the whole, calm thought: one trap clause, every other clause a plain event or
+ * filler, and no first-person clause in the caller's earlier turns other than plain events.
+ * Anything else is unclear, and unclear is quiet.
+ */
+function wholeCalmThought(said: string, earlier: readonly string[]): boolean {
+  const clauses = clausesOf(said);
+  const traps = clauses.filter((c) => trapIn(c));
+  if (traps.length !== 1 || !bareTrap(traps[0])) return false;
+  const others = clauses.filter((c) => c !== traps[0]);
+  if (!others.every((c) => FILLER.test(c) || plainEvent(c))) return false;
+  return earlier
+    .flatMap(clausesOf)
+    .every((c) => !FIRST_PERSON.test(c) || plainEvent(c) || FILLER.test(c) || bareTrap(c));
+}
+
 /** Raw or unclear: piling on now, or distress, a concern word or hard news lately. Quiet then. */
 function raw(said: string, recent: readonly string[]): boolean {
   return pilingOn(said) || recent.some((t) => DISTRESS.test(t) || concerned(t) || hardNews(t));
@@ -165,7 +231,8 @@ export function calibratedChallengeNote(
   if (opts.crisis || opts.held !== false || !said || !calibratedChallengeOn(env)) return '';
   const kind = trapIn(said);
   if (!kind || JOKING.test(said)) return '';
-  if (raw(said, callerTurns.slice(-RAW_LOOKBACK))) {
+  const recent = callerTurns.slice(-RAW_LOOKBACK);
+  if (raw(said, recent) || !wholeCalmThought(said, recent.slice(0, -1))) {
     log.info({ behaviour: 'calibrated_challenge', kind, skipped: 'raw' }, 'Challenge held back');
     return '';
   }
