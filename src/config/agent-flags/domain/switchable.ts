@@ -40,6 +40,7 @@ export interface SwitchableFlag {
  * listed here.
  */
 const SHADOW_CAPABLE: ReadonlySet<string> = new Set([
+  'CAUGHT_WORDS',
   'CRISIS_EVENT_RECORD',
   'CRISIS_QUIET_FROM_GATE',
   'CRISIS_SCRIPT_IMMINENT_READ',
