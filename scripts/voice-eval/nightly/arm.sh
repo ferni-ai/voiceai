@@ -65,7 +65,7 @@ arm_runs() {
   done
 }
 do_arm_judge() {
-  arm_runs | JUDGE_K=2 JUDGE_MODEL=pro GCP_PROJECT=$GCP xargs -0 -n 1 -P 4 node "$EVAL/judge.mjs" >> "$OUT/arm/judge.log" 2>&1 \
+  arm_runs | env "${JUDGE_ENV[@]}" GCP_PROJECT=$GCP xargs -0 -n 1 -P 4 node "$EVAL/judge.mjs" >> "$OUT/arm/judge.log" 2>&1 \
     || log "arm: some judge calls failed (see arm/judge.log)"
 }
 # Copies each arm call and its ordinary twin (same scenario, tonight's TAG) to arm/on and arm/off.

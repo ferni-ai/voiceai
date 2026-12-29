@@ -19,6 +19,8 @@ export {
 
 export type { UnifiedActionGate } from './action-gate.js';
 
+export { gatedRepeatReminderCreate } from './gated-reminder.js';
+
 export { constantTimeEqualHex, type ConfirmationMethod } from './action-hash.js';
 
 export type { ActionSafetyState } from './action-policy.js';

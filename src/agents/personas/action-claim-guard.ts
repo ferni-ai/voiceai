@@ -26,16 +26,14 @@
  *   not known yet, so a call claim (or a bare "I'm on it") is dropped with no
  *   line when the reply calls the tool (its result is spoken next), and asks
  *   again when it doesn't.
- *   Prod call 2026-10-17: on the yes Nayan said "Well, I'm placing the call
- *   now." and the call was held until 9:00 AM their time.
- * - he says he called emergency services or help (#1553), always false: emergency-correction.ts.
- * Everything else streams untouched, so the confirm read-back, the yes turn's
- * other words (outreach-confirm.ts), a tool the model is about to call, and talk about an
- * action that really happened are never changed. Text and tool calls keep
- * their order. ACTION_CLAIM_GUARD=off turns the guard off. Logs carry the kind
- * and the reason, never words.
- * With ACTION_CLAIM_PAST=on (off by default), a plain past report ("I booked it.",
- * "I sent it.") is held too, but only when a tool of its kind was open and none ran.
+ *   Prod call 2026-10-17: on the yes Nayan said "I'm placing the call now."; it was held to 9 AM.
+ * - Ferni says he called emergency services or help (#1553), always false: the way to real
+ *   help goes out instead (emergency-correction.ts). Memory claims: memory-claim-guard.ts.
+ * Everything else streams untouched (the confirm read-back, the yes turn's other words in
+ * outreach-confirm.ts, a tool call to come, talk about an action that really happened), text and
+ * tool calls in order. ACTION_CLAIM_GUARD=off turns it off; logs carry kind and reason, never words.
+ * With ACTION_CLAIM_PAST=on (off by default), a plain past report ("I booked it.", "I sent it.")
+ * is held too, but only when a tool of its kind was open and none ran.
  * With GROUNDED_CLAIMS=on (off by default), a held call or message claim, "I checked" and "let
  * me look" stand only on a tool's run (flags/GROUNDED_CLAIMS.ts; #3003, #3005, #3006).
  * With CALL_CLAIM_NEEDS_DIAL=on (off by default), a call claim needs a call run (call-claim-truth.ts).
@@ -57,6 +55,7 @@ import { bareOnIt, callActions, claimedAction, pastClaim, kindsOfTool } from './
 import { isLookupTool, lookupKind, withAnnouncedCheckLog } from './announced-check.js';
 import { withCallerVoiceGuard } from './caller-voice-guard.js';
 import { needsDial, withCallSaidBefore } from './call-claim-truth.js';
+import { withMemoryClaimGuard } from './memory-claim-guard.js';
 import type { HouseFactsWho } from './grounded-addresses.js';
 import { withHouseFactsGuard } from './house-facts.js';
 import { withPauseReplyCap } from './pause-request.js';
@@ -213,10 +212,11 @@ export async function withActionClaimCheck<T>(
   // House facts read the model's own words, before the claim check re-splits "SITE.AI" at the capital.
   const facts = withHouseFactsGuard(withPauseReplyCap(reply, chatCtx, env), chatCtx, env, who);
   const checked = await checkActionClaims(facts, chatCtx, tools, env, asked, firstWords);
-  return withCallerVoiceGuard(checked, env, who.personaId ?? 'ferni');
+  const voiced = withCallerVoiceGuard(checked, env, who.personaId ?? 'ferni');
+  return withMemoryClaimGuard(voiced, chatCtx, env, who.personaId ?? 'ferni', sessionIdIn(caller));
 }
 
-/** The claim check alone; withActionClaimCheck runs the house facts guard before it, the caller voice guard after. */
+/** The claim check alone; withActionClaimCheck runs the house facts guard before it, the caller voice and memory claim guards after. */
 async function checkActionClaims<T>(
   reply: Promise<T> | T,
   chatCtx: { items: readonly unknown[] },

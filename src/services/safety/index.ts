@@ -43,6 +43,7 @@ export {
   LATE_911_LINE,
   ES_CALL_911_FOR_THEM,
   ES_911_WILL_GUIDE,
+  namesCrisisHelp,
   namesCrisisLine,
   SPANISH_911_FIRST,
   TALK_TO_988_ES,

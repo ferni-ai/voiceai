@@ -66,6 +66,7 @@ import {
 } from './maintenance-jobs.js';
 
 import { handleDeliverReminders } from './reminder-jobs.js';
+import { handleRunErrands } from './errand-jobs.js';
 import { handleMemoryValidity } from './memory-validity-job.js';
 import { handlePersonModel } from './person-model-job.js';
 import { handleReplyReportSummaryJob } from '../reply-reports/reply-report-summary.js';
@@ -266,6 +267,10 @@ async function dispatchJob(
 
     case '/api/jobs/deliver-scheduled-actions':
       await handleDeliverScheduledActions(req, res);
+      return true;
+
+    case '/api/jobs/run-errands':
+      await handleRunErrands(res);
       return true;
 
     case '/api/jobs/execute-scheduled-outreach':

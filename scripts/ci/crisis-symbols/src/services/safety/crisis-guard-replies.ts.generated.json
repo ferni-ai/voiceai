@@ -15,6 +15,7 @@
     "TALK_TO_988",
     "TALK_TO_988_ES",
     "getCrisisResponse",
+    "namesCrisisHelp",
     "namesCrisisLine"
   ],
   "screened": [
@@ -33,6 +34,7 @@
     "TALK_TO_988",
     "TALK_TO_988_ES",
     "getCrisisResponse",
+    "namesCrisisHelp",
     "namesCrisisLine"
   ],
   "previouslyScreened": [
@@ -51,6 +53,7 @@
     "TALK_TO_988",
     "TALK_TO_988_ES",
     "getCrisisResponse",
+    "namesCrisisHelp",
     "namesCrisisLine"
   ]
 }
