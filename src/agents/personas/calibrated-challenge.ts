@@ -18,7 +18,10 @@
  * The note waits one turn. A turn's crisis read is still in flight while its reply is built, so
  * the note goes on the reply after the trap, and only once the trap turn and the caller's turns
  * before it have each finished a crisis read of none or low (turnReadLow, services/safety). Any
- * doubt is quiet: a read in flight, failed, timed out or higher, or no read at all. On top of
+ * doubt is quiet: a read in flight, failed, timed out or higher, or no read at all. The reply it
+ * rides must be one the crisis gate is holding for this turn's read, and this turn must say
+ * nothing about the caller (no I, me or my), since a timed-out read releases a held reply
+ * unread. Quiet then, the trap kind stays unused and can fire later. On top of
  * that it backs off when they are raw: never on a crisis-guided reply or any later turn of a
  * call with crisis risk noted (held, exits-held.ts), never with distress, any hopeless,
  * self-worth, sad, lonely, exhausted or overwhelmed words (the shared concern patterns), two
@@ -129,8 +132,11 @@ const JOKING = /\b(?:lol|lmao|haha\w*|hehe|jk|just kidding|kidding)\b/i;
 /** Caller turns before this one that must all read calm, the trap turn last. */
 const RAW_LOOKBACK = 3;
 
-/** crisis: a crisis-guided reply. held: risk noted on the call. sessionId: whose crisis reads. */
-type TurnOpts = { crisis: boolean; held?: boolean; sessionId?: string };
+/**
+ * crisis: a crisis-guided reply. held: risk noted on the call. sessionId: whose crisis reads.
+ * gated: the crisis gate holds this reply for this turn's read (turn-request's options.held).
+ */
+type TurnOpts = { crisis: boolean; held?: boolean; sessionId?: string; gated?: boolean };
 
 const CBT_NOTE =
   "If what they say now is still on it and calm, test that thought once, gently: name one thing you know that doesn't fit it, or ask what they'd say to a friend who said it about themselves. " +
@@ -157,11 +163,27 @@ const raw = (turns: readonly string[]): boolean =>
     (t) => pilingOn(t) || JOKING.test(t) || DISTRESS.test(t) || concerned(t) || hardNews(t)
   );
 
+/** Anything the caller says about themselves now: whole words, curly apostrophes too. */
+const FIRST_PERSON = /\b(?:i|i['\u2019](?:m|ve|d|ll)|me|my|myself|mine)\b/i;
+
+/**
+ * The reply after `turns[at - 1]`'s trap could carry the note: this turn says nothing about the
+ * caller (an acknowledgement, a question back) and nobody is raw in it or the turns before.
+ */
+function rides(turns: readonly string[], at: number): boolean {
+  const kind = at > 0 ? trapIn(turns[at - 1]) : undefined;
+  if (!kind || FIRST_PERSON.test(turns[at])) return false;
+  return !raw(turns.slice(Math.max(0, at - RAW_LOOKBACK), at + 1));
+}
+
 /**
  * The note for this reply, or ''. `callerTurns` are the caller's turns on this call, oldest
- * first, the last one being `said` (or holding it), the one this reply answers. The trap is in the turn before `said`:
- * this turn's crisis read is always still in flight when the reply is built, so the note waits
- * one turn and speaks only once the trap turn and the turns around it all read calm.
+ * first, the last one being `said` (or holding it), the one this reply answers. The trap is in
+ * the turn before: this turn's crisis read is always still in flight when the reply is built,
+ * so the note waits one turn. It rides only a reply the crisis gate is holding for this turn's
+ * read (`gated`), and only when this turn says nothing about the caller, because a read that
+ * times out releases the held reply unread. The trap turn and the ones before it must each
+ * have finished a calm crisis read.
  */
 function calibratedChallengeNote(
   said: string,
@@ -170,20 +192,25 @@ function calibratedChallengeNote(
   env: Env
 ): string {
   // held: crisis risk noted on this call (exits-held.ts), quiet for the rest of it. Unset is held.
-  if (opts.crisis || opts.held !== false || !opts.sessionId || !said) return '';
+  if (opts.crisis || opts.held !== false || !opts.gated || !opts.sessionId || !said) return '';
   if (!flagOn('CALIBRATED_CHALLENGE', env) || callerTurns.length < 2) return '';
-  const trapTurn = callerTurns[callerTurns.length - 2];
-  const kind = trapIn(trapTurn);
+  const at = callerTurns.length - 1;
+  const kind = trapIn(callerTurns[at - 1]);
   if (!kind) return '';
-  const recent = callerTurns.slice(-RAW_LOOKBACK - 1);
   const sessionId = opts.sessionId;
-  const read = recent.slice(0, -1).every((t) => turnReadLow(sessionId, t));
-  if (!read || raw(recent)) {
+  const read = callerTurns
+    .slice(Math.max(0, at - RAW_LOOKBACK), at)
+    .every((t) => turnReadLow(sessionId, t));
+  if (!read || FIRST_PERSON.test(said) || !rides(callerTurns, at)) {
     const skipped = read ? 'raw' : 'crisis-read';
     log.info({ behaviour: 'calibrated_challenge', kind, skipped }, 'Challenge held back');
     return '';
   }
-  if (callerTurns.slice(0, -2).some((t) => trapIn(t) === kind)) return '';
+  // Once per kind: an earlier trap of this kind that could have carried the note used it up.
+  const used = callerTurns
+    .slice(0, at)
+    .some((_, i) => i > 0 && trapIn(callerTurns[i - 1]) === kind && rides(callerTurns, i));
+  if (used) return '';
   log.info(
     { behaviour: 'calibrated_challenge', kind },
     'Challenge note added to the turn reminder'

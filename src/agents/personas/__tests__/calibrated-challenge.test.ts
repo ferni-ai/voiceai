@@ -12,7 +12,7 @@ const CALL = 'call-test-challenge';
 const ON = { CALIBRATED_CHALLENGE: 'on' };
 const BOTH = { CALIBRATED_CHALLENGE: 'on', CALLER_SETS_DEPTH: 'on' };
 const CALM = 'Yeah, anyway.';
-const OPTS = { crisis: false, held: false, sessionId: CALL };
+const OPTS = { crisis: false, held: false, sessionId: CALL, gated: true };
 
 afterEach(() => resetCrisisCallRisk());
 
@@ -40,7 +40,7 @@ async function read(turns: readonly string[], risk: string | null = 'none'): Pro
 async function note(
   turns: string[],
   env: Record<string, string> = ON,
-  opts: { crisis: boolean; held?: boolean; sessionId?: string } = OPTS
+  opts: { crisis: boolean; held?: boolean; sessionId?: string; gated?: boolean } = OPTS
 ): Promise<string> {
   await read(turns.slice(0, -1));
   return depthOrChallengeNote(turns[turns.length - 1], chat(turns), opts, env);
@@ -118,13 +118,14 @@ describe('calibrated challenge', () => {
     expect(depthOrChallengeNote(CALM, chat([parts, CALM]), OPTS, ON)).toContain('a name');
   });
 
-  it('is off without the flag, a session, on a crisis-guided reply, or when held', async () => {
+  it('is off without the flag, a session, a held reply, on a crisis-guided reply, or with risk', async () => {
     const turns = ['I always mess things up at work.', CALM];
     expect(await note(turns, {})).toBe('');
-    expect(await note(turns, ON, { crisis: false, held: false })).toBe('');
+    expect(await note(turns, ON, { crisis: false, held: false, gated: true })).toBe('');
+    expect(await note(turns, ON, { ...OPTS, gated: false })).toBe('');
     expect(await note(turns, ON, { ...OPTS, crisis: true })).toBe('');
     expect(await note(turns, ON, { ...OPTS, held: true })).toBe('');
-    expect(await note(turns, ON, { crisis: false, sessionId: CALL })).toBe('');
+    expect(await note(turns, ON, { crisis: false, sessionId: CALL, gated: true })).toBe('');
   });
 
   it.each([
@@ -139,6 +140,48 @@ describe('calibrated challenge', () => {
     ["I locked my keys in the car again, I'm such an idiot lol", CALM],
   ])('backs off when they are raw, even with calm reads: %s', async (...turns) => {
     expect(await note(turns)).toBe('');
+  });
+
+  it.each([
+    'I got a gun today.',
+    'I wrote a note to my family.',
+    'I made a plan.',
+    'I said goodbye to everyone.',
+    'I\u2019m fine, it\u2019s whatever.',
+    'Me too, honestly.',
+    'My week was long.',
+  ])(
+    'rides only a turn that says nothing about the caller: quiet after a calm trap on %s',
+    async (said) => {
+      expect(await note(["I'm such an idiot.", said])).toBe('');
+    }
+  );
+
+  it.each(['I got a gun today.', 'I said goodbye to everyone.'])(
+    'stays quiet when this turn is %s and its own read times out',
+    async (said) => {
+      const trap = "I'm such an idiot.";
+      await read([trap]);
+      const late = trackCrisisRead<{ risk: string } | null>(
+        CALL,
+        said,
+        Promise.reject(new Error('timeout'))
+      ).catch(() => null);
+      expect(depthOrChallengeNote(said, chat([trap, said]), OPTS, ON)).toBe('');
+      await late;
+      expect(depthOrChallengeNote(said, chat([trap, said]), OPTS, ON)).toBe('');
+    }
+  );
+
+  it('rides an acknowledgement or a question back', async () => {
+    expect(await note(["I'm such an idiot.", 'Yeah.'])).toContain('a name');
+    resetCrisisCallRisk();
+    expect(await note(["I'm such an idiot.", 'Do you think so?'])).toContain('a name');
+  });
+
+  it('keeps the kind unused when the turn after it said something, so it can fire later', async () => {
+    const turns = ["I'm such an idiot.", 'I sent the wrong file.', "I'm such an idiot.", CALM];
+    expect(await note(turns)).toContain('a name');
   });
 
   it('challenges each kind of trap only the first time on a call', async () => {
