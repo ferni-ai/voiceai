@@ -7,10 +7,7 @@
     "ProfessionalEntry",
     "TherapyPlatformConfig",
     "TransferChannel",
-    "TransferConsent",
     "TransferRecord",
-    "TransferRequest",
-    "TransferResult",
     "TransferSummary",
     "TransferUrgency"
   ],
@@ -22,10 +19,7 @@
     "ProfessionalEntry",
     "TherapyPlatformConfig",
     "TransferChannel",
-    "TransferConsent",
     "TransferRecord",
-    "TransferRequest",
-    "TransferResult",
     "TransferSummary",
     "TransferUrgency"
   ],
