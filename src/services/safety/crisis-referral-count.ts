@@ -10,7 +10,8 @@
  * minor or not. A voice call adds at most once per line; each crisis text adds once.
  *
  * Counting never touches the reply: it runs after, never throws, and a failure is logged with
- * the surface and an error class only.
+ * the surface and an error class only. The Firestore store (crisis_referral_counts) is set by
+ * the safety index, the one module here that holds the Firestore handle.
  *
  * @module CrisisReferralCount
  */
@@ -30,23 +31,14 @@ export interface ReferralCountStore {
   add: (month: string, fields: readonly string[]) => Promise<void>;
 }
 
-const COLLECTION = 'crisis_referral_counts';
 const MAX_CALLS = 5000;
+/** The store the app sets at start (safety index.ts); tests pass their own. */
+let defaultStore: ReferralCountStore | undefined;
+export const setReferralCountStore = (store: ReferralCountStore): void => {
+  defaultStore = store;
+};
 /** "voice_988" for each call already counted, oldest first. */
 const countedCalls = new Set<string>();
-
-// Firestore loads on the first count, so a module that only imports this stays light.
-const firestoreStore: ReferralCountStore = {
-  async add(month, fields) {
-    const { FieldValue } = await import('firebase-admin/firestore');
-    const { getAdminFirestore } = await import('../../utils/firebase-admin-app.js');
-    const increments = Object.fromEntries(fields.map((f) => [f, FieldValue.increment(1)]));
-    await getAdminFirestore()
-      .collection(COLLECTION)
-      .doc(month)
-      .set({ ...increments, updatedAt: new Date() }, { merge: true });
-  },
-};
 
 /** The month's document id, UTC: "2027-07". */
 export const referralMonth = (now: Date): string => now.toISOString().slice(0, 7);
@@ -81,7 +73,9 @@ export async function countCrisisReferral(
     if (!flagOn('CRISIS_REFERRAL_COUNT', opts.env ?? process.env)) return;
     const fields = referralFields(surface, newLines(opts.call, lines));
     if (fields.length === 0) return;
-    await (opts.store ?? firestoreStore).add(referralMonth(opts.now ?? new Date()), fields);
+    const store = opts.store ?? defaultStore;
+    if (!store) throw new Error('no referral count store');
+    await store.add(referralMonth(opts.now ?? new Date()), fields);
   } catch (error) {
     // The class only: a store error could echo what it was sent.
     const errorClass = error instanceof Error ? error.constructor.name : typeof error;

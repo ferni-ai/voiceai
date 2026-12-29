@@ -8,7 +8,8 @@
     "countVoiceReferral",
     "referralFields",
     "referralMonth",
-    "resetCrisisReferralCounts"
+    "resetCrisisReferralCounts",
+    "setReferralCountStore"
   ],
   "screened": [
     "ReferralCountStore",
@@ -19,7 +20,8 @@
     "countVoiceReferral",
     "referralFields",
     "referralMonth",
-    "resetCrisisReferralCounts"
+    "resetCrisisReferralCounts",
+    "setReferralCountStore"
   ],
   "previouslyScreened": [
     "ReferralCountStore",
@@ -30,6 +32,7 @@
     "countVoiceReferral",
     "referralFields",
     "referralMonth",
-    "resetCrisisReferralCounts"
+    "resetCrisisReferralCounts",
+    "setReferralCountStore"
   ]
 }

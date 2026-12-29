@@ -113,7 +113,7 @@ function recordOnce(session: unknown, reader: CrisisReader, kind?: CrisisEventKi
 
 /** CRISIS_REFERRAL_COUNT: a replace counts as a referral. The count never throws. */
 function countReferral(call: string | undefined): void {
-  import('../../services/safety/crisis-referral-count.js')
+  import('../../services/safety/index.js')
     .then(async ({ countVoiceReferral }) => countVoiceReferral(call))
     .catch(() => log.warn({}, 'Crisis referral not counted: module unavailable'));
 }

@@ -37,8 +37,7 @@ import {
   normalizeSms,
 } from '../messaging/sms-keywords.js';
 import { detectCrisis } from '../safety/crisis-guard.js';
-import { countTextReferral } from '../safety/crisis-referral-count.js';
-import { holdsCheckinWords, SAFETY_QUESTION } from '../safety/index.js';
+import { countTextReferral, holdsCheckinWords, SAFETY_QUESTION } from '../safety/index.js';
 import { escapeXml } from './twilio-ssml.js';
 
 const log = createLogger({ module: 'SmsCrisisScreen' });
