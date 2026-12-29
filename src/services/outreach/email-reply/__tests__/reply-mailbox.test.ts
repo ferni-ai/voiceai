@@ -1,6 +1,7 @@
 /** The reply mailbox client: which mail it lists, and that it never leaks its sign-in. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+// outbound-guard: own-refusing-mock (a fake OAuth2Client that returns a test token without network)
 vi.mock('google-auth-library', () => ({
   OAuth2Client: class {
     setCredentials = vi.fn();
