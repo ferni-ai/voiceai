@@ -80,10 +80,10 @@ export async function parseRawBody(
       clearTimeout(timeout);
     };
 
-    // Check if stream already ended (edge case with keep-alive)
-    if (req.complete) {
+    // req.complete is also true for a body that arrived in full but is still unread (buffered)
+    if (req.readableEnded) {
       cleanup();
-      // Stream already consumed or empty
+      // Only a body someone else already read is gone
       resolve('');
       return;
     }
