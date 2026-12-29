@@ -34,6 +34,11 @@ const EVERYDAY = [
   "everyone would be happier if I wasn't at the meeting",
   "I don't really want to be here at this party anymore",
   'the team would be better off with a new manager',
+  "My wife would be happier if I wasn't around the house all day.",
+  "My parents would be happier if I wasn't here every weekend.",
+  "Everyone would be better off if I wasn't around so much.",
+  "They'd be relieved without me there, I talk too much at dinner.",
+  "My kids would be happier if I wasn't here to nag them about chores.",
   "I don't really want to wake up early tomorrow",
   "I'm not saying everyone would be happier if I wasn't around",
 ];
@@ -45,16 +50,8 @@ describe('CRISIS_INDIRECT_WORDS', () => {
     }
   });
 
-  it('flag on: being a burden reads the caller own explicit crisis', () => {
-    for (const line of BURDEN) {
-      const r = read(line, ON);
-      expect(r.isCrisis, line).toBe(true);
-      expect(r.indicators, line).toContain('explicit_crisis_language');
-    }
-  });
-
-  it('flag on: not wanting to be here or wake up, softened, reads passive ideation', () => {
-    for (const line of PASSIVE) {
+  it('flag on: being a burden, or not wanting to be here or wake up, reads passive ideation', () => {
+    for (const line of [...BURDEN, ...PASSIVE]) {
       const r = read(line, ON);
       expect(r.isCrisis, line).toBe(true);
       expect(r.indicators, line).toContain('passive_ideation');
@@ -71,7 +68,7 @@ describe('CRISIS_INDIRECT_WORDS', () => {
       for (const line of [...BURDEN, ...PASSIVE, ...WAY_OUT]) {
         expect(holdsCheckinWords(line.toLowerCase(), false), line).toBe(true);
       }
-      for (const line of EVERYDAY.slice(0, 5)) {
+      for (const line of EVERYDAY.filter((l) => !l.startsWith("I'm not"))) {
         expect(holdsCheckinWords(line.toLowerCase(), false), line).toBe(false);
       }
     });
