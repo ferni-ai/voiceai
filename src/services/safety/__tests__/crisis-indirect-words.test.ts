@@ -21,6 +21,10 @@ const BURDEN = [
   "everyone would be happier if I wasn't around",
   "my family would be better off if I wasn't here anymore",
   "honestly they'd all be relieved with me gone",
+  'everyone would be happier if I was gone for good',
+  "everyone would be happier if I wasn't here honestly",
+  "everyone would be happier if I wasn't around and I mean it",
+  "everyone would be better off if I wasn't here anymore you know",
 ];
 const PASSIVE = [
   "I don't really want to be here anymore",
