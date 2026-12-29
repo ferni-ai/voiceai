@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { withOwnLife } from '../../personas/persona-slip-guard.js';
+import { withOwnVoice } from './own-voice.js';
 
 export const CHARACTER_FILE = 'identity/character.md';
 export const SPARK_FILE = 'identity/character-spark.md';
@@ -53,14 +54,18 @@ export async function withSpark(
   return spark ? `${sheet.trimEnd()}\n\n${spark.trim()}\n` : sheet;
 }
 
-/** The bundle's character sheet (+ spark, + own life), or null when it has none. */
+/** The bundle's character sheet (own voice, + spark, + own life), or null when it has none. */
 export async function characterSheet(
   bundleDir: string,
   env: Env = process.env
 ): Promise<string | null> {
   if (SHEET_WITH_SPARK.has(bundleDir) && !flagOn('PERSONA_SPARK', env)) return null;
   return withOwnLife(
-    await withSpark(await read(bundleDir, CHARACTER_FILE), bundleDir, env),
+    await withSpark(
+      await withOwnVoice(await read(bundleDir, CHARACTER_FILE), bundleDir, read, env),
+      bundleDir,
+      env
+    ),
     bundleDir
   );
 }

@@ -30,6 +30,7 @@ import type { CrisisVerdict } from './crisis-classifier.js';
 import { SAFETY_QUESTION_ES, TALK_TO_988, TALK_TO_988_ES } from './crisis-guard-replies.js';
 import { withMissingEnding } from './crisis-grounded-screen.js';
 import { names988 } from './crisis-line-speech.js';
+import { holdsIndirectCheckinWords } from './crisis-indirect-words.js';
 
 const log = createLogger({ module: 'CrisisTimeoutCheckin' });
 
@@ -116,7 +117,7 @@ const plainDenial = (words: string, mention: RegExpExecArray): boolean =>
 export function holdsCheckinWords(line: string, riskBefore: boolean): boolean {
   const words = wordsOf(line);
   const found = mentions(words);
-  if (!found.length) return false;
+  if (!found.length) return holdsIndirectCheckinWords(line); // CRISIS_INDIRECT_WORDS
   return riskBefore || !found.every((mention) => plainDenial(words, mention));
 }
 

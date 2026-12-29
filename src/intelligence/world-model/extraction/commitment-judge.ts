@@ -138,17 +138,28 @@ export async function judgeCallCommitments(
   llm: ExtractionLlm,
   fallback?: ExtractionLlm
 ): Promise<JudgedCommitment[]> {
-  if (!turns.some((t) => t.role === 'user' && (t.content?.trim() ?? '') !== '')) return [];
+  const callerTurns = turns.filter((t) => t.role === 'user').map((t) => t.content ?? '');
+  const spoken = callerTurns.filter((t) => t.trim() !== '').length;
+  // Every run says how it ended, counts only, so "found nothing" is told from "couldn't read".
+  const ran = (parsed: 'skipped' | 'first' | 'fallback' | 'none', items: number, kept: number): void => // prettier-ignore
+    log.info({ sessionId: call.sessionId, callerTurns: spoken, parsed, items, kept }, 'JUDGE_RAN'); // prettier-ignore
+  if (spoken === 0) {
+    ran('skipped', 0, 0);
+    return [];
+  }
   const moment = callMomentFor(call.startedAt, call.timezone ?? 'UTC');
   const prompt = buildCommitmentJudgePrompt(transcriptOf(turns), moment);
   let judged = parseJudgedCommitments(await llm(prompt), moment.date);
-  if (judged === null && fallback)
+  let parsed: 'first' | 'fallback' | 'none' = judged === null ? 'none' : 'first';
+  if (judged === null && fallback) {
     judged = parseJudgedCommitments(await fallback(prompt), moment.date);
+    if (judged !== null) parsed = 'fallback';
+  }
   // Behind the prompt: only the caller's own words, no secrets, sensitive unless plain.
-  const callerTurns = turns.filter((t) => t.role === 'user').map((t) => t.content ?? '');
   const dropped: DropCounts = {};
   const kept = screenJudged(judged ?? [], callerTurns, dropped);
   // Counts only, never the words: a dropped item may hold a secret.
   if (Object.keys(dropped).length > 0) log.info({ sessionId: call.sessionId, dropped }, 'JUDGED_DROPPED'); // prettier-ignore
+  ran(parsed, judged?.length ?? 0, kept.length);
   return kept;
 }

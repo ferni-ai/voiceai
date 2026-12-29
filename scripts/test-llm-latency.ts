@@ -12,6 +12,7 @@
 // We need to import from the same package the SDK uses
 import { GoogleGenAI } from '@google/genai';
 import { GEMINI_LOCATION, GEMINI_MODEL } from '../src/config/gemini-config.js';
+import { labelGenAIClient } from './lib/gemini-billing-labels.mjs';
 
 const SMALL_PROMPT = 'Say hello in one word';
 const MEDIUM_PROMPT = `You are Ferni, a warm and supportive life coach.
@@ -74,11 +75,11 @@ async function testVertexAI(prompt: string, label: string) {
   console.log(`Location: ${location}`);
   console.log(`Prompt size: ${prompt.length} chars (~${Math.round(prompt.length/4)} tokens)`);
   
-  const client = new GoogleGenAI({ 
+  const client = labelGenAIClient(new GoogleGenAI({ 
     vertexai: true,
     project,
     location,
-  });
+  }));
   
   const start = Date.now();
   

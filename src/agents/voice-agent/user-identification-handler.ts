@@ -42,8 +42,10 @@ import {
 } from '../voice-agent-entry/caller-recognition.js';
 import { familyCircleMember } from './family-circle-hook.js';
 import { newAnonymousId } from '../../services/identity/anonymous-session-id.js';
+import { ephemeralIdentity } from './ephemeral-call.js';
 import { isVerifiedIdentification } from '../../services/identity/verified-caller.js';
 import { deviceNameGuardEnabled, isDeviceOrHandleName } from './device-name-guard.js';
+import { noteOtherVoice } from '../personas/others-may-hear.js';
 
 // ============================================================================
 // TYPES
@@ -56,6 +58,8 @@ export interface UserIdentificationContext {
   room: Room;
   /** Session identifier */
   sessionId: string;
+  /** The job, to erase a call that keeps nothing when it ends (EPHEMERAL_CALL) */
+  shutdown?: { addShutdownCallback: (callback: () => Promise<void>) => void };
 }
 
 export interface UserIdentificationResult {
@@ -111,6 +115,8 @@ export async function identifyUser(
   ctx: UserIdentificationContext
 ): Promise<UserIdentificationResult> {
   const { jobMetadata, room, sessionId } = ctx;
+  const keepsNothing = ephemeralIdentity(jobMetadata, ctx.shutdown); // EPHEMERAL_CALL
+  if (keepsNothing) return keepsNothing;
 
   let userId: string | undefined;
   let userName: string | undefined;
@@ -353,6 +359,12 @@ export function setupSpeakerChangeDetection(
         confidence: event.confidence,
         isNewSpeaker: event.isNewSpeaker,
       });
+      // OTHERS_MAY_HEAR: a different voice keeps private memories back for a while
+      noteOtherVoice(
+        sessionId,
+        event.confidence,
+        speakerChangeDetector.getChangeConfidenceThreshold()
+      );
       // Only prompt the web client when multi-speaker prompting is explicitly enabled
       if (flagOn('SPEAKER_CHANGE_PROMPT')) {
         promptIfDue(event);

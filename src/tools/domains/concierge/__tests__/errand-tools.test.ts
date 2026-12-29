@@ -12,6 +12,9 @@ const h = vi.hoisted(() => ({
   found: [] as DiscoveredBusiness[],
   ownerKnown: vi.fn(() => true),
   placeCall: vi.fn(),
+  lookupLine: vi.fn(
+    async (_phone: string): Promise<'landline' | 'mobile' | 'voip' | 'unknown'> => 'landline'
+  ),
 }));
 
 vi.mock('../../../../services/concierge/index.js', () => ({
@@ -29,7 +32,7 @@ vi.mock('../../communication/outreach/outreach-confirm.js', async (importOrigina
 import {
   errandAnswerConfirm,
   errandToolDefinitions,
-  registerErrandStore,
+  registerErrandPorts,
 } from '../errand-tools.js';
 import { definitions } from '../index.js';
 import { OUTBOUND_TOOLS } from '../../../registry/outbound-gate.js';
@@ -62,9 +65,10 @@ beforeEach(() => {
   // Tuesday 10:00 in New York, inside the default business hours.
   vi.useFakeTimers({ now: new Date('2026-10-20T14:00:00.000Z'), toFake: ['Date'] });
   h.store = memoryStore();
-  registerErrandStore(() => h.store);
+  registerErrandPorts({ store: () => h.store, lookupLine: h.lookupLine });
   h.found = [biz(1, 'Bright Smiles', '(555) 010-0101'), biz(2, 'No Phone Dental')];
   h.ownerKnown.mockReturnValue(true);
+  h.lookupLine.mockResolvedValue('landline');
   vi.stubEnv('ERRANDS', 'on');
   vi.stubEnv('CONCIERGE_LIVE_CALLS', 'on');
 });
@@ -88,6 +92,27 @@ describe('a concierge booking ask with ERRANDS on', () => {
     expect(said).toContain("I found 1 place to try: Bright Smiles. I haven't called anyone yet.");
   });
 
+  it('looks the lines up on the call, so the owner is asked before it ends', async () => {
+    const said = await book();
+
+    expect(h.lookupLine).toHaveBeenCalledWith('+15550100101');
+    expect(said).toContain('Ask them if they want you to call Bright Smiles.');
+    expect(h.store?.rows.get('err_1')?.pending?.action).toEqual({
+      verb: 'call',
+      placeIds: ['place_1'],
+    });
+  });
+
+  it('offers a text for a mobile line, and leaves a failed lookup to the worker', async () => {
+    h.lookupLine.mockResolvedValue('mobile');
+    expect(await book()).toContain('want you to text Bright Smiles, because');
+
+    h.store = memoryStore();
+    h.lookupLine.mockRejectedValue(new Error('down'));
+    expect(await book()).toContain("I'm checking which of them take calls first");
+    expect(h.store.rows.get('err_1')?.candidates[0]?.status).toBe('lookup');
+  });
+
   it('says it found nothing when no place has a number', async () => {
     h.found = [biz(2, 'No Phone Dental')];
     expect(await book()).toContain("I couldn't find a place to try for that");
@@ -96,7 +121,7 @@ describe('a concierge booking ask with ERRANDS on', () => {
   it('says it cannot when the errand store is unreachable or not registered', async () => {
     h.store = null;
     expect(await book()).toContain("I haven't started anything or called anyone");
-    registerErrandStore(null);
+    registerErrandPorts(null);
     expect(await tool('answerErrand').execute({ answer: 'yes' }, OPTS)).toContain(
       "I haven't started anything or called anyone"
     );
@@ -201,6 +226,7 @@ describe('answerErrand', () => {
   });
 
   it('says nothing is waiting when there is no open question', async () => {
+    h.lookupLine.mockRejectedValue(new Error('down'));
     await book();
     expect(await tool('answerErrand').execute({ answer: 'yes' }, OPTS)).toBe(
       "There's nothing I'm waiting on you to answer about an errand."
