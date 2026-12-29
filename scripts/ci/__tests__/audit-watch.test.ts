@@ -324,14 +324,15 @@ describe('no workflow runs the dependency audit fail-open', () => {
     expect(open).toEqual([]);
   });
 
-  it("Security Scan's alert reads audit-watch.ts's summary and fails on a missing count", () => {
+  it("Security Scan's critical check reads audit-watch.ts's summary and fails on a missing count", () => {
     const steps = workflow('security-scan.yml').jobs?.['dependency-audit']?.steps ?? [];
     const runs = steps.map((s) => s.run ?? '');
     expect(runs.filter((r) => /pnpm audit(?![:\w-])/.test(r))).toEqual([]);
     expect(runs.filter((r) => SWALLOWED.test(r))).toEqual([]);
     expect(runs.some((r) => r.includes('audit-watch.ts --summary-json'))).toBe(true);
-    const alert = steps.find((s) => s.run?.includes('SLACK_WEBHOOK_URL'));
-    expect(alert?.run).toMatch(/jq -er '\.critical'/);
+    const check = steps.find((s) => s.name?.startsWith('Fail on critical advisories'));
+    expect(check?.run).toMatch(/jq -er '\.critical'/);
+    expect(check?.run).toMatch(/exit 1/);
   });
 
   it("Security Scan's table shows only critical and high, under a high-or-above heading", () => {
@@ -342,7 +343,7 @@ describe('no workflow runs the dependency audit fail-open', () => {
     expect(table).not.toMatch(/moderate|\blow\b|info/);
   });
 
-  it('Audit watch uses no secrets: the webhook stays in Security Scan', () => {
+  it('Audit watch uses no secrets', () => {
     expect(readFileSync(join(WORKFLOWS, 'audit-watch.yml'), 'utf8')).not.toMatch(
       /\$\{\{\s*secrets\./
     );
