@@ -252,6 +252,7 @@
 /src/services/call-capture-consent.ts @sethdford
 /src/services/cognitive-intelligence/ant-tracker.ts @sethdford
 /src/services/conversation-thread/group-outreach.ts @sethdford
+/src/services/conversation-thread/inbound-email.ts @sethdford
 /src/services/conversation-thread/thread-manager.ts @sethdford
 /src/services/conversation-thread/thread-recorder.ts @sethdford
 /src/services/creative-you/conversation-integration.ts @sethdford

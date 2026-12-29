@@ -1,0 +1,5 @@
+{
+  "exported": ["keepInboundEmail"],
+  "screened": ["keepInboundEmail"],
+  "previouslyScreened": ["keepInboundEmail"]
+}
