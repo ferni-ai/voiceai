@@ -16,31 +16,44 @@ public.
 
 End of turn today is layered: Ink-2's own turn detection (`cartesia-cascade.ts`, profiles per
 caller), then our holds (`unfinished-turn.ts`, `PAUSE_HOLD`, the turn keeper), with backchannels
-timed separately (`SOUND_CONDUCTOR`). Two learned models are already wired, and both are off:
+timed separately (`SOUND_CONDUCTOR`). Six learned or acoustic turn models (plus one mode) are already wired,
+and all are off by default:
 
-| Flag                         | What it runs                                                                                                                          | Where                                            |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `TURN_DETECTOR=cloud\|local` | LiveKit turn detector v1 (cloud) or v1-mini (local), on the transcript                                                                | `shared/turn-patience.ts` `sessionTurnDetection` |
-| `TURN_DETECTOR_SOLE=on`      | Our own holds stand down while that model decides                                                                                     | `shared/turn-detector-sole.ts`                   |
-| `LIVEKIT_EOT_V1_1=on`        | Turn detector v1.1 given the prior agent line, turn state and waveform hints, with a timeout fail-safe; feeds the wait into the holds | `speech/turn-taking/multimodal-eot.ts`           |
+| Flag                         | What it runs                                                                                                    | Where                                            |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `TURN_DETECTOR=cloud\|local` | LiveKit turn detector v1 (cloud) or v1-mini (local), on the transcript                                          | `shared/turn-patience.ts` `sessionTurnDetection` |
+| `TURN_DETECTOR_SOLE=on`      | Our own holds stand down while that model decides                                                               | `shared/turn-detector-sole.ts`                   |
+| `LIVEKIT_EOT_V1_1=on`        | Turn detector v1.1 given the prior agent line, turn state and waveform hints, with a timeout fail-safe          | `speech/turn-taking/multimodal-eot.ts`           |
+| `SMART_TURN_VAD_EOT=on`      | LiveKit VAD plus the Smart-Turn ONNX model and VAP endpointing, in place of Ink-2's server end of turn          | `multi-agent/smart-turn-vad-eot.ts`              |
+| `RUST_ACOUSTIC_EOT=on`       | Audio-native end of turn from the Rust perception path, fed into the overlap arbiter and the multimodal model   | `speech/turn-taking/rust-human-perception.ts`    |
+| `LEARNED_EOU_TURN_TAKING=on` | A calibrated fusion of prosody and sentence-completeness features (#5189)                                       | `shared/learned-eou-adapter.ts`                  |
+| `RUST_VAP_PROJECTION=on`     | 50 Hz voice activity projection: turn-shift probability **and a backchannel probability** with a trigger window | `speech/turn-taking/rust-vap-projection.ts`      |
 
-Neither one predicts "backchannel" as a third choice. Both decide only end or hold.
+Two more spend those predictions: `VAP_PRE_EOT_SPECULATION` (tightens the floor when the shift
+probability is high, `multi-agent/vap-pre-eot-speculator.ts`) and `RUST_BREATH_VALLEY_BACKCHANNEL`
+(fires backchannels only in a breath valley and stays quiet when VAP predicts a shift,
+`multi-agent/breath-valley-backchannel.ts`).
+
+So the three-way choice (take the turn, backchannel, stay silent) already exists as a predictor:
+VAP's `pShift` and `pBackchannel`. What is missing is evidence. None of these has been A/B'd on
+live callers, and nothing chooses between them.
 
 ## Order
 
 1. **A/B what is already built (move 51, first half).** The call session, and its turn
    detection, is created after `identifyUser` has run `applyCallerFlags` (STEP 4 in
    `voice-agent-entry/index.ts`, then `agent-setup.ts`). So a per-call flag can choose the model.
-   One PR, flag off: put `TURN_DETECTOR` and `LIVEKIT_EOT_V1_1` on a cohort list, after checking
-   that every reader reads them per call and not once at module load. Then the latency arm's
-   treatment (`LATENCY_ARM_FLAGS`, #6386) can pick them, and a prod arm compares cut-offs (the caller
-   resumes within 1 s of Ferni starting) and late replies (a reply gap past 700 ms) by arm. The same
-   cohort entry lets the nightly arm try them on dev first. Turning on the prod arm is a prod secret
-   change, so it needs Seth's go-ahead.
-2. **Add the third choice (move 51, second half).** Report a backchannel probability beside
-   end/hold, and let `SOUND_CONDUCTOR` read it in shadow first: log where the model would have
-   backchanneled against where the conductor did. No sound changes until the shadow log agrees
-   with the nightly sweep's listening-sound checks.
+   One PR, flag off: put the end-of-turn flags above on a cohort list, after checking that every
+   reader reads them per call and not once at module load (any that can't move stay out, and the
+   PR says why). Then the latency arm's treatment (`LATENCY_ARM_FLAGS`, #6386) can pick one, and a
+   prod arm compares cut-offs (the caller resumes within 1 s of Ferni starting) and late replies
+   (a reply gap past 700 ms) by arm. The same cohort entry lets the nightly arm try them on dev
+   first. Turning on the prod arm is a prod secret change, so it needs Seth's go-ahead.
+2. **Use the backchannel prediction that exists (move 51, second half).** No new predictor. With
+   `RUST_VAP_PROJECTION` on in a dev arm, log in shadow where `pBackchannel` would have fired
+   against where `SOUND_CONDUCTOR` and the breath-valley arbiter actually did. No sound changes
+   until the shadow log agrees with the nightly sweep's listening-sound checks; then
+   `RUST_BREATH_VALLEY_BACKCHANNEL` is the arm to A/B, not a new one.
 3. **Consent before data (move 52).** Training on callers' audio needs an opt-in that says what is
    kept and for how long, and a way to withdraw. The wording and retention are Seth's call (and
    counsel's), so this step is a decision, not a PR. Until then nothing is collected.
