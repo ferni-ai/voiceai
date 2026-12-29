@@ -2,7 +2,8 @@
  * The turn-taking and reply-timing flags a cohort may set (latency-cohort-flags.ts) reach
  * their real readers for one caller, after applyCallerFlags, with the modes they take. The
  * next caller, in no cohort, gets the agent's own (off) again, and a value a flag doesn't take
- * is dropped. The latency arm accepts the same names and values.
+ * is dropped. The latency arm accepts the same names and values. Neither may turn the opening
+ * "Mm" on while the agent's crisis hold on it (CRISIS_NO_OPENING_SOUND) is off.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -49,6 +50,7 @@ describe('latency cohort flags', () => {
 
   it('reach each reader for the caller whose cohort set them, and no one else', async () => {
     vi.stubEnv('COHORT_FLAGS', 'on');
+    vi.stubEnv('CRISIS_NO_OPENING_SOUND', 'on');
     for (const flag of LATENCY_COHORT_FLAGS) vi.stubEnv(flag, '');
     const store = storeWith({
       TURN_DETECTOR: 'cloud',
@@ -92,6 +94,7 @@ describe('latency cohort flags', () => {
 
   it('can be the latency arm treatment', async () => {
     vi.stubEnv('COHORT_FLAGS', 'on');
+    vi.stubEnv('CRISIS_NO_OPENING_SOUND', 'on');
     vi.stubEnv('TURN_DETECTOR', '');
     vi.stubEnv('TURN_OPENING_SOUND', '');
     vi.stubEnv('LATENCY_ARM_PERCENT', '100');
@@ -99,5 +102,24 @@ describe('latency cohort flags', () => {
     await applyCallerFlags(NOT_IN_IT, { store: storeWith({}), sessionId: 'session-arm-fixture' });
     expect(turnDetectorMode()).toBe('local');
     expect(earlyOpeningWaitMs()).not.toBeNull();
+  });
+
+  it('never turns the opener on while the crisis hold on it is off, by cohort or by arm', async () => {
+    vi.stubEnv('COHORT_FLAGS', 'on');
+    vi.stubEnv('CRISIS_NO_OPENING_SOUND', 'off');
+    vi.stubEnv('TURN_OPENING_SOUND', '');
+    vi.stubEnv('REPAIR_MODE', '');
+    await applyCallerFlags(IN_COHORT, {
+      store: storeWith({ TURN_OPENING_SOUND: 'early', REPAIR_MODE: 'on' }),
+    });
+    expect(repairModeEnabled()).toBe(true); // the rest of the cohort still applies
+    expect(turnOpeningSoundEnabled()).toBe(false);
+    expect(earlyOpeningWaitMs()).toBeNull();
+
+    vi.stubEnv('LATENCY_ARM_PERCENT', '100');
+    vi.stubEnv('LATENCY_ARM_FLAGS', 'TURN_DETECTOR=local TURN_OPENING_SOUND=on');
+    await applyCallerFlags(NOT_IN_IT, { store: storeWith({}), sessionId: 'session-arm-hold-off' });
+    expect(turnDetectorMode()).toBe('local');
+    expect(turnOpeningSoundEnabled()).toBe(false);
   });
 });

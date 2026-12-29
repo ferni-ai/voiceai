@@ -35,7 +35,7 @@ import { latencyArmPercent, withLatencyArm } from './latency-arm.js';
 import { COGNITION_COHORT_FLAGS } from './cognition-cohort-flags.js';
 import { COHORT_FLAG_NEEDS } from './cohort-flag-needs.js';
 import { EXPRESSION_COHORT_FLAGS } from './expression-cohort-flags.js';
-import { LATENCY_COHORT_FLAGS, LATENCY_COHORT_MODES } from './latency-cohort-flags.js';
+import * as latency from './latency-cohort-flags.js';
 import { MEMORY_COHORT_FLAGS } from './memory-cohort-flags.js';
 import {
   firestoreCohortStore,
@@ -177,7 +177,7 @@ export const COHORT_FLAGS = [
   ...MEMORY_COHORT_FLAGS, // memory-cohort-flags.ts says when each is read
   ...COGNITION_COHORT_FLAGS, // cognition-cohort-flags.ts, likewise
   ...EXPRESSION_COHORT_FLAGS, // expression-cohort-flags.ts, likewise
-  ...LATENCY_COHORT_FLAGS, // latency-cohort-flags.ts, likewise
+  ...latency.LATENCY_COHORT_FLAGS, // latency-cohort-flags.ts, likewise
 ] as const;
 export type CohortFlag = (typeof COHORT_FLAGS)[number];
 const ALLOWED: ReadonlySet<string> = new Set(COHORT_FLAGS);
@@ -187,7 +187,7 @@ const MODES: Partial<Record<CohortFlag, readonly string[]>> = {
   TURN_LENGTH: ['learned', 'adaptive', 'off'],
   TURN_TEXTURE: ['learned', 'off'],
   PREEMPT_STABLE_CONTEXT: ['on', 'defer', 'off'],
-  ...LATENCY_COHORT_MODES,
+  ...latency.LATENCY_COHORT_MODES,
 };
 
 /** Values a cohort or override may give this flag: on/off, or the flag's own modes. */
@@ -302,12 +302,13 @@ export function applyFlags(
     if (v === undefined) delete env[k];
     else env[k] = v;
   }
-  for (const [k, v] of Object.entries(flags)) {
+  const kept = latency.withoutRefusedValues(flags, env);
+  for (const [k, v] of Object.entries(kept)) {
     if (!ALLOWED.has(k)) continue;
     if (!agentValues.has(k)) agentValues.set(k, env[k]);
     env[k] = v;
   }
-  return Object.keys(flags).filter((k) => ALLOWED.has(k));
+  return Object.keys(kept).filter((k) => ALLOWED.has(k));
 }
 
 /** For tests: forget the remembered agent values. */

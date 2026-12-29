@@ -12,6 +12,11 @@
  *
  * @module services/platform/latency-cohort-flags
  */
+import { flagOn, type Env } from '../../config/env-flag.js';
+import { createLogger } from '../../utils/safe-logger.js';
+
+const log = createLogger({ module: 'latency-cohort-flags' });
+
 export const LATENCY_COHORT_FLAGS = [
   // Read when the call session is built (call-session.ts, session-creator.ts
   // sessionTurnDetection) and for its endpointing delays (turn-patience.ts endpointingDelays),
@@ -28,7 +33,8 @@ export const LATENCY_COHORT_FLAGS = [
   'LIVEKIT_EOT_V1_1',
   // React first: read when live-call behaviors are attached (live-call-behaviors.ts
   // turnOpeningSoundEnabled, earlyOpeningWaitMs). Its "Mm" clips are the persona's
-  // backchannels, cached with or without it.
+  // backchannels, cached with or without it. Applied only with the crisis hold on
+  // (withoutRefusedValues below).
   'TURN_OPENING_SOUND',
   // Read when live-call behaviors are attached (live-call-behaviors.ts), on each reply's lead-in
   // (tool-lead-in.ts) and when the persona's clips are warmed (conversational-audio-cache.ts
@@ -45,3 +51,24 @@ export const LATENCY_COHORT_MODES = {
   TURN_DETECTOR: ['cloud', 'local', 'off'],
   TURN_OPENING_SOUND: ['on', 'early', 'off'],
 } as const satisfies Partial<Record<(typeof LATENCY_COHORT_FLAGS)[number], readonly string[]>>;
+
+/**
+ * The flags without the values a cohort or the latency arm may not set on this agent. The
+ * turn-opening "Mm" is held on a crisis turn only while CRISIS_NO_OPENING_SOUND is on
+ * (turn-opening-sound.ts), and that flag is the agent's own, so without it a caller's cohort or
+ * arm leaves the opener as the agent has it.
+ */
+export function withoutRefusedValues(
+  flags: Record<string, string>,
+  env: Env
+): Record<string, string> {
+  const opener = flags.TURN_OPENING_SOUND;
+  if (opener === undefined || opener === 'off' || flagOn('CRISIS_NO_OPENING_SOUND', env))
+    return flags;
+  log.warn(
+    { flag: 'TURN_OPENING_SOUND', value: opener },
+    'Cohort value not applied: the crisis hold on the opener is off'
+  );
+  const { TURN_OPENING_SOUND: _refused, ...kept } = flags;
+  return kept;
+}
