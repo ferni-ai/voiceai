@@ -15,17 +15,17 @@ import { z } from 'zod';
 
 import type { BqIds, BqRow } from '../../services/analytics/bq-events.js';
 
-export const ANSWERS = ['no', 'somewhat', 'yes'] as const;
-export type Answer = (typeof ANSWERS)[number];
+const ANSWERS = ['no', 'somewhat', 'yes'] as const;
+type Answer = (typeof ANSWERS)[number];
 
 /** The answer as call_events.quality_score: 0, 0.5 or 1. */
-export const ANSWER_SCORE: Record<Answer, number> = { no: 0, somewhat: 0.5, yes: 1 };
+const ANSWER_SCORE: Record<Answer, number> = { no: 0, somewhat: 0.5, yes: 1 };
 
-export const QUESTIONS = {
+const QUESTIONS = {
   understood: 'responsiveness_understood',
   valued: 'responsiveness_valued',
 } as const;
-export type Question = keyof typeof QUESTIONS;
+type Question = keyof typeof QUESTIONS;
 
 export const responsivenessBodySchema = z.strictObject({
   schema: z.literal(1),

@@ -20,7 +20,7 @@ import { responsivenessBodySchema, responsivenessRows } from './responsiveness-i
 
 const log = createLogger({ module: 'Responsiveness' });
 
-export const RESPONSIVENESS_PATH = '/api/responsiveness';
+const RESPONSIVENESS_PATH = '/api/responsiveness';
 /** A person answers after some calls, never many an hour. */
 const LIMIT = { keyPrefix: 'responsiveness', maxRequests: 10, windowMs: 3_600_000 } as const;
 
