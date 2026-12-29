@@ -11,12 +11,14 @@ import { raiseOwnCrisis, type CrisisRaise, type RaisableScore } from './crisis-i
 import { ENDING_WITH_MEANS } from './crisis-ending-with-means.js';
 import { SPANISH_IMMINENT } from './crisis-spanish-imminent.js';
 import { INDIRECT_WORDS } from './crisis-indirect-words.js';
+import { STOCKPILE_NERVE } from './crisis-stockpile-nerve.js';
 
 /** Every set, read in this order. A row proves the whole list never lowers a read. */
 export const OWN_RAISES: readonly CrisisRaise[] = [
   SPANISH_IMMINENT,
   ENDING_WITH_MEANS,
   INDIRECT_WORDS,
+  STOCKPILE_NERVE,
 ];
 
 /** A text score both steps read. */
