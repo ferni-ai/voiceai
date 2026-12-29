@@ -1,11 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  CALLBACK_AFTER_MS,
-  keepWinAfterCall,
-  winFollowUp,
-  winOf,
-  type CallbackDeps,
-} from '../good-news-callback.js';
+import { keepWinAfterCall, type CallbackDeps } from '../good-news-callback.js';
 
 const ON = { GOOD_NEWS_CALLBACK: 'on' };
 const user = (content: string) => ({ role: 'user', content });
@@ -38,25 +32,38 @@ function deps(over: Partial<CallbackDeps> = {}) {
   return { d, open };
 }
 
-describe('winOf', () => {
-  it("keeps the caller's first good news in their words", () => {
-    expect(winOf(call().turns)).toBe(WIN);
-  });
-  it('finds nothing in a call with no good news, or news with a but', () => {
-    expect(winOf([user('Long day, the meeting ran late.')])).toBeNull();
-    expect(winOf([user('I got the job but I am terrified to tell my boss.')])).toBeNull();
-  });
-  it('never reads what Ferni said', () => {
-    expect(winOf([agent('I got the job!')])).toBeNull();
-  });
-});
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
-describe('winFollowUp', () => {
-  it('is a thread due a week after the call, sourced to the call', () => {
-    const f = winFollowUp(call(), WIN, 'America/Denver');
+/** What the after-call step kept for these turns: the follow-up, or null. */
+async function kept(turns: ReturnType<typeof call>['turns']) {
+  const { d, open } = deps();
+  await keepWinAfterCall(call(turns), d);
+  return (open.mock.calls[0]?.[0] ?? null) as Record<string, unknown> | null;
+}
+
+describe('the win it keeps', () => {
+  it("keeps the caller's first good news in their words", async () => {
+    expect(await kept(call().turns)).toMatchObject({ text: WIN });
+  });
+  it('finds nothing in a call with no good news, or news with a but', async () => {
+    expect(await kept([user('Long day, the meeting ran late.')])).toBeNull();
+    expect(await kept([user('I got the job but I am terrified to tell my boss.')])).toBeNull();
+  });
+  it('never reads what Ferni said', async () => {
+    expect(await kept([agent('I got the job!')])).toBeNull();
+  });
+  it('cuts a long win at a word boundary, 200 characters at most', async () => {
+    const long = `Guess what, I got the job at the bakery! ${'They loved my rye loaves. '.repeat(10)}`;
+    const text = String((await kept([user(long)]))?.text);
+    expect(text.length).toBeLessThanOrEqual(200);
+    expect(long.startsWith(text)).toBe(true);
+    expect(long[text.length]).toBe(' ');
+  });
+  it('is a thread due a week after the call, sourced to the call', async () => {
+    const f = await kept(call().turns);
     expect(f).toMatchObject({ kind: 'thread', text: WIN, repeat: null });
-    expect(f.source).toEqual({ store: 'good-news', ref: 's1' });
-    expect(Date.parse(f.dueAt ?? '') - started.getTime()).toBe(CALLBACK_AFTER_MS);
+    expect(f?.source).toEqual({ store: 'good-news', ref: 's1' });
+    expect(Date.parse(String(f?.dueAt)) - started.getTime()).toBe(WEEK_MS);
   });
 });
 

@@ -37,7 +37,7 @@ const log = createLogger({ module: 'GoodNewsCallback' });
 export const GOOD_NEWS_CALLBACK_TASK = 'good-news-callback';
 
 /** How long after the call the win comes back. */
-export const CALLBACK_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
+const CALLBACK_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 /** The win is kept in their words, cut at a word boundary to this length. */
 const MAX_WIN_CHARS = 200;
 
@@ -46,7 +46,7 @@ function goodNewsCallbackOn(env: Env = process.env): boolean {
 }
 
 /** The caller's first good-news turn on the call, in their words, or null. */
-export function winOf(turns: readonly AfterCallTurn[]): string | null {
+function winOf(turns: readonly AfterCallTurn[]): string | null {
   const said = turns.filter((t) => t.role === 'user').map((t) => t.content.trim());
   const i = said.findIndex((t, n) => !!t && callerGoodNews(t, said.slice(0, n)));
   if (i < 0) return null;
@@ -57,7 +57,7 @@ export function winOf(turns: readonly AfterCallTurn[]): string | null {
 }
 
 /** The follow-up that brings this call's win back a week later. */
-export function winFollowUp(
+function winFollowUp(
   ctx: Pick<AfterCallContext, 'userId' | 'sessionId' | 'startedAt'>,
   win: string,
   zone: string
