@@ -45,6 +45,7 @@ import { newAnonymousId } from '../../services/identity/anonymous-session-id.js'
 import { ephemeralIdentity } from './ephemeral-call.js';
 import { isVerifiedIdentification } from '../../services/identity/verified-caller.js';
 import { deviceNameGuardEnabled, isDeviceOrHandleName } from './device-name-guard.js';
+import { noteOtherVoice } from '../personas/others-may-hear.js';
 
 // ============================================================================
 // TYPES
@@ -358,6 +359,12 @@ export function setupSpeakerChangeDetection(
         confidence: event.confidence,
         isNewSpeaker: event.isNewSpeaker,
       });
+      // OTHERS_MAY_HEAR: a different voice keeps private memories back for a while
+      noteOtherVoice(
+        sessionId,
+        event.confidence,
+        speakerChangeDetector.getChangeConfidenceThreshold()
+      );
       // Only prompt the web client when multi-speaker prompting is explicitly enabled
       if (flagOn('SPEAKER_CHANGE_PROMPT')) {
         promptIfDue(event);

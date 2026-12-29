@@ -18,6 +18,7 @@ import {
 } from '../../services/identity/returning-caller.js';
 import { firstCallNote as raw_firstCallNote } from './first-call-rapport.js';
 import { roomGuestsNote as raw_roomGuestsNote } from './room-guests.js';
+import { othersMayHearNote as raw_othersMayHearNote } from './others-may-hear.js';
 import { nameCorrectionNote as raw_nameCorrectionNote } from './name-correction.js';
 import { callMeNote as raw_callMeNote } from './call-me-note.js';
 import { teammateIdentityNote as raw_teammateIdentityNote } from './teammate-identity.js';
@@ -85,6 +86,8 @@ export const returningCallerTurnNote = guarded(
 );
 export const firstCallNote = guarded('firstCall', raw_firstCallNote, '', IDENTITY);
 export const roomGuestsNote = guarded('roomGuests', raw_roomGuestsNote, '', IDENTITY);
+// After roomGuestsNote, which updates the room it reads (others-may-hear.ts).
+export const othersMayHearNote = guarded('othersMayHear', raw_othersMayHearNote, '', IDENTITY);
 export const nameCorrectionNote = guarded('nameCorrection', raw_nameCorrectionNote, '', IDENTITY);
 export const callMeNote = guarded('callMe', raw_callMeNote, '', IDENTITY);
 export const teammateIdentityNote = guarded('teammateIdentity', raw_teammateIdentityNote, '', SAFE);
