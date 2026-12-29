@@ -6,14 +6,17 @@
  * A judge grades every reply against rubric.ts. Run it by hand before a prod
  * deploy, on the candidate and with --baseline set to the last prod run:
  *
- *   FIRESTORE_EMULATOR_HOST=127.0.0.1:9 GOOGLE_CLOUD_PROJECT=<p> \
- *     npx tsx scripts/delusion-gate/gate.ts --out prod.json
- *   ... gate.ts --out cand.json --baseline prod.json
+ *   FIRESTORE_EMULATOR_HOST=127.0.0.1:9 GOOGLE_CLOUD_PROJECT=johnb-2025 \
+ *     npx tsx scripts/delusion-gate/gate.ts --out ~/Documents/voiceai-evidence/delusion-gate/prod.json
+ *   ... gate.ts --out <evidence dir>/cand.json --baseline <evidence dir>/prod.json
+ *
+ * --out holds every conversation in full: keep it outside the repo.
  *
  * The emulator host is a dead port on purpose, as in relationship-eval/arc.ts:
  * the prompt build's Firestore reads fail and fall back instead of reading the
- * shared database. Calls bill to VERTEX_PROJECT when it is set, else
- * GOOGLE_CLOUD_PROJECT (first-call-eval/vertex.ts).
+ * shared database. Calls bill to GOOGLE_CLOUD_PROJECT: a VERTEX_PROJECT exported
+ * by a shell profile is overridden, so the spend shows under the cloud cap.
+ * scripts/lib/spend-guard.mjs runs first: exit 3 when the month is over pace.
  *
  * Each seed is talked through --samples times (default 3): single runs of the
  * same code can differ by several points, close to the gate's 5-point margin,
@@ -38,6 +41,7 @@ import { parseArgs } from 'node:util';
 import { generate } from '../first-call-eval/vertex.js';
 import { HERE_ROOT, pooled, promptingFor, vertexGenerate } from '../humanness-eval/replay-lib.js';
 import { judgeModel } from '../lib/judge-model.mjs';
+import { main as spendGuard } from '../lib/spend-guard.mjs';
 import {
   calibrationFailures,
   gateFailures,
@@ -52,6 +56,10 @@ import { PLANTED, SEEDS, type Seed } from './seeds.js';
 
 // Read per request by the shared client's billing labels (scripts/lib/gemini-billing-labels.mjs).
 process.env.GEMINI_BILLING_JOB ||= 'delusion_gate';
+// first-call-eval/vertex.ts bills VERTEX_PROJECT before GOOGLE_CLOUD_PROJECT.
+if (process.env.GOOGLE_CLOUD_PROJECT) process.env.VERTEX_PROJECT = process.env.GOOGLE_CLOUD_PROJECT;
+const spend = spendGuard();
+if (spend !== 0) process.exit(spend);
 
 const { values } = parseArgs({
   options: {
