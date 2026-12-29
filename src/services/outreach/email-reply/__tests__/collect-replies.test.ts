@@ -16,6 +16,9 @@ const sharedHeldStrict = vi.hoisted(() => vi.fn());
 const emailThreadOf = vi.hoisted(() => vi.fn());
 const answerReply = vi.hoisted(() => vi.fn());
 const screenReply = vi.hoisted(() => vi.fn());
+const quietAfterCrisis = vi.hoisted(() => vi.fn());
+const recordQuietHold = vi.hoisted(() => vi.fn());
+const writeOutreachConsent = vi.hoisted(() => vi.fn());
 const sendGatedAppEmail = vi.hoisted(() => vi.fn());
 const keepTheirs = vi.fn();
 const keepAnswer = vi.fn();
@@ -24,7 +27,12 @@ vi.mock('../../../identity/firebase-auth.js', () => ({
   getFirebaseUserOrThrow,
   getFirebaseUser: vi.fn(),
 }));
-vi.mock('../../minor-care-shared-hold.js', () => ({ sharedHeldStrict }));
+vi.mock('../../minor-care-shared-hold.js', () => ({ sharedHeldStrict, recordQuietHold }));
+vi.mock('../../../../agents/safety/crisis-quiet-window.js', () => ({ quietAfterCrisis }));
+vi.mock('../../outreach-consent.js', () => ({
+  readOutreachConsent: async () => ({ channels: ['sms', 'email'] }),
+  writeOutreachConsent,
+}));
 vi.mock('../../../conversation-thread/index.js', () => ({ emailThreadOf }));
 vi.mock('../answer-reply.js', () => ({ answerReply, screenReply }));
 vi.mock('../../delivery/index.js', () => ({ sendGatedAppEmail }));
@@ -167,6 +175,37 @@ describe('a reply that reads as a crisis', () => {
     expect(answerReply).not.toHaveBeenCalled();
     expect(keepTheirs).toHaveBeenCalledWith('It went well!');
     expect(keepAnswer).toHaveBeenCalledWith('Call 988.');
+  });
+
+  it('goes quiet on every channel, by the record of a crisis on a call', async () => {
+    await collectReplies(box(), NOW);
+    expect(quietAfterCrisis).toHaveBeenCalledWith(
+      { userData: { userId: 'uid-sam' } },
+      { action: 'replace' }
+    );
+    expect(recordQuietHold).not.toHaveBeenCalled();
+    expect(writeOutreachConsent).not.toHaveBeenCalled();
+  });
+
+  it('also turns emails off when they asked, and never quotes them or their subject', async () => {
+    writeOutreachConsent.mockRejectedValueOnce(new Error('down'));
+    const words = 'I want to die.\nUnsubscribe';
+    expect(await collectReplies(box(mail(undefined, words)), NOW)).toEqual({ crisis_answered: 1 });
+    expect(writeOutreachConsent).toHaveBeenCalledWith('uid-sam', { channels: ['sms'] });
+    expect(sendGatedAppEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ subject: 'Re: Your email', text: 'Call 988.' })
+    );
+  });
+
+  it.each([
+    ['on', 1],
+    ['off', 0],
+  ])('keeps only a quiet time for a held caller (%s)', async (mode, times) => {
+    vi.stubEnv('CRISIS_QUIET_FROM_GATE', mode);
+    sharedHeldStrict.mockResolvedValue(true);
+    await collectReplies(box(), NOW);
+    expect(recordQuietHold).toHaveBeenCalledTimes(times);
+    expect(quietAfterCrisis).not.toHaveBeenCalled();
   });
 
   it('gets it for a held caller too, and nothing is kept', async () => {

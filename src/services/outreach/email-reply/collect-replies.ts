@@ -13,19 +13,18 @@
  * @module services/outreach/email-reply/collect-replies
  */
 import { flagOn } from '../../../config/env-flag.js';
-import { getPersonaDisplayName } from '../../../personas/identity/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
-import { emailThreadOf, type EmailThread } from '../../conversation-thread/index.js';
-import { sendGatedAppEmail } from '../delivery/index.js';
+import { emailThreadOf } from '../../conversation-thread/index.js';
 import { sharedHeldStrict } from '../minor-care-shared-hold.js';
 import { verifiedEmailOrThrow } from '../verified-email.js';
 import { answerReply, screenReply, type Answer } from './answer-reply.js';
+import { answerCrisis } from './answer-crisis.js';
 import type { MailMessage } from './gmail-message.js';
 import { claimMessage, finishMessage } from './handled-messages.js';
 import { readReply, type EmailReply, type NotAReply } from './read-reply.js';
-import { privateReplyAddress } from './reply-address.js';
 import { openReplyMailbox, type ReplyMailbox } from './reply-mailbox.js';
 import { ownerOfToken, type ReplyTokenOwner } from './reply-token-store.js';
+import { keepAfterSending, sendAnswer } from './send-answer.js';
 
 const log = createLogger({ module: 'email-replies' });
 
@@ -42,49 +41,15 @@ type Outcome =
   | 'not_the_member'
   | 'failed';
 
-async function send(text: string, to: EmailReply, owner: ReplyTokenOwner): Promise<boolean> {
-  const subject = to.subject.replace(/\s+/g, ' ') || 'Your email';
-  const { ok } = await sendGatedAppEmail({
-    to: to.from,
-    subject: /^re:/i.test(subject) ? subject : `Re: ${subject}`,
-    text,
-    fromName: `${getPersonaDisplayName(owner.personaId)} from Ferni`,
-    replyTo: await privateReplyAddress(to.from, owner),
-    answers: to.messageId ? { messageId: to.messageId, references: to.references } : undefined,
-    kind: 'transactional',
-    metadata: { ...owner },
-  });
-  return ok;
-}
-
-/** The crisis reply waits for nothing: what they wrote is kept after it went out. */
-async function respondToCrisis(
-  crisisReply: string,
-  reply: EmailReply,
-  owner: ReplyTokenOwner,
-  thread: EmailThread | undefined
-): Promise<Outcome> {
-  if (!(await send(crisisReply, reply, owner))) throw new Error('crisis reply not sent');
-  await keepAfterSending(async () => {
-    await thread?.keepTheirs(reply.text);
-    await thread?.keepAnswer(crisisReply);
-  });
-  return 'crisis_answered';
-}
-
-/** It went out, so a failed save must not send it again. */
-async function keepAfterSending(keep: () => Promise<void>): Promise<void> {
-  await keep().catch((error: unknown) =>
-    log.warn({ error: String(error) }, 'An answered email was not kept on its thread')
-  );
-}
-
 async function respond(reply: EmailReply, owner: ReplyTokenOwner): Promise<Outcome> {
   const held = await sharedHeldStrict(owner.userId);
   const thread = held ? undefined : await emailThreadOf(owner);
   const email = { text: reply.text, earlier: thread?.earlier ?? [], held };
   const { crisisReply, guidanceNote } = await screenReply(email);
-  if (crisisReply) return respondToCrisis(crisisReply, reply, owner, thread);
+  if (crisisReply) {
+    await answerCrisis({ crisisReply, reply, owner, thread });
+    return 'crisis_answered';
+  }
   const { userId, personaId } = owner;
   const answersToday = thread?.answersToday ?? 0;
   const answer = flagOn('EMAIL_REPLY')
@@ -94,7 +59,7 @@ async function respond(reply: EmailReply, owner: ReplyTokenOwner): Promise<Outco
   await thread?.keepTheirs(reply.text);
   if (!answer) return held ? 'held' : 'kept';
   if ('silent' in answer) return answer.silent;
-  if (!(await send(answer.text, reply, owner))) return 'not_sent';
+  if (!(await sendAnswer(answer.text, reply, owner))) return 'not_sent';
   await keepAfterSending(async () => thread?.keepAnswer(answer.text));
   return 'answered';
 }

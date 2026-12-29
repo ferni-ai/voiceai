@@ -15,11 +15,11 @@
  */
 import type { TypedTurn } from '../../../agents/personas/crisis-gate-text.js';
 import { CRISIS_QUIET_MS } from '../../messaging/policy.js';
-import { readOutreachConsent, writeOutreachConsent } from '../outreach-consent.js';
 import { SMS_CRISIS_REPLY } from '../sms-crisis-screen.js';
 import { defaultSmsReplyReads, type SmsReplyReads } from '../sms-reply/sms-reply-reads.js';
 import { SMS_AFTER_CRISIS_REPLY } from '../sms-reply/sms-reply-text.js';
 import { answerText, emailPrompt } from './answer-words.js';
+import { asksToStop, stopEmails } from './stop-emails.js';
 
 const MAX_ANSWERS_A_DAY = 5;
 const MODEL_MS = 30_000;
@@ -45,21 +45,8 @@ export type AnswerReads = Omit<SmsReplyReads, 'refusal'> & {
 
 const defaultReads: AnswerReads = {
   ...defaultSmsReplyReads,
-  async stopEmails(userId) {
-    const { channels } = await readOutreachConsent(userId);
-    await writeOutreachConsent(userId, { channels: channels.filter((c) => c !== 'email') });
-  },
+  stopEmails,
 };
-
-const STOP_EMAILS =
-  /^(?:please )?(?:unsubscribe(?: me)?|(?:stop|quit) (?:e-?mailing|sending)(?: me)?(?: (?:these )?e-?mails)?|(?:no more|stop(?: the| these| all)?) e-?mails)(?: please)?$/;
-
-/** One line of the email asks for no more emails, or "stop" is all it says. */
-function asksToStop(text: string): boolean {
-  const lines = text.split(/[.!?;\n]+/).map((line) => line.trim().toLowerCase());
-  const said = lines.filter(Boolean);
-  return (said.length === 1 && said[0] === 'stop') || said.some((line) => STOP_EMAILS.test(line));
-}
 
 /** The crisis read of a text, on every reply: the crisis reply, or guidance for an answer. */
 export async function screenReply(
