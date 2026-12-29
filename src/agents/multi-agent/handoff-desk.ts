@@ -46,6 +46,17 @@ function handoffDeskEnabled(env: Env = process.env): boolean {
   return flagOn('HANDOFF_DESK', env);
 }
 
+/**
+ * HANDOFF_CLEAR_ROLES: prod Dec 20-28, Jordan opened 3 of 5 handoffs by re-asking what Ferni
+ * had already done ("You wanted me to stop the music. Still want that?"), or the caller's
+ * "can I talk to Jordan" as a task, and teased Ferni for a call he was holding. On, the
+ * first line names only a held action, earlier asks reach the prompt marked as maybe done,
+ * and the teammate is told the open items are its own now.
+ */
+export function clearRolesOn(env: Env = process.env): boolean {
+  return flagOn('HANDOFF_CLEAR_ROLES', env);
+}
+
 export interface HandoffDesk {
   fromPersonaId: string;
   toPersonaId: string;
@@ -206,11 +217,12 @@ export function deskIsEmpty(desk: HandoffDesk): boolean {
 }
 
 /** The desk as it goes in the teammate's prompt. */
-export function formatDesk(desk: HandoffDesk): string {
+export function formatDesk(desk: HandoffDesk, env: Env = process.env): string {
   const from = personaFirstName(desk.fromPersonaId);
   if (deskIsEmpty(desk)) {
     return `[HANDOFF DESK] ${from} passed you nothing from this call. Don't say anyone caught you up, filled you in or told you anything; greet them and ask what they'd like.`;
   }
+  if (clearRolesOn(env)) return clearDesk(desk, from);
   return [
     `[HANDOFF DESK from ${from}, this call: what is still open]`,
     ...desk.asked.map((l) => `They said: "${l}"`),
@@ -218,6 +230,26 @@ export function formatDesk(desk: HandoffDesk): string {
       `Waiting on their yes: ${desk.waiting}. Nothing has been placed or sent. If they still want it, use the tool again: it reads back once more.`,
     ...desk.unfinished,
     `Pick this up first, in your own words. Never say ${from} told you anything that isn't here.`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+/** HANDOFF_CLEAR_ROLES: who holds what now, and which asks may already be done. */
+function clearDesk(desk: HandoffDesk, from: string): string {
+  const open = Boolean(desk.waiting) || desk.unfinished.length > 0;
+  return [
+    `[HANDOFF DESK from ${from}, this call. ${from} has left the call; you hold everything below now]`,
+    desk.waiting &&
+      `Held for their yes: ${desk.waiting}. Nothing has been placed or sent. If they still want it, use the tool again: it reads back once more.`,
+    ...desk.unfinished,
+    desk.asked.length > 0 &&
+      `Earlier they said (${from} may already have handled these; check the talk above before offering any again):`,
+    ...desk.asked.map((l) => `- "${l}"`),
+    open
+      ? `What is open is yours to finish now: say plainly what you'll do. Don't joke that ${from} dropped it, and don't hand it back to ${from}.`
+      : `Nothing is waiting on you from ${from}. Don't ask them to repeat what ${from} already did.`,
+    `Never say ${from} told you anything that isn't here, and don't talk to ${from}: they can't hear you.`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -245,8 +277,9 @@ function wantedLine(sentence: string): string | undefined {
 }
 
 /** The first line that names the thread, or undefined when the desk has none to name. */
-function threadLine(desk: HandoffDesk): string | undefined {
+function threadLine(desk: HandoffDesk, env: Env = process.env): string | undefined {
   if (desk.waiting) return `You wanted ${desk.waiting}. Want me to go ahead?`;
+  if (clearRolesOn(env)) return undefined; // an earlier ask may be done already: don't re-ask it
   for (const line of [...desk.asked].reverse()) {
     for (const sentence of sentencesOf(line).reverse()) {
       const named = wantedLine(sentence);
@@ -275,7 +308,7 @@ export function arrivalFromDesk(
   env: Env = process.env
 ): string | undefined {
   if (!desk) return current;
-  const named = threadLine(desk);
+  const named = threadLine(desk, env);
   if (named) return named;
   if (!deskIsEmpty(desk)) return current;
   const line = current ?? arrivalLine(desk.toPersonaId, desk.fromPersonaId, env);
@@ -305,7 +338,11 @@ export async function briefFromDesk(
     });
     if (live) {
       const summary =
-        [desk ? formatDesk(desk) : undefined, live.whisperBlock, request.conversationSummary]
+        [
+          desk ? formatDesk(desk, from?.env) : undefined,
+          live.whisperBlock,
+          request.conversationSummary,
+        ]
           .filter(Boolean)
           .join('\n\n') || undefined;
       return { preBriefing: live.preBriefing, summary };
@@ -314,6 +351,8 @@ export async function briefFromDesk(
   if (!desk) {
     return preBriefSpecialist(userId, request.targetPersonaId, request.conversationSummary);
   }
-  const summary = [formatDesk(desk), request.conversationSummary].filter(Boolean).join('\n\n');
+  const summary = [formatDesk(desk, from?.env), request.conversationSummary]
+    .filter(Boolean)
+    .join('\n\n');
   return { preBriefing: null, summary };
 }

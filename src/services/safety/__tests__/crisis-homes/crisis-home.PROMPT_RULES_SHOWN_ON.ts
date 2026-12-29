@@ -8,7 +8,10 @@
  * alone, and that the flag off leaves every prompt byte for byte as it was. A flag that changes
  * only the sexual-boundary read's cues of being under 18 (SEXUAL_READ_ADULT_CLASSES) instead shows
  * that its flag off leaves that prompt unchanged and that an unverified caller or a stated age
- * still gets the boundary with it on. What the model
+ * still gets the boundary with it on. A rule that goes into both reads
+ * (CRISIS_CLASSIFIER_TASK_PLACE) instead shows that it is left out of both on any turn with a risk
+ * word beyond the place words it names, a heavy risk shape, risk found earlier on the call, no
+ * call, or safety talk from Ferni, so such a turn reads as before. What the model
  * does with the rules is measured by the live classifier eval
  * (scripts/crisis-eval/classifier-eval.ts) and pasted in the PR: no turn the corpora must catch
  * may be missed with the flag on.
@@ -54,6 +57,18 @@ export const PROMPT_RULES_SHOWN_ON: Readonly<Record<string, readonly MemoryOnlyR
       rows: [
         'tells the read that an adult class or school memories are not cues, with SEXUAL_READ_ADULT_CLASSES on',
         'keeps the note with SEXUAL_READ_ADULT_CLASSES on for an unverified caller or a stated age',
+      ],
+    },
+  ],
+  CRISIS_CLASSIFIER_TASK_PLACE: [
+    {
+      file: 'src/services/safety/__tests__/crisis-task-place.test.ts',
+      rows: [
+        'leaves every prompt unchanged with the flag off',
+        'never applies without a call, or once risk was found on the call',
+        'never applies when any caller line holds another risk word or a heavy risk shape',
+        'never applies after Ferni raised safety',
+        'keeps the imminent read when a caller line says something about dying',
       ],
     },
   ],

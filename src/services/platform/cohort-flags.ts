@@ -77,6 +77,7 @@ export const COHORT_FLAGS = [
   'FOLLOW_THROUGH_TEXTS',
   // Read when the recall hook and live-call behaviors are built, after applyCallerFlags.
   'FOLLOW_THROUGH_OPENER',
+  'LIVE_VISION_CONTEXT', // likewise, and again at each handoff (live-vision-context.ts)
   'OUTREACH_PONDERED_NOTES',
   // Read at setup, a turn or a handoff, after applyCallerFlags (docs/runbooks/cohort-rollout.md).
   'CALL_WRAP_UP',
@@ -127,6 +128,7 @@ export const COHORT_FLAGS = [
   // Read after the call, through envForCaller, never process.env as applied.
   'DATES_THAT_MATTER',
   'PROACTIVE_CHANNELS',
+  'DAILY_CARE_CALL', // read by the proactive run (care-call-triggers.ts usersWithFlag), capped at 5
   'WEEKLY_PREDICTION',
   'WELLBEING_AFTER_CALL',
   // Read each time callUser or forgetMemory runs mid-call, per person (telephony/index.ts, recall/forget.ts).
@@ -190,6 +192,10 @@ const MODES: Partial<Record<CohortFlag, readonly string[]>> = {
 export function cohortFlagValues(flag: string): readonly string[] {
   return MODES[flag as CohortFlag] ?? ON_OFF;
 }
+
+/** LATENCY_ARM_FLAGS may set what a cohort may: a COHORT_FLAGS name and one of its values. */
+const armAccepts = (flag: string, value: string): boolean =>
+  ALLOWED.has(flag) && cohortFlagValues(flag).includes(value);
 
 /** Flags set on whose prerequisites are not: "RECALL_EPISODES needs SEMANTIC_RECALL". */
 export function missingPrerequisites(flags: Record<string, string | undefined>): string[] {
@@ -354,7 +360,7 @@ export async function applyCallerFlags(
     return [];
   }
   const apply = (flags: Record<string, string>): string[] =>
-    applyFlags(withLatencyArm(opts.sessionId, flags, env), env);
+    applyFlags(withLatencyArm(opts.sessionId, flags, env, armAccepts), env);
   // The previous caller's flags go back to the agent's own even if this caller has none.
   if (!cohorts || !isMemberIdentity(userId)) return apply({});
   let timer: ReturnType<typeof setTimeout> | undefined;

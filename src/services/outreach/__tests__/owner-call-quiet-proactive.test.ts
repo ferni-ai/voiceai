@@ -5,7 +5,7 @@
  * Every entry that reaches scheduleProactiveCall is held the same way. A call to anyone else,
  * and every call with the flag off, rings as before.
  *
- * The real senders, hadCrisisWithin and userReach run over an in-memory Firestore; only Twilio,
+ * The real senders, readRecentCrisis and userReach run over an in-memory Firestore; only Twilio,
  * LiveKit, Firebase Auth, the content model, the clock-of-day quiet hours and the deferred job's
  * claim are faked. All records are fictional.
  */

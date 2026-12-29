@@ -19,6 +19,7 @@ import { sameTurnToolsEnabled } from '../../config/same-turn-tools-config.js';
 import { withChiefOfStaffTools } from './chief-of-staff-tools.js';
 import { withLeanAlwaysOnTools } from './lean-always-on.js';
 import { withMenuPinnedTools } from './menu-pinned-tools.js';
+import { withNameSoundTool } from './name-sound-tool.js';
 import { withPersonaToolset } from './persona-toolsets.js';
 import { withRegistryTools } from './registry-tools.js';
 import { withSpecialistTools } from './specialist-tools.js';
@@ -56,6 +57,7 @@ export async function withAlwaysOnTools<T>(
   ctx: ToolContext,
   handedTo: boolean
 ): Promise<Record<string, T>> {
+  tools = withNameSoundTool(tools, ctx); // SAY_NAMES_RIGHT=on (name-sound-tool.ts)
   if (personaToolsetsEnabled()) return withPersonaToolset(tools, ctx);
   if (sameTurnToolsEnabled()) {
     const lean = await withChiefOfStaffTools(await withLeanAlwaysOnTools(tools, ctx), ctx);

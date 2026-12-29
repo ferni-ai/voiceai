@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const handleCallStatusUpdate = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('../../services/outreach/conversational-calls.js', () => ({ handleCallStatusUpdate }));
 
-import { twilioCallbackUrl } from '../../services/outreach/webhooks/twilio-callback-url.js';
+import { twilioCallbackUrl } from '../../services/external-apis/twilio-callback-url.js';
 import { handleOutreachWebhookRoutes } from '../outreach-webhook-routes.js';
 
 const AUTH_TOKEN = 'fictional-twilio-auth-token';

@@ -26,7 +26,10 @@ vi.hoisted(() => {
 const ownerRefusal = vi.hoisted(() => vi.fn(async () => null));
 vi.mock('../../messaging/consent-reach.js', () => ({ ownerRefusal }));
 const heldSender = vi.hoisted(() => vi.fn(async () => false));
-vi.mock('../../outreach/checkin-replies.js', () => ({ heldSender }));
+vi.mock('../../outreach/checkin-replies.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../outreach/checkin-replies.js')>()),
+  heldSender,
+}));
 const createRoom = vi.hoisted(() => vi.fn(async () => ({})));
 vi.mock('livekit-server-sdk', () => ({
   RoomServiceClient: class {

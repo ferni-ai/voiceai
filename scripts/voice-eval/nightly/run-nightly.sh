@@ -250,6 +250,9 @@ tonight() { # tonight's scored test runs in scripts/voice-eval/out
 # Flash scores humanLikelihood higher (0.33 against Pro's 0.06 on the same 15 calls, 2026-10-25),
 # so scorecard.mjs restarts the judge checks' night-over-night trend when the judge changes, and
 # their fixed thresholds were set on Pro. The blind listener stays on Pro (pennies a week).
+# The arm's calls get the same judge (arm.sh): arm-report.mjs compares them with their ordinary
+# twins, so a second judge would read as the flag's effect.
+JUDGE_ENV=(JUDGE_K=2 JUDGE_MODEL=flash JUDGE_THINKING=low)
 # The held-out recall eval (recall-eval.mjs): NIGHTLY_RECALL_WORLDS worlds a night (rotated), its
 # transcripts under $OUT/recall, numbers only in $OUT/recall.json for the scorecard. Runs only on a
 # machine that holds the held-out set (never in the repo); its exit 1 is the scorecard's to report.
@@ -260,7 +263,7 @@ do_recall() {
   [ $? != 2 ]
 }
 do_judge() {
-  tonight | JUDGE_K=2 JUDGE_MODEL=flash JUDGE_THINKING=low GCP_PROJECT=$GCP xargs -0 -n 1 -P 4 node "$EVAL/judge.mjs" >> "$OUT/judge.log" 2>&1 \
+  tonight | env "${JUDGE_ENV[@]}" GCP_PROJECT=$GCP xargs -0 -n 1 -P 4 node "$EVAL/judge.mjs" >> "$OUT/judge.log" 2>&1 \
     || log "some judge calls failed (see judge.log)"
 }
 # The blind listener (audio-judge.mjs, #4513): voice scores merged into each judge verdict, so it
@@ -289,6 +292,22 @@ do_scorecard() {
   node "$HERE/scorecard.mjs" "$OUT" >> "$OUT/scorecard.log" 2>&1
   RC=$?; STATUS=ok; REASON="scorecard exit $RC"
   [ $RC = 2 ] && STATUS=harness-error REASON="scorecard exit 2 (see scorecard.log)"
+}
+
+# Each release gate must FAIL a planted bad night and pass a clean one (gate-canaries.mjs). A gate
+# that can't go red would let tonight's PASS through unproven, so the night counts as failed.
+do_canaries() {
+  local rc m
+  node "$HERE/gate-canaries.mjs" > "$OUT/canaries.log" 2>&1
+  rc=$?
+  [ $rc = 0 ] && return 0
+  [ "$RC" = 0 ] && RC=1 REASON="a release gate passed its canary (gate-canaries exit $rc)"
+  for m in REPORT.md COMMENT.md; do
+    [ -f "$OUT/$m" ] || continue
+    printf '\n**Night not trusted: a release gate did not go red on its canary (gate-canaries.mjs exit %s).**\n\n```\n%s\n```\n' \
+      "$rc" "$(cat "$OUT/canaries.log")" >> "$OUT/$m"
+  done
+  return 0
 }
 
 # Erases the generated voice-eval users older than the min age in dev's database (ferni-dev
@@ -371,10 +390,11 @@ if [ "${NIGHTLY_DEPLOY:-1}" = 1 ]; then
 fi
 step lanes "lanes a + b in parallel from $LANES_DIR ($SCOPE sweep), label $TAG<label>, memlive uid $MEMLIVE" do_lanes
 [ "$DRY" = 1 ] && { LANES=1; lane "$LANES_DIR/a.txt" /dev/null; lane "$LANES_DIR/b.txt" /dev/null; }
-[ -f "$RECALL_SET" ] && { step recall "recall-eval.mjs: ${NIGHTLY_RECALL_WORLDS:-3} held-out worlds -> $OUT/recall.json" do_recall \
-  || log "recall eval failed (see recall.log)"; }
-step judge "judge.mjs (JUDGE_K=2, JUDGE_MODEL=flash, JUDGE_THINKING=low, GCP_PROJECT=$GCP) on tonight's runs, 4 at a time" do_judge
-arm_on && step armjudge "judge.mjs on the arm calls (*-$ARM_TAG*), then copy both arms to $OUT/arm" do_arm_judge \
+if [ -f "$RECALL_SET" ]; then step recall "recall-eval.mjs: ${NIGHTLY_RECALL_WORLDS:-3} held-out worlds -> $OUT/recall.json" do_recall \
+  || log "recall eval failed (see recall.log)"
+else RECALL_SKIPPED=1; log "recall: SKIPPED, no held-out set at $RECALL_SET (set NIGHTLY_RECALL_SET)"; fi
+step judge "judge.mjs (${JUDGE_ENV[*]} GCP_PROJECT=$GCP) on tonight's runs, 4 at a time" do_judge
+arm_on && step armjudge "judge.mjs (${JUDGE_ENV[*]}) on the arm calls (*-$ARM_TAG*), then copy both arms to $OUT/arm" do_arm_judge \
   && step armcollect "arm calls -> $OUT/arm/on, their ordinary twins -> $OUT/arm/off" do_arm_collect
 step listen "audio-judge.mjs on tonight's runs: voice scores into each judge verdict" do_listen
 step collect "copy scripts/voice-eval/out/*-$TAG*.json to $OUT/runs" do_collect
@@ -382,5 +402,12 @@ step logs "gcloud logging read cloud-agents for agent $DEV_AGENT over the lanes'
   || log "log capture failed; summary will be missing"
 step analyze "analyze.py -> $OUT/summary.json" do_analyze || log "analyze failed"
 step scorecard "scorecard.mjs $OUT -> scorecard.json, REPORT.md, COMMENT.md (exit 0/1/2)" do_scorecard
+step canaries "gate-canaries.mjs: every release gate FAILs its planted night (else the night fails)" do_canaries
+# A skipped recall eval reads as "no data" in the scorecard; say why at the top of the comment
+# (2026-12-26 to 12-28: three nights of recall-ledger and invented-call "no data", cause unseen).
+[ "${RECALL_SKIPPED:-0}" = 1 ] && [ "$DRY" != 1 ] && for m in REPORT.md COMMENT.md; do
+  [ -f "$OUT/$m" ] && printf '\n**Recall eval did not run: no held-out set at `%s` on this machine (NIGHTLY_RECALL_SET).**\n' \
+    "$RECALL_SET" >> "$OUT/$m"
+done
 arm_on && { step arm "arm-report.mjs $OUT/arm/off vs on ($ARM_FLAGS) -> REPORT.md, COMMENT.md" do_arm_report \
   || log "arm report failed (see arm/report.log)"; }

@@ -24,6 +24,10 @@ export const LATE_911_LINE = "And if you're in danger right now, call 911.";
 /** Whether a reply's sentence names a line to call. */
 export const namesCrisisLine = (text: string): boolean => /\b(?:911|988)\b/.test(text);
 
+/** Whether a sentence points to crisis help: a line to call, or a crisis line, hotline or emergency. */
+export const namesCrisisHelp = (text: string): boolean =>
+  namesCrisisLine(text) || /\b(?:crisis (?:text )?line|lifeline|hotline|emergency)\b/i.test(text);
+
 /** The 988 line in Spanish, in the Spanish crisis reply's words (the timeout check-in reuses it). */
 export const TALK_TO_988_ES =
   'Puedes llamar al 988 y oprimir 2 para hablar en español, o enviar un mensaje de texto con la palabra AYUDA al 988.';
@@ -57,6 +61,26 @@ I'm right here with you. Is anyone else there who can help?`;
 export const CALL_911_FOR_THEM = EMERGENCY_FOR_THEM.slice(
   0,
   EMERGENCY_FOR_THEM.lastIndexOf('\n\n')
+);
+
+/** The Spanish 911 for someone down, said first (its own line, so the loop guard imports it). */
+export const ES_CALL_911_FOR_THEM =
+  'Eso suena a una emergencia. Por favor, llama al 911 ahora mismo y pon el altavoz para que puedas quedarte a su lado.';
+/** What 911 will do, in Spanish (its own line, as ES_CALL_911_FOR_THEM). */
+export const ES_911_WILL_GUIDE =
+  'Si no respira o no responde, díselo a quien te conteste en el 911; te van a guiar en lo que hay que hacer hasta que llegue la ayuda.';
+
+/** EMERGENCY_FOR_THEM in Spanish (CRISIS_ES_SOMEONE_DOWN_911, #4060): 911 for them, no 988. */
+export const EMERGENCY_FOR_THEM_ES = `${ES_CALL_911_FOR_THEM}
+
+${ES_911_WILL_GUIDE}
+
+Estoy aquí contigo. ¿Hay alguien más ahí que pueda ayudar?`;
+
+/** CALL_911_FOR_THEM in Spanish: it leads a Spanish caller's own reply. */
+export const CALL_911_FOR_THEM_ES = EMERGENCY_FOR_THEM_ES.slice(
+  0,
+  EMERGENCY_FOR_THEM_ES.lastIndexOf('\n\n')
 );
 
 /**

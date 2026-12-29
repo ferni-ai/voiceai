@@ -36,6 +36,11 @@ permissions:
   contents: read
 
 env:
+  # A stalled git fetch aborts after 60 s under 1 KB/s, and actions/checkout retries it
+  # (3 tries). On 2026-12-29 a --depth=1 fetch hung until Setup's 15-minute limit
+  # (main run 52442281902); the same fetch takes about 15 s when it works.
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
   NODE_VERSION: '22'
   FIREBASE_TOOLS_VERSION: '15.10.0'
 
@@ -213,7 +218,6 @@ jobs:
           PROD_VAR_VITE_MENU_REGROUP: ${{ vars.VITE_MENU_REGROUP }}
           PROD_VAR_VITE_AGENT_DROP_PROMPT: ${{ vars.VITE_AGENT_DROP_PROMPT }}
           PROD_VAR_VITE_EMPTY_ROOM_HANGUP: ${{ vars.VITE_EMPTY_ROOM_HANGUP }}
-          PROD_VAR_VITE_SHOW_FERNI: ${{ vars.VITE_SHOW_FERNI }}
           PROD_VAR_VITE_AFTER_CALL_CARD: ${{ vars.VITE_AFTER_CALL_CARD }}
           PROD_VAR_VITE_NO_STREAKS: ${{ vars.VITE_NO_STREAKS }}
           PROD_VAR_VITE_REPORT_REPLY: ${{ vars.VITE_REPORT_REPLY }}
@@ -236,6 +240,8 @@ jobs:
           PROD_VAR_VITE_READABLE_CAPS: ${{ vars.VITE_READABLE_CAPS }}
           PROD_VAR_VITE_WELCOME_FACE: ${{ vars.VITE_WELCOME_FACE }}
           PROD_VAR_VITE_MOOD_ACTING: ${{ vars.VITE_MOOD_ACTING }}
+          PROD_VAR_VITE_MEMORY_CHIME: ${{ vars.VITE_MEMORY_CHIME }}
+          PROD_VAR_VITE_PERSONA_MOTION: ${{ vars.VITE_PERSONA_MOTION }}
           PROD_VAR_VITE_CALL_ROOM: ${{ vars.VITE_CALL_ROOM }}
           PROD_VAR_VITE_CLIENT_TIMING_SEND: ${{ vars.VITE_CLIENT_TIMING_SEND }}
           PROD_VAR_VITE_CUSTOM_AGENTS_UI: ${{ vars.VITE_CUSTOM_AGENTS_UI }}

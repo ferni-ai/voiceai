@@ -81,6 +81,8 @@
 /src/agents/multi-agent/turn-intelligence.ts @sethdford
 /src/agents/personas/action-claim-guard.ts @sethdford
 /src/agents/personas/action-claims.ts @sethdford
+/src/agents/personas/call-under-way.ts @sethdford
+/src/agents/personas/claim-keeps-help.ts @sethdford
 /src/agents/personas/emergency-claim.ts @sethdford
 /src/agents/personas/emergency-correction.ts @sethdford
 /src/agents/personas/ferni-agent.ts @sethdford
@@ -90,6 +92,7 @@
 /src/agents/personas/late-words.ts @sethdford
 /src/agents/personas/laugh-ledger.ts @sethdford
 /src/agents/personas/listen-offer.ts @sethdford
+/src/agents/personas/memory-claim-guard.ts @sethdford
 /src/agents/personas/phrase-loops.ts @sethdford
 /src/agents/personas/question-pace.ts @sethdford
 /src/agents/personas/told-this-call.ts @sethdford
@@ -114,6 +117,7 @@
 /src/agents/voice-agent/turn-handler.ts @sethdford
 /src/api/custom-agent/chat-routes.ts @sethdford
 /src/api/journal-twin-route.ts @sethdford
+/src/api/routes/call-remembered.ts @sethdford
 /src/api/wellbeing.routes.ts @sethdford
 /src/config/flags/FORGET_EVERY_READER.ts @sethdford
 /src/config/flags/NAME_FALLING_SPLIT.ts @sethdford
@@ -136,7 +140,11 @@
 /src/services/outreach/sms-reply/sms-reply.ts @sethdford
 /src/services/outreach/sms-reply/sms-reply-reads.ts @sethdford
 /src/services/outreach/sms-reply/sms-reply-text.ts @sethdford
+/src/services/outreach/email-reply/answer-reply.ts @sethdford
+/src/services/outreach/email-reply/crisis-reply-email.ts @sethdford
+/src/services/outreach/email-reply/answer-words.ts @sethdford
 /src/services/outreach/owner-call-quiet.ts @sethdford
+/src/services/outreach/missed-day-rescue.ts @sethdford
 /src/services/principal-alignment/human-referral.ts @sethdford
 /src/services/voice/conversational-call-service.ts @sethdford
 /src/services/voice/persona-call-refusal.ts @sethdford
@@ -246,9 +254,11 @@
 /src/personality/bridge/personality-bridge.ts @sethdford
 /src/personality/infrastructure/firestore-personality-repository.ts @sethdford
 /src/personas/shared/personality-resonance-store.ts @sethdford
+/src/services/actions/live-safety.ts @sethdford
 /src/services/call-capture-consent.ts @sethdford
 /src/services/cognitive-intelligence/ant-tracker.ts @sethdford
 /src/services/conversation-thread/group-outreach.ts @sethdford
+/src/services/conversation-thread/inbound-email.ts @sethdford
 /src/services/conversation-thread/thread-manager.ts @sethdford
 /src/services/conversation-thread/thread-recorder.ts @sethdford
 /src/services/creative-you/conversation-integration.ts @sethdford
@@ -266,6 +276,7 @@
 /src/services/monetization/value-capture.ts @sethdford
 /src/services/outreach/morning-brief/freshness.ts @sethdford
 /src/services/outreach/outreach-intelligence.ts @sethdford
+/src/services/outreach/proactive-channels/care-call-triggers.ts @sethdford
 /src/services/outreach/proactive-channels/pondered-triggers.ts @sethdford
 /src/services/outreach/proactive-channels/triggers.ts @sethdford
 /src/services/persistence/index.ts @sethdford

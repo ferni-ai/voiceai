@@ -279,7 +279,7 @@ describe('the call and turn logs', () => {
     const tracker = 'src/agents/voice-agent/tool-tracking-handler.ts';
     const trackerSrc = readFileSync(tracker, 'utf8');
     const whole = trackerSrc.replace(
-      "logger.info(toolsExecutedFields(event), '🔧 FUNCTION TOOLS EXECUTED');",
+      "logger.info(toolsExecutedFields(event, services.userId), '🔧 FUNCTION TOOLS EXECUTED');",
       "logger.info({ event }, '🔧 FUNCTION TOOLS EXECUTED');"
     );
     expect(whole).not.toBe(trackerSrc);

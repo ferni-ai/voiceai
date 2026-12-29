@@ -11,11 +11,16 @@
  * reply, which the gate reads, on a preflight before the first final. Flag off, names are made
  * exactly as before it.
  *
+ * TURN_WRITES_ONCE (off by default): the turn's words and its end are noted too, so only the run
+ * with the turn's whole words writes (shared/caller-turn-writes.ts).
+ *
  * @module agents/multi-agent/caller-turn-builder
  */
 
 import { randomUUID } from 'node:crypto';
+import { flagOn } from '../../config/env-flag.js';
 import { callerTurnNoter } from '../../utils/crisis-memory-hold.js';
+import { endTurnWords, noteTurnWords } from '../shared/caller-turn-writes.js';
 
 export interface CallerTurnBuilder {
   /** An interim or preflight segment: opens the turn's name, with the flag on only. */
@@ -32,6 +37,7 @@ export function callerTurnBuilder(
   env: Readonly<Record<string, string | undefined>> = process.env
 ): CallerTurnBuilder {
   const noteKey = callerTurnNoter(sessionId, env);
+  const writesOnce = flagOn('TURN_WRITES_ONCE', env);
   let text = '';
   let key = '';
   let open = false;
@@ -47,9 +53,11 @@ export function callerTurnBuilder(
       const turnKey = opened();
       text = `${text} ${segment.trim()}`.trim();
       noteKey?.(turnKey, text); // the turn's words so far: the gate's read is filed by them
+      if (writesOnce) noteTurnWords(turnKey, text);
       return { text, key: turnKey };
     },
     end: () => {
+      if (writesOnce && open) endTurnWords(key);
       [text, open] = ['', false];
     },
   };

@@ -8,10 +8,10 @@
  *
  * Left out on purpose: plumbing in the closures that cannot change a score
  * (logging, the redis cache, circuit-breaker alerting, the flag manifest). The
- * daily scheduled run measures every suite on main and catches anything this
+ * weekly scheduled run measures every suite on main and catches anything this
  * list misses, including drift in the hosted model.
  *
- * The crisis suite runs in the merge queue (the required gate) and the daily and
+ * The crisis suite runs in the merge queue (the required gate) and the weekly and
  * manual runs, never on a pull request push: Seth's cost decision of
  * 2026-12-27 ("crisis checks at merge only"). The queue measures the same
  * change before it lands, with the same thresholds and cases.

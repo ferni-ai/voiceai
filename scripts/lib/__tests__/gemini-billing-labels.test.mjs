@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as src from '../../../src/config/gemini-billing-labels.ts';
 import {
   jobFromEntry,
+  labelGenAIClient,
   sanitizeLabelValue,
   scriptBillingLabels,
   withBillingLabels,
@@ -104,5 +105,50 @@ describe('scripts that call Vertex directly', () => {
     expect(
       VERTEX_GENERATE.test('generativelanguage.googleapis.com/v1beta/models/m:generateContent')
     ).toBe(false);
+  });
+});
+
+describe('labelGenAIClient', () => {
+  it('puts labels in each SDK call config and keeps labels a call set', async () => {
+    const seen = [];
+    const client = {
+      models: {
+        generateContent: async (req) => seen.push(req),
+        generateContentStream: async (req) => seen.push(req),
+      },
+    };
+    labelGenAIClient(client, { ferni_job: 'j', ferni_env: 'local' });
+    await client.models.generateContent({ model: 'm', config: { temperature: 0 } });
+    await client.models.generateContentStream({
+      model: 'm',
+      config: { labels: { ferni_job: 'own' } },
+    });
+    expect(seen[0].config).toEqual({
+      temperature: 0,
+      labels: { ferni_job: 'j', ferni_env: 'local' },
+    });
+    expect(seen[1].config.labels).toEqual({ ferni_job: 'own', ferni_env: 'local' });
+  });
+});
+
+// Same rule for scripts that build their own Vertex @google/genai client.
+const VERTEX_SDK_CLIENT = /new GoogleGenAI\([^)]*(vertexai:\s*true|vertexGenAIOptions)/s;
+
+describe('scripts that build a Vertex SDK client', () => {
+  it('label it', () => {
+    const unlabelled = scriptFiles(join(ROOT, 'scripts'))
+      .filter((f) => VERTEX_SDK_CLIENT.test(readFileSync(f, 'utf8')))
+      .filter((f) => !/labelGenAIClient|applyBillingLabels/.test(readFileSync(f, 'utf8')))
+      .map((f) => relative(ROOT, f));
+    expect(unlabelled).toEqual([]);
+  });
+
+  it('finds a client it should flag', () => {
+    expect(
+      VERTEX_SDK_CLIENT.test(
+        "const ai = new GoogleGenAI({ vertexai: true, project, location: 'global' });"
+      )
+    ).toBe(true);
+    expect(VERTEX_SDK_CLIENT.test('new GoogleGenAI({ apiKey })')).toBe(false);
   });
 });

@@ -140,7 +140,7 @@ export function setupToolTrackingHandler(ctx: ToolTrackingContext): ToolTracking
       if (debugEnabled) {
         logger.debug({ event: 'FunctionToolsExecuted' }, '🔧 [TOOLS] FunctionToolsExecuted event');
       }
-      logger.info(toolsExecutedFields(event), '🔧 FUNCTION TOOLS EXECUTED');
+      logger.info(toolsExecutedFields(event, services.userId), '🔧 FUNCTION TOOLS EXECUTED');
 
       // Update conversation state with tool execution
       if (userData?.conversationState && event) {

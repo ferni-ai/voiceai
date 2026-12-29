@@ -4,8 +4,16 @@ name: Cancel Orphan Queue Runs
 # runs holding runners (2026-10-18: 9 of 10 running queue CI runs were orphans).
 # Every 10 minutes this cancels runs whose ref is gone
 # (scripts/ci/cancel-orphan-queue-runs.sh). Live queue runs are never touched.
+# Scheduled runs often start 10-30 minutes late, and a rebuild orphans every group
+# behind the one that failed (2026-12-29: 111 of 300 queue runs since midnight were
+# cancelled late), so the sweep also runs whenever the queue builds a group: a
+# rebuild deletes the old refs before it creates the new groups. Expressions can't
+# key concurrency on a group's PR number (its ref ends in a base sha), so this sweep,
+# not cancel-in-progress, is what replaces an orphaned group's runs.
 # The same sweep cancels advisory Possible duplicates PR runs when main's CI waits for a runner.
 on:
+  merge_group:
+    types: [checks_requested]
   schedule:
     - cron: '4,14,24,34,44,54 * * * *'
   workflow_dispatch:
@@ -37,6 +45,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run == true }}
+          # A queue build sweeps at once. The two ref reads around the run listing keep a
+          # group created mid-sweep safe; the age floor is a second guard.
+          MIN_AGE_MIN: ${{ github.event_name == 'merge_group' && '2' || '5' }}
         run: |
           if [ "$DRY_RUN" = true ]; then
             scripts/ci/cancel-orphan-queue-runs.sh --dry-run
@@ -46,9 +57,11 @@ jobs:
       # Runners go first come, first served. When a main push or merge-queue job has
       # waited 10+ min, cancel Possible duplicates PR runs (scripts/ci/yield-advisory-runs.ts).
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: github.event_name != 'merge_group'
         with:
           node-version: '22'
       - name: Yield advisory PR runs to main
+        if: github.event_name != 'merge_group'
         env:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run == true }}

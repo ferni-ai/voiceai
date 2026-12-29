@@ -149,6 +149,13 @@ jobs:
       # trigger check below; the pr-changes steps list files through the API.
       - name: Checkout
         uses: actions/checkout@v7
+        # A stalled git fetch aborts after 60 s under 1 KB/s, and actions/checkout retries it
+        # (3 tries). On 2026-12-29 a --depth=1 fetch hung until Setup's 15-minute limit
+        # (main run 52442281902); the same fetch takes about 15 s when it works. Set per
+        # checkout step: workflow env would reach the gate files guard (gate-files-guard.sh).
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
         with:
           persist-credentials: false
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
@@ -331,6 +338,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
         with:
           persist-credentials: false
 
@@ -464,6 +474,9 @@ jobs:
       # base, which the affected-tests step below diffs against.
       - name: Checkout
         uses: actions/checkout@v7
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
         with:
           persist-credentials: false
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
@@ -673,6 +686,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
         with:
           persist-credentials: false
 
@@ -793,6 +809,9 @@ jobs:
       - name: Checkout
         if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false'
         uses: actions/checkout@v7
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
         with:
           persist-credentials: false
 
@@ -936,6 +955,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
         with:
           persist-credentials: false
 
@@ -1065,6 +1087,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
         with:
           persist-credentials: false
 
@@ -1114,6 +1139,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
         with:
           persist-credentials: false
 
@@ -1169,6 +1197,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
         with:
           persist-credentials: false
 
@@ -1235,6 +1266,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
         with:
           persist-credentials: false
 
@@ -1499,6 +1533,11 @@ jobs:
       - name: Crisis readers ratchet
         run: pnpm tsx scripts/ci/crisis-readers-ratchet.ts
 
+      # Blocking ratchet: every store account deletion empties is exported, never exported by
+      # kind, or on the unclassified list, and that list may only shrink against origin/main's. ~5 s.
+      - name: Export and erase ratchet
+        run: pnpm tsx scripts/ci/export-erase-ratchet.ts
+
       # Blocking ratchet: a test file may not gain an assertion that cannot fail
       # (expect(true).toBe(true), a length >= 0, a row that asserts only in a catch), and the
       # allowlist may only shrink. Also runs as a scripts/ci test in Unit Tests. ~5 s.
@@ -1543,6 +1582,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
         with:
           persist-credentials: false
 
@@ -1662,6 +1704,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
         with:
           persist-credentials: false
 

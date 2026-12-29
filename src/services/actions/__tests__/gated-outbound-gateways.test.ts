@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('../live-safety.js', () => import('./no-live-holds.js')); // no live holds
 
 const calMocks = vi.hoisted(() => ({
   createEvent: vi.fn(),
@@ -41,6 +42,9 @@ import {
   sendGatedSms,
   sendGatedTwilioMessage,
 } from '../../outreach/delivery/index.js';
+
+import { sendCrisisReplyEmail } from '../../outreach/email-reply/crisis-reply-email.js';
+import { setEmailSenderForTests } from '../../email-transport/index.js';
 
 const OFF = { UNIFIED_ACTION_GATE: 'off' };
 const ON = { UNIFIED_ACTION_GATE: 'on' };
@@ -229,5 +233,27 @@ describe('ActionGate-wrapped outbound gateways', () => {
     );
     expect(res.ok).toBe(false);
     expect(res.error).toMatch(/Nothing was sent/i);
+  });
+
+  it('sends the crisis reply email with the gate on, where any other email is refused', async () => {
+    vi.stubEnv('UNIFIED_ACTION_GATE', 'on');
+    const send = vi.fn(async () => ({ ok: true, provider: 'gmail' as const }));
+    setEmailSenderForTests({ provider: 'gmail', isConfigured: () => true, send });
+    try {
+      const email = {
+        to: 'a@example.com',
+        subject: 'Hi',
+        text: 'x',
+        kind: 'transactional',
+      } as const;
+      const safety = { speakerVerified: true, actorKind: 'owner', activeCrisis: true } as const;
+      expect((await sendGatedAppEmail(email, { userId: 'u1', safety })).ok).toBe(false);
+      expect(send).not.toHaveBeenCalled();
+      expect((await sendCrisisReplyEmail({ to: email.to, held: false })).ok).toBe(true);
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      setEmailSenderForTests(null);
+      vi.unstubAllEnvs();
+    }
   });
 });

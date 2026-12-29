@@ -4,6 +4,7 @@
     "callerAsksToHangUp",
     "callerSaysGoodbye",
     "callerSignsOff",
+    "ferniGoodbyeThenQuestion",
     "ferniSaysGoodbye",
     "leavingNow"
   ],
@@ -12,6 +13,7 @@
     "callerAsksToHangUp",
     "callerSaysGoodbye",
     "callerSignsOff",
+    "ferniGoodbyeThenQuestion",
     "ferniSaysGoodbye",
     "leavingNow"
   ],
@@ -20,6 +22,7 @@
     "callerAsksToHangUp",
     "callerSaysGoodbye",
     "callerSignsOff",
+    "ferniGoodbyeThenQuestion",
     "ferniSaysGoodbye",
     "leavingNow"
   ]

@@ -69,8 +69,11 @@ export function isSyntheticPhone(phone: unknown): boolean {
 
 const LOCAL_DEVICE_ID = /^device:(test|local-dev|debug)/;
 
-/** Prefixes of ids minted per session that never name an account. */
-export const NON_ACCOUNT_PREFIXES = ['anon:', 'onbehalf:'] as const;
+/**
+ * Prefixes of ids minted per session that never name an account. `ephemeral:` is the
+ * throwaway subject of a call that keeps nothing (EPHEMERAL_CALL), erased when it ends.
+ */
+export const NON_ACCOUNT_PREFIXES = ['anon:', 'onbehalf:', 'ephemeral:'] as const;
 
 /** Ids used when there is no id at all, one bucket shared by everyone (lower case). */
 export const PLACEHOLDER_IDS: ReadonlySet<string> = new Set([

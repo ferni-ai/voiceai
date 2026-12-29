@@ -80,13 +80,10 @@ import {
   mainOf,
   payingOwedLine,
   shadowGrade,
+  withAbuseOnCall,
   withGuidedLine,
 } from '../../services/safety/index.js';
-import {
-  applyClassifierVerdict,
-  detectCrisis,
-  type CrisisDetectionResult,
-} from '../safety/crisis-guard.js';
+import { applyClassifierVerdict, type CrisisDetectionResult } from '../safety/crisis-guard.js';
 import {
   resolveCrisisGuardMode,
   toGuardVoiceEmotion,
@@ -184,8 +181,9 @@ export function startCrisisGate(
   // whole turn; patterns and every other decision keep the latest line, so none can be lower.
   const turnReads = gateTurnReadsOn(env);
 
+  const call = sessionScope(userData);
   const voice = gateVoice(userData);
-  const found = detectCrisis(latest, voice, { recentMessages: earlier, env });
+  const found = withAbuseOnCall(call, latest, voice, { recentMessages: earlier, env, companion });
   // The answer to a grounded release's direct question: not a clear no is a gentle 988 offer,
   // or crisis guidance when the answer carries risk content (crisis-grounded-screen.ts).
   const screen = screenAnswer(sessionScope(userData), { latest, companion, ferni });
@@ -211,7 +209,6 @@ export function startCrisisGate(
   const adjudicatorMode = resolveCrisisAdjudicatorMode(env);
   const scope = agreementGate || adjudicatorMode !== 'off' ? sessionScope(userData) : undefined;
   const holdForReads = agreementGate || adjudicatorMode === 'live';
-  const call = sessionScope(userData);
   const said = { latest, earlier, companion };
   const turn = turnReads ? turnWords(callerWords(chatCtx, { sinceCompleted: true })) : said;
   // CRISIS_TRANSFER_EVERYDAY: decided before this turn's own read starts (crisis-transfer-request.ts).

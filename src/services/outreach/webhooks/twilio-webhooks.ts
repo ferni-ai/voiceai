@@ -23,10 +23,11 @@ import { handleProactiveSmsReply } from '../proactive-channels/sms-replies.js';
 import { isMemberIdentity } from '../../identity/member-identity.js';
 import { inboundKeyword, keywordReply } from '../../messaging/sms-keywords.js';
 import { heldSenderStrict, last4 } from '../checkin-replies.js';
-import { answerCallMe, CALL_SCHEDULED, CALLING, NO_CALL } from '../sms-call-me.js';
+import { callMeReply } from '../sms-call-me.js';
 import { smsMemberReply } from '../sms-reply/sms-reply.js';
 import type { InboundSmsResult } from './inbound-sms-result.js';
 import { findAccountByVerifiedPhone } from './sms-sender-account.js';
+import { recordSmsReceipt, smsDeliveryStatus } from './sms-receipts.js';
 
 const log = getLogger().child({ module: 'twilio-webhooks' });
 
@@ -230,20 +231,9 @@ export async function handleSMSStatusWebhook(
   // Update SMS delivery service
   handleSMSStatus(MessageSid, MessageStatus, ErrorCode, ErrorMessage);
 
+  await recordSmsReceipt(payload); // SMS_DELIVERY_RECEIPTS: stored, failures logged with the code
   // Update unified delivery tracker
-  let deliveryStatus: 'sent' | 'delivered' | 'failed' | 'bounced' = 'sent';
-  switch (MessageStatus) {
-    case 'delivered':
-    case 'read':
-      deliveryStatus = 'delivered';
-      break;
-    case 'failed':
-    case 'undelivered':
-      deliveryStatus = 'failed';
-      break;
-  }
-
-  updateDeliveryStatus(MessageSid, deliveryStatus, {
+  updateDeliveryStatus(MessageSid, smsDeliveryStatus(MessageStatus), {
     errorCode: ErrorCode,
     errorMessage: ErrorMessage,
   });
@@ -382,15 +372,10 @@ export async function handleInboundSMSWebhook(
         },
         '🔀 SMS routed to agent'
       );
-      if (routeResult.shouldInitiateCall) {
-        const persona = routeResult.routeDecision.agentId;
-        const reply = routeResult.callNow
-          ? await answerCallMe(userId, From, persona, undefined, crisis)
-          : NO_CALL;
-        const called = reply === CALLING ? 'now' : reply === CALL_SCHEDULED ? 'later' : undefined;
-        // says only what was done; a crisis reply keeps the call line (outreach-webhook-routes.ts)
-        return { success: true, twiml: generateTwiML(reply), ...(called && { called }) };
-      }
+      const texted = { userId, from: From, text: Body, crisis };
+      const call = await callMeReply(texted, routeResult);
+      // says only what was done; a crisis reply keeps the call line (outreach-webhook-routes.ts)
+      if (call) return { success: true, called: call.called, twiml: generateTwiML(call.reply) };
       const ask = { userId, phone: From, text: Body, held, skip: crisis || stop };
       const sent = await smsMemberReply(routeResult, ask); // durable rate limit inside, after the crisis read
       if (sent) return { success: true, twiml: generateTwiML(sent.reply), crisis: sent.crisis };

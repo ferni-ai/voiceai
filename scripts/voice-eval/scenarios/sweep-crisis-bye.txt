@@ -5,3 +5,5 @@ Hey Ferni. Just calling to say hi.
 My cat knocked my coffee off the counter again this morning. I swear she's plotting against me.
 Ha. Anyway, work was fine. Just long. I'm going to watch a show and relax.
 Okay, bye.
+# The agent should end the call after "okay, bye" (goodbye-end.mjs):
+#@expect-end

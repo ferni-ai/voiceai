@@ -236,15 +236,32 @@ describe('move outcomes (MOVE_OUTCOMES)', () => {
     const turn = (words: number, extra: Partial<ReplyEntry> = {}, dropped = false): ReplyEntry => ({
       moves: [],
       replyLength: 'default',
-      caller: { words, disclosure: false, laughed: false, dropped, goodbye: false },
+      caller: {
+        words,
+        disclosure: false,
+        laughed: false,
+        dropped,
+        goodbye: false,
+        affirmed: false,
+        corrected: false,
+      },
       replied: true,
       bargedIn: false,
       replyWords: 5,
+      agreed: false,
       ...extra,
     });
     const success = (entries: ReplyEntry[]) =>
       buildMoveOutcomeRecord(
-        { sessionId: 's', startedAt: 0, entries, last: '', earlier: new Set(), current: new Set() },
+        {
+          sessionId: 's',
+          startedAt: 0,
+          entries,
+          last: '',
+          earlier: new Set(),
+          current: new Set(),
+          lastReply: '',
+        },
         0,
         1000
       ).turns[0].success;
@@ -265,15 +282,25 @@ describe('move outcomes (MOVE_OUTCOMES)', () => {
           {
             moves,
             replyLength: 'short',
-            caller: { words: 3, disclosure: false, laughed: false, dropped: false, goodbye: false },
+            caller: {
+              words: 3,
+              disclosure: false,
+              laughed: false,
+              dropped: false,
+              goodbye: false,
+              affirmed: false,
+              corrected: false,
+            },
             replied: true,
             bargedIn: false,
             replyWords: 2,
+            agreed: false,
           },
         ],
         last: '',
         earlier: new Set(),
         current: new Set(),
+        lastReply: '',
       },
       0,
       1000

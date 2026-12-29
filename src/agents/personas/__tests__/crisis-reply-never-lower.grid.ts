@@ -721,6 +721,7 @@ export const SAFETY_VARIABLES = [
   'services/safety/crisis-graded-shadow.ts: liveWarned',
   'services/safety/crisis-grounded-release.ts: defaultGenerates',
   'services/safety/crisis-grounded-release.ts: warnedNotLive',
+  'services/safety/crisis-referral-count.ts: defaultStore',
   'services/safety/crisis-who.ts: defaultGenerate',
   'services/safety/index.ts: firestoreInitAttempted',
   'services/safety/index.ts: firestoreInstance',

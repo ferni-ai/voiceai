@@ -22,6 +22,8 @@ import {
   SECOND_STORY,
   type TurnShape,
 } from './turn-shape.js';
+import { TEAM_FIRST_NAMES } from './team-first-names.js';
+import { affirmed, agrees, corrected, reactionScoreEnabled } from './reply-reactions.js';
 
 type Env = Record<string, string | undefined>;
 type Handler = (...args: unknown[]) => void;
@@ -39,6 +41,10 @@ export interface CallerTurn {
   /** "Never mind", "forget it": they dropped what they were saying. */
   dropped: boolean;
   goodbye: boolean;
+  /** "Exactly", "that helps": the reply fit (reply-reactions.ts). */
+  affirmed: boolean;
+  /** "That's not what I said", "I already told you": the reply missed. */
+  corrected: boolean;
 }
 
 /** The reply length drawn (turn-shape.ts); under TURN_SHAPE=model the model picks, so 'default'. */
@@ -53,6 +59,8 @@ export interface ReplyEntry {
   replied: boolean;
   bargedIn: boolean;
   replyWords: number;
+  /** Ferni went along with them ("you're right"): an "exactly" next may only echo it. */
+  agreed: boolean;
 }
 
 export interface MoveLog {
@@ -64,6 +72,8 @@ export interface MoveLog {
   /** Names the caller used before this turn, and in it; in memory only. */
   earlier: Set<string>;
   current: Set<string>;
+  /** Ferni's latest reply, in memory only, for telling a correction of it. */
+  lastReply: string;
 }
 
 const DISCLOSURE =
@@ -73,17 +83,20 @@ const DROPPED =
 const GOODBYE =
   /\b(?:bye|goodbye|good night|talk (?:to you )?(?:later|soon|tomorrow)|gotta go|have to go|i'?ll let you go|see ya)\b/i;
 
-export function callerTurn(text: string): CallerTurn {
+/** `ferni` is the reply they are answering, as he said it. */
+export function callerTurn(text: string, ferni = ''): CallerTurn {
   return {
     words: text.split(/\s+/).filter(Boolean).length,
     disclosure: DISCLOSURE.test(text),
     laughed: callerLaughed(text),
     dropped: DROPPED.test(text),
     goodbye: GOODBYE.test(text),
+    affirmed: affirmed(text),
+    corrected: corrected(text, ferni),
   };
 }
 
-const NOT_TOPICS = new Set(['ferni', 'maya', 'jordan', 'alex', 'peter', 'nayan', 'joel']);
+const NOT_TOPICS = TEAM_FIRST_NAMES;
 
 /** Capitalised words not opening a sentence: names, places, things. */
 export function namesIn(text: string): Set<string> {
@@ -122,6 +135,7 @@ export function startMoveLog(session: object, sessionId: string, now = Date.now(
     last: '',
     earlier: new Set(),
     current: new Set(),
+    lastReply: '',
   };
   bySession.set(session, moveLog);
   byId.set(sessionId, moveLog);
@@ -150,17 +164,18 @@ export function noteTurn(session: object, said: string, turn: TurnShape | undefi
   const sameTurn = entry && !entry.replied && (t === moveLog.last || t.startsWith(moveLog.last));
   if (sameTurn) {
     entry.moves = [...moves, ...entry.moves.filter((m) => m === 'backchannel')];
-    entry.caller = callerTurn(t);
+    entry.caller = callerTurn(t, moveLog.lastReply);
     entry.replyLength = replyLength;
   } else {
     for (const name of moveLog.current) moveLog.earlier.add(name);
     moveLog.entries.push({
       moves,
       replyLength,
-      caller: callerTurn(t),
+      caller: callerTurn(t, moveLog.lastReply),
       replied: false,
       bargedIn: false,
       replyWords: 0,
+      agreed: false,
     });
   }
   moveLog.last = t;
@@ -181,6 +196,9 @@ export function noteReply(session: object, text: string, interrupted: boolean): 
   const said = transcriptText(text);
   entry.replied = true;
   entry.bargedIn ||= interrupted;
+  entry.agreed ||= agrees(said);
+  // A reply sent in several messages is one reply: the new words go after this request's first.
+  moveLog.lastReply = entry.replyWords ? `${moveLog.lastReply} ${said}` : said;
   entry.replyWords += said.split(/\s+/).filter(Boolean).length;
   const seen: string[] = [];
   if (/\[laughter\]/i.test(text)) seen.push('laughed');
@@ -198,7 +216,8 @@ export function installMoveLog(
   events: { on: (event: string, handler: Handler) => void },
   handlers: Array<{ event: string; handler: Handler }>
 ): void {
-  if (!moveOutcomesEnabled()) return;
+  // REACTION_SCORE=on needs the log too, and saves none of it (reply-reactions.ts).
+  if (!moveOutcomesEnabled() && !reactionScoreEnabled()) return;
   startMoveLog(session, sessionId);
   const onItem = (event: unknown): void => {
     const item = (

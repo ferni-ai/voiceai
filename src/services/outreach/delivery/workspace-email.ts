@@ -9,6 +9,7 @@
  */
 
 import { getEmailSender } from '../../email-transport/index.js';
+import { privateReplyAddress } from '../email-reply/reply-address.js';
 import type { EmailDeliveryResult, EmailMessage } from './email-delivery.js';
 
 export interface WorkspaceSendOptions {
@@ -24,6 +25,7 @@ export async function sendViaWorkspace(
   options: WorkspaceSendOptions
 ): Promise<EmailDeliveryResult> {
   const brandName = process.env.EMAIL_FROM_NAME?.trim() || 'Ferni';
+  const replyAddress = await privateReplyAddress(message.to, message);
   const sent = await getEmailSender().send({
     to: message.to,
     toName: message.toName,
@@ -31,7 +33,7 @@ export async function sendViaWorkspace(
     html,
     text,
     fromName: `${options.personaName} from ${brandName}`,
-    replyTo: process.env.EMAIL_REPLY_TO?.trim() || undefined,
+    replyTo: replyAddress ?? (process.env.EMAIL_REPLY_TO?.trim() || undefined),
     kind: 'transactional',
     attachments: message.attachments,
     tags: message.tags,
