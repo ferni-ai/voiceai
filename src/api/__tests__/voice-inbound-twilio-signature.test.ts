@@ -90,6 +90,13 @@ let port = 0;
 beforeAll(async () => {
   server = http.createServer(async (req, res) => {
     const { pathname } = new URL(req.url || '/', 'http://local');
+    // In prod, async steps (identity, rate limit) run first, so the whole body has
+    // arrived (req.complete) before the route reads it.
+    if (req.headers['x-test-read-late']) {
+      await new Promise((r) => {
+        setTimeout(r, 150);
+      });
+    }
     if (pathname.startsWith('/api/voice/') && (await handleVoiceAuthRoutes(req, res, pathname)))
       return;
     res.writeHead(404).end();
@@ -117,7 +124,8 @@ beforeEach(() => {
 function postForm(
   publicUrl: string,
   form: Record<string, string>,
-  signature?: string
+  signature?: string,
+  extraHeaders: Record<string, string> = {}
 ): Promise<{ status: number; body: string }> {
   const target = new URL(publicUrl);
   const body = new URLSearchParams(form).toString();
@@ -133,6 +141,7 @@ function postForm(
           'x-forwarded-proto': 'https',
           'content-type': 'application/x-www-form-urlencoded',
           ...(signature ? { 'x-twilio-signature': signature } : {}),
+          ...extraHeaders,
         },
       },
       (res) => {
@@ -181,6 +190,15 @@ describe('POST /api/voice/inbound', () => {
     expect(res.body).not.toContain('Rose');
     expect(res.body).not.toMatch(/know who this is|Good to hear from you|Great to hear from you/);
     expect(res.body).not.toContain('X-Context');
+  });
+
+  it('answers a signed call whose body arrived in full before the route read it', async () => {
+    const form = incoming('CA-read-late');
+
+    const res = await postForm(INBOUND, form, sign(INBOUND, form), { 'x-test-read-late': '1' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).not.toContain('Invalid request signature');
   });
 
   it('logs the caller only as a masked number', async () => {

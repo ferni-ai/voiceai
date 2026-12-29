@@ -5,6 +5,7 @@ import {
   ephemeralSubjectFor,
   eraseEphemeralSubject,
   ephemeralIdentity,
+  finishLeftoverCalls,
   ownerOf,
 } from '../ephemeral-call.js';
 import { namesNoAccount, isPersonAccountId } from '../../../utils/synthetic-user.js';
@@ -24,6 +25,11 @@ vi.mock('../../../services/platform/ephemeral-safety-records.js', () => ({
   moveCrisisRecordsToOwner,
 }));
 vi.mock('../../../services/identity/firebase-auth.js', () => ({ ensureFirebaseAdmin: () => true }));
+const leftovers = vi.hoisted(() => ({
+  markEphemeralCall: vi.fn(async () => undefined),
+  staleEphemeralCalls: vi.fn(async () => ({ stale: [], unmarked: 0 })),
+}));
+vi.mock('../../../services/platform/ephemeral-leftovers.js', () => leftovers);
 
 const signed = vi.hoisted(() => ({ value: true }));
 vi.mock('../../../services/identity/signed-dispatch-identity.js', () => ({
@@ -156,6 +162,51 @@ describe('eraseEphemeralSubject in safety mode', () => {
   });
 });
 
+describe('finishLeftoverCalls', () => {
+  const stale = (list: Array<{ subject: string; owner: string | null }>, unmarked = 0) => ({
+    mark: vi.fn(async () => undefined),
+    stale: vi.fn(async () => ({ stale: list, unmarked })),
+  });
+
+  it('moves then erases each leftover, its own owner each, never the call itself', async () => {
+    const d = deps();
+    const order: string[] = [];
+    d.keep.mockImplementation(
+      async (id: string, owner: string) => (order.push(`keep ${id} ${owner}`), 1)
+    );
+    d.erase.mockImplementation(async (id: string) => void order.push(`erase ${id}`));
+    const l = stale([
+      { subject: 'ephemeral:mine', owner: 'Abc123' },
+      { subject: 'ephemeral:old1', owner: 'Abc123' },
+      { subject: 'ephemeral:old2', owner: null },
+    ]);
+    expect(await finishLeftoverCalls('ephemeral:mine', l, d)).toBe(2);
+    expect(order).toEqual([
+      'keep ephemeral:old1 Abc123',
+      'erase ephemeral:old1',
+      'erase ephemeral:old2',
+    ]);
+  });
+
+  it('leaves a leftover whose move fails unerased, and still finishes the others', async () => {
+    const d = deps();
+    d.keep.mockRejectedValueOnce(new Error('move failed'));
+    const l = stale([
+      { subject: 'ephemeral:old1', owner: 'Abc123' },
+      { subject: 'ephemeral:old2', owner: 'Abc123' },
+    ]);
+    expect(await finishLeftoverCalls('ephemeral:mine', l, d)).toBe(1);
+    expect(d.erase.mock.calls.map(([id]) => id)).toEqual(['ephemeral:old2']);
+  });
+
+  it('finishes at most three in one call', async () => {
+    const d = deps();
+    const many = [1, 2, 3, 4, 5].map((n) => ({ subject: `ephemeral:old${n}`, owner: null }));
+    expect(await finishLeftoverCalls('ephemeral:mine', stale(many), d)).toBe(3);
+    expect(d.erase).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe('ephemeralIdentity', () => {
   it('registers the erase at shutdown, and a failed erase never throws into it', async () => {
     vi.useFakeTimers();
@@ -174,6 +225,15 @@ describe('ephemeralIdentity', () => {
       expect(eraseUserRecord).toHaveBeenCalledWith(who?.userId);
       // Safety mode: the signed dispatch's account gets the call's crisis records first
       expect(moveCrisisRecordsToOwner).toHaveBeenCalledWith({}, who?.userId, 'Abc123');
+      // marked at the start, with its owner, so a later call can finish it
+      expect(leftovers.markEphemeralCall).toHaveBeenCalledWith(
+        {},
+        who?.userId,
+        'Abc123',
+        expect.any(Date)
+      );
+      // and the end of the call looks for older leftovers
+      expect(leftovers.staleEphemeralCalls).toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

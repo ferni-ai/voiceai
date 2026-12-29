@@ -23,7 +23,7 @@ Emotional intelligence, relationship depth, vulnerability honoring, pattern surf
 4. **Frontend EQ signal mapping gotchas (`bridge/signal-dispatchers.ts`):**
    - Emotion anticipation uses `dispatchAnticipationSignal` (not `dispatchAnticipatoryPresence`, which is for time-of-day context).
    - Vulnerability levels map to frontend types as: `sacred → growth`, `vulnerable → admission`, `personal → reflection`, `surface → uncertainty`.
-5. **Firestore collections (`firestore-personality-repository.ts`):** Stored under `bogle_users/{userId}/{personality_profiles,emotional_patterns,vulnerability_deposits,growth_milestones}`. Any new subcollection must be classified in `scripts/devdb/copy-user.ts`.
+5. **Firestore collections (`firestore-personality-repository.ts`):** Stored under `bogle_users/{userId}/{personality_profiles,emotional_patterns,vulnerability_deposits,growth_milestones}`. The dev copy (`scripts/devdb/copy-user.ts`) leaves them in prod: it copies only its reviewed allowlist.
 6. **Crisis lane files:** `bridge/personality-bridge.ts` and `infrastructure/firestore-personality-repository.ts` are on the crisis lane (`scripts/ci/autonomy-policy.json`).
 7. **Test isolation:** Use `createTestPersonalityService()` (backed by `in-memory-personality-repository.ts`) rather than live Firestore in unit tests.
 8. **Code conventions:** Use `createLogger` from `src/utils/safe-logger.js`, no `any` / `as any`, keep files ≤500 lines.

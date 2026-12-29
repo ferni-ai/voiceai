@@ -28,6 +28,7 @@ const ABOUT = [
   'originalQuote',
   'person',
   'personInvolved',
+  'why',
 ] as const;
 
 /** All a stored commitment says about whom and what: its statement may not name the person. */

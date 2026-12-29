@@ -1,13 +1,13 @@
 /**
  * copy-user.ts against the Firestore emulator, two databases side by side: a dry
- * run writes nothing, only the given uid's documents reach ferni-dev, with their
- * subcollections and Timestamps, and excluded stores stay behind.
+ * run writes nothing, only the given uid's allowlisted documents reach ferni-dev, with
+ * their Timestamps, and everything else (memories included) stays behind.
  * Skips unless FIRESTORE_EMULATOR_HOST is set:
  *
  *   firebase emulators:exec --only firestore:ferni-dev --project demo-devdb \
  *     "pnpm vitest run -c vitest.config.unit.ts scripts/devdb/__tests__/copy-user.emulator.test.ts"
  */
-import { FieldValue, Firestore, Timestamp, type VectorValue } from '@google-cloud/firestore';
+import { FieldValue, Firestore, Timestamp } from '@google-cloud/firestore';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { copyUser } from '../copy-user.js';
@@ -48,9 +48,17 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('copy-user on the emulator
       [`bogle_users/${ME}`, { name: 'me', createdAt: AT, linkedInTokens: { access_token: 'x' } }],
       // secrets inside a copied document: dropped, the Timestamps beside them kept
       [
-        `bogle_users/${ME}/memories/m1`,
-        { text: 'mine', at: AT, fcmTokens: ['f'], device: { pushToken: 'p', seenAt: AT } },
+        `bogle_users/${ME}/routing_preferences/bandit`,
+        {
+          preferredTools: ['weather'],
+          at: AT,
+          fcmTokens: ['f'],
+          device: { pushToken: 'p', seenAt: AT },
+        },
       ],
+      [`feature_flag_overrides/${ME}`, { flags: { SOME_FLAG: 'on' } }],
+      // the person's memories: not on the allowlist, they stay in prod
+      [`bogle_users/${ME}/memories/m1`, { text: 'a made-up memory', at: AT }],
       [`bogle_users/${ME}/memories/m1/notes/n1`, { deep: true }],
       // excluded names below depth 1, and under an owner-field doc: must stay behind
       [`bogle_users/${ME}/memories/m1/contacts/c`, { phone: '+15550000004' }],
@@ -72,42 +80,38 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('copy-user on the emulator
       [`bogle_users/${ME}/plaid_tokens/data`, { encrypted: 'e' }],
       [`bogle_users/${ME}/a_store_nobody_reviewed/x`, { v: 1 }],
       [`users/${ME}/calendar_providers/outlook`, { refreshToken: 'r' }],
-      [`users/${ME}/journal/j1`, { entry: 'mine' }],
+      [`users/${ME}/notes/j1`, { note: 'mine' }],
       [`entity_store/${ME}/entities/e1`, { name: 'mine' }],
       ['entities/mine1', { userId: ME, at: AT }],
       ['entities/theirs1', { userId: OTHER }],
       ['phone_mappings/+15550000003', { userId: ME }],
       [`bogle_users/${OTHER}`, { name: 'other' }],
       [`bogle_users/${OTHER}/memories/m1`, { text: 'theirs' }],
-      [`users/${OTHER}/journal/j1`, { entry: 'theirs' }],
+      [`users/${OTHER}/notes/j1`, { note: 'theirs' }],
     ];
     for (const [path, data] of seed) await source.doc(path).set(data);
   });
 
   it('a dry run counts but writes nothing', async () => {
     const counts = await copyUser({ source, dest, uids: [ME], apply: false });
-    expect(counts['bogle_users/{uid}']).toEqual({ found: 4, copied: 4, skipped: 0 });
+    expect(counts['bogle_users/{uid}']).toEqual({ found: 2, copied: 2, skipped: 0 });
     expect(await paths(dest)).toEqual([]);
   });
 
-  it('copies only this uid, with subcollections and Timestamps, and not the exclusions', async () => {
+  it('copies only the allowlist for this uid, with Timestamps, and nothing else', async () => {
     await copyUser({ source, dest, uids: [ME], apply: true });
     expect(await paths(dest)).toEqual(
       [
         `bogle_users/${ME}`,
-        `bogle_users/${ME}/ferni_commitments/f1`,
-        `bogle_users/${ME}/memories/m1`,
-        `bogle_users/${ME}/memories/m1/notes/n1`,
-        'context_injection_outcomes/mine',
-        `entity_store/${ME}/entities/e1`,
-        'entities/mine1',
-        `users/${ME}/journal/j1`,
+        `bogle_users/${ME}/routing_preferences/bandit`,
+        `feature_flag_overrides/${ME}`,
       ].sort()
     );
     const profile = (await dest.doc(`bogle_users/${ME}`).get()).data();
-    expect(profile).toHaveProperty('name', 'me');
+    expect(profile).not.toHaveProperty('name');
     expect(profile).not.toHaveProperty('linkedInTokens');
-    const memory = await dest.doc(`bogle_users/${ME}/memories/m1`).get();
+    expect((profile?.createdAt as Timestamp).isEqual(AT)).toBe(true);
+    const memory = await dest.doc(`bogle_users/${ME}/routing_preferences/bandit`).get();
     const copied = memory.get('at');
     expect(copied).toBeInstanceOf(Timestamp);
     expect((copied as Timestamp).isEqual(AT)).toBe(true);
@@ -115,10 +119,10 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('copy-user on the emulator
     expect(memory.get('device.pushToken')).toBeUndefined();
     expect((memory.get('device.seenAt') as Timestamp).isEqual(AT)).toBe(true);
     // the source is untouched
-    expect(await paths(source)).toHaveLength(28);
+    expect(await paths(source)).toHaveLength(30);
   });
 
-  it("copies the person's semantic index by the exact owner match, embeddings included", async () => {
+  it("copies no semantic index entry: the person's own words stay in prod too", async () => {
     const embedding = FieldValue.vector([0.1, 0.2, 0.3]);
     const index: Array<[string, Record<string, unknown>]> = [
       ['vectors/trust_inside_joke_mine', { text: 'mine', embedding, metadata: { userId: ME } }],
@@ -141,20 +145,20 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('copy-user on the emulator
 
     const counts = await copyUser({ source, dest, uids: [ME], apply: true });
 
-    expect(counts['vectors[metadata.userId]']?.copied).toBe(1);
-    expect(counts['memory_vectors[metadata.userId]']?.copied).toBe(1);
-    const copied = (await paths(dest)).filter((p) => /^(memory_)?vectors\//.test(p));
-    expect(copied).toEqual([`memory_vectors/${ME}:m1`, 'vectors/trust_inside_joke_mine']);
-    const joke = await dest.doc('vectors/trust_inside_joke_mine').get();
-    expect((joke.get('embedding') as VectorValue).toArray()).toEqual([0.1, 0.2, 0.3]);
+    expect(counts['vectors[metadata.userId]']).toBeUndefined();
+    expect(counts['memory_vectors[metadata.userId]']).toBeUndefined();
+    expect((await paths(dest)).filter((p) => /^(memory_)?vectors\//.test(p))).toEqual([]);
+    // the copy ran: the account record came along
+    expect(counts['bogle_users/{uid}']?.copied).toBe(2);
   });
 
   it('skips what dev already has unless --overwrite', async () => {
-    await dest.doc(`bogle_users/${ME}/memories/m1`).set({ text: 'dev edit' });
+    const state = `bogle_users/${ME}/routing_preferences/bandit`;
+    await dest.doc(state).set({ preferredTools: ['dev edit'] });
     const first = await copyUser({ source, dest, uids: [ME], apply: true });
     expect(first['bogle_users/{uid}']?.skipped).toBe(1);
-    expect((await dest.doc(`bogle_users/${ME}/memories/m1`).get()).get('text')).toBe('dev edit');
+    expect((await dest.doc(state).get()).get('preferredTools')).toEqual(['dev edit']);
     await copyUser({ source, dest, uids: [ME], apply: true, overwrite: true });
-    expect((await dest.doc(`bogle_users/${ME}/memories/m1`).get()).get('text')).toBe('mine');
+    expect((await dest.doc(state).get()).get('preferredTools')).toEqual(['weather']);
   });
 });

@@ -5,8 +5,9 @@
  * them for one eval caller (docs/plans/2026-11-26-nightly-flag-arms.md) and a
  * cohort can try them before the agent's own flag goes on.
  *
- * THEORY_OF_MIND stays out: its after-call update reads process.env after the
- * call, when the next caller's flags may already be applied.
+ * THEORY_OF_MIND and MIND_NOTE_PREDICTION are read mid-call from process.env and
+ * after the call through envForCaller (agents/theory-of-mind-register.ts), never
+ * from the next caller's applied flags.
  *
  * @module services/platform/cognition-cohort-flags
  */
@@ -32,4 +33,7 @@ export const COGNITION_COHORT_FLAGS = [
   // Read on each turn's request, never at boot (caller-words-last.ts, notes-before-words.ts).
   'CALLER_WORDS_LAST',
   'DIRECTOR_NOTES_BEFORE_WORDS',
+  // Read when a persona is set up (agent-setup.ts mind note) and after the call via envForCaller.
+  'THEORY_OF_MIND',
+  'MIND_NOTE_PREDICTION',
 ] as const;
