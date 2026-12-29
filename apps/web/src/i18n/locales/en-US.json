@@ -11407,6 +11407,7 @@
     "choose": "What should {name} see?",
     "camera": "Camera",
     "screen": "My screen",
+    "flip": "Flip camera",
     "stop": "Stop sharing",
     "sharingCamera": "{name} can see your camera",
     "sharingScreen": "{name} can see your screen"
