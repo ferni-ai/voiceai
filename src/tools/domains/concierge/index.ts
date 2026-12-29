@@ -40,7 +40,7 @@ import { placeConciergeBusinessCall } from '../../../services/concierge/outreach
 import { errandsEnabled } from '../../../config/errands-flag.js';
 import { errandToolDefinitions, startErrandFromCall } from './errand-tools.js';
 
-export { registerErrandStore } from './errand-tools.js';
+export { registerErrandPorts } from './errand-tools.js';
 
 // Superhuman calendar prep service
 import { buildCalendarPrepContext } from '../../../services/superhuman/calendar-prep-coaching.js';

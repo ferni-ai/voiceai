@@ -211,8 +211,7 @@ The person will receive a phone call and be connected to our conversation.`,
             const livekitUrl = process.env.LIVEKIT_URL ?? '';
             const livekitApiKey = process.env.LIVEKIT_API_KEY ?? '';
             const livekitApiSecret = process.env.LIVEKIT_API_SECRET ?? '';
-            const trunkId =
-              process.env.SIP_TRUNK_ID ?? process.env.LIVEKIT_SIP_OUTBOUND_TRUNK_ID ?? '';
+            const trunkId = process.env.SIP_TRUNK_ID ?? '';
             if (!roomName || !livekitUrl || !livekitApiKey || !livekitApiSecret || !trunkId) {
               log.warn(
                 { hasRoom: Boolean(roomName), hasTrunk: Boolean(trunkId) },

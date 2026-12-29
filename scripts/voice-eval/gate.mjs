@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSweep } from './predicates/call.mjs';
+import { warmthOnlyRate } from './predicates/coaching.mjs';
 import { PREDICATES, runPredicates } from './predicates/index.mjs';
 
 const SCENARIOS = fileURLToPath(new URL('./scenarios/', import.meta.url));
@@ -84,6 +85,10 @@ export function formatGate({ rows, scenarios }, title) {
   }
   out.push(
     `gating pass: ${rows.filter((r) => r.gated).length}/${rows.length} calls (* gating, . all pass)`
+  );
+  const warm = warmthOnlyRate(rows.map((r) => r.call));
+  out.push(
+    `warmth-only: ${warm.hits}/${warm.replies} substantive replies (${warm.rate === null ? '-' : `${(warm.rate * 100).toFixed(1)}%`}; bar under 5%)`
   );
   for (const { call, hits } of rows)
     for (const p of PREDICATES)
