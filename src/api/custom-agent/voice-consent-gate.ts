@@ -8,7 +8,9 @@
  *   consent (one consent, one clone) before the provider is called. If the provider then
  *   fails, the consent is released so the person can try again within its 30 minutes.
  *
- * A refusal answers 403 with its reason. With the flag off, nothing here runs.
+ * A refusal answers 403 with its reason (503 when the speaker check could not run). With
+ * the flag off, uploads and clones skip these checks; deleting an agent still erases its
+ * consents.
  *
  * @module api/custom-agent/voice-consent-gate
  */
@@ -125,6 +127,19 @@ export async function eraseAgentConsents(userId: string, agentId: string): Promi
     log.error(
       { error: String(error), userId, agentId },
       'Agent deleted but its voice consents were not'
+    );
+  }
+}
+
+/** Once the provider made the clone: drop the reader's speaker print. Logged, never thrown. */
+export async function forgetReaderPrint(gate: ConsentGate, userId: string): Promise<void> {
+  if (!gate.on) return;
+  try {
+    await gate.store.forgetReaderPrint(userId, gate.consentId);
+  } catch (error) {
+    log.error(
+      { error: String(error), userId },
+      "Clone made but the reader's speaker print was kept"
     );
   }
 }

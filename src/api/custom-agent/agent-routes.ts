@@ -129,12 +129,13 @@ export async function handleDeleteAgent(
   agentId: string
 ): Promise<boolean> {
   const { found } = await eraseCustomAgent(userId, agentId);
+  // Also when the agent is already gone, so consents an older delete left behind go too
+  await eraseAgentConsents(userId, agentId);
 
   if (!found) {
     sendJson(res, 404, { error: 'Agent not found' });
     return true;
   }
-  await eraseAgentConsents(userId, agentId);
 
   log.info({ userId, agentId }, 'Custom agent deleted');
   res.writeHead(204);

@@ -29,6 +29,7 @@ import {
   refusedClone,
   refusedSamples,
   releaseFailedClone,
+  forgetReaderPrint,
 } from './voice-consent-gate.js';
 
 const log = createLogger({ module: 'CustomAgentVoiceRoutes' });
@@ -167,6 +168,7 @@ export async function handleVoiceClone(
     sendJson(res, 500, { error: 'Failed to create voice clone' });
     return true;
   }
+  await forgetReaderPrint(gate, userId);
 
   try {
     // Build voice object with real Cartesia voice ID

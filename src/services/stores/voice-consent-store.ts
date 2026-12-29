@@ -98,8 +98,7 @@ export function firestoreVoiceConsentStore(db: Firestore): VoiceConsentStore {
         const snap = await tx.get(ref);
         const record = snap.exists ? (snap.data() as VoiceConsentRecord) : null;
         const refusal = cloneRefusal(record, agentId, now, uploadId);
-        // The reader's print is only needed until the clone: kept no longer than that
-        if (!refusal) tx.update(ref, { usedAt: now, speakerPrint: null });
+        if (!refusal) tx.update(ref, { usedAt: now });
         return refusal;
       });
     },
@@ -110,6 +109,10 @@ export function firestoreVoiceConsentStore(db: Firestore): VoiceConsentStore {
         await refuseErased(db, tx, uid);
         if ((await tx.get(ref)).exists) tx.update(ref, cleanForFirestore({ usedAt: null }));
       });
+    },
+
+    async forgetReaderPrint(uid, id) {
+      await updateUnlessErased(db, uid, id, { speakerPrint: null });
     },
 
     async eraseForAgent(uid, agentId) {

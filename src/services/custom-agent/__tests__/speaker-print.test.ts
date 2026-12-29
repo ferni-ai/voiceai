@@ -14,11 +14,19 @@ const { samplePrintsOf, speakerPrintOf } = await import('../speaker-print.js');
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 
 /** `seconds` of a 440 Hz tone (or silence) at 48 kHz stereo, encoded by ffmpeg as `format`. */
-function tone(seconds: number, format: 'webm' | 'wav', silent = false): Buffer {
+function tone(
+  seconds: number,
+  format: 'webm' | 'wav',
+  level: 'loud' | 'quiet' | 'silent' = 'loud'
+): Buffer {
   const codec = format === 'webm' ? ['-c:a', 'libopus'] : [];
-  const source = silent
-    ? `anullsrc=r=48000:cl=stereo:d=${seconds}`
-    : `sine=frequency=440:sample_rate=48000:duration=${seconds}`;
+  const sine = `sine=frequency=440:sample_rate=48000:duration=${seconds}`;
+  const source =
+    level === 'silent'
+      ? `anullsrc=r=48000:cl=stereo:d=${seconds}`
+      : level === 'quiet'
+        ? `${sine},volume=0.05` // about -47 dBFS: a voice far from the microphone
+        : sine;
   return execFileSync(
     'ffmpeg',
     [
@@ -84,8 +92,27 @@ describe.skipIf(!hasFfmpeg)('samplePrintsOf', () => {
   });
 
   it('gives no prints for a silent sample or one longer than 3 minutes', async () => {
-    await expect(samplePrintsOf(tone(12, 'wav', true))).resolves.toBeNull();
+    await expect(samplePrintsOf(tone(12, 'wav', 'silent'))).resolves.toBeNull();
     await expect(samplePrintsOf(tone(185, 'wav'))).resolves.toBeNull();
+    expect(extractSpeakerEmbedding).not.toHaveBeenCalled();
+  });
+
+  it('checks a quiet voice too: the whole file is cloned, however quiet a part of it', async () => {
+    const prints = await samplePrintsOf(tone(15, 'wav', 'quiet'));
+    expect(prints).toHaveLength(2);
+  });
+
+  it('gives no prints for a file with a second audio track, which would be cloned unchecked', async () => {
+    const twoTracks = execFileSync(
+      'ffmpeg',
+      [
+        ...['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=12'],
+        ...['-f', 'lavfi', '-i', 'sine=frequency=880:duration=12'],
+        ...['-map', '0', '-map', '1', '-c:a', 'pcm_s16le', '-f', 'matroska', 'pipe:1'],
+      ],
+      { maxBuffer: 64 * 1024 * 1024 }
+    );
+    await expect(samplePrintsOf(twoTracks)).resolves.toBeNull();
     expect(extractSpeakerEmbedding).not.toHaveBeenCalled();
   });
 
@@ -102,8 +129,10 @@ describe.skipIf(!hasFfmpeg)('samplePrintsOf', () => {
 });
 
 describe.skipIf(!hasFfmpeg)('decoding under load', () => {
-  it('still prints every request when more arrive than may decode at once', async () => {
-    const prints = await Promise.all([1, 2, 3, 4, 5].map(() => speakerPrintOf(tone(1, 'wav'))));
-    expect(prints.every((p) => p?.method === 'neural')).toBe(true);
+  it('runs two prints at once, queues eight, and turns the rest away as busy', async () => {
+    const audio = tone(1, 'wav');
+    const prints = await Promise.all(Array.from({ length: 11 }, () => speakerPrintOf(audio)));
+    expect(prints.filter((p) => p?.method === 'neural')).toHaveLength(10);
+    expect(prints.filter((p) => p === null)).toHaveLength(1);
   });
 });

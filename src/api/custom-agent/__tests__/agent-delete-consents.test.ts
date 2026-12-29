@@ -1,6 +1,6 @@
 /**
  * Deleting an agent erases the voice consents made for it (statement, transcript and the
- * reader's speaker print), and only once the agent itself is gone.
+ * reader's speaker print), also when the agent itself was already gone.
  */
 import type { IncomingMessage, ServerResponse } from 'http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -45,9 +45,10 @@ describe('DELETE /api/custom-agents/:agentId', () => {
     expect(eraseAgentConsents).toHaveBeenCalledWith('uid-1', 'agent-1');
   });
 
-  it('erases no consents for an agent that was not found', async () => {
+  it('erases consents an older delete left behind, even when the agent is already gone', async () => {
     eraseCustomAgent.mockResolvedValueOnce({ found: false, clone: 'none', audioFilesDeleted: 0 });
-    await handleDeleteAgent({} as IncomingMessage, response(), 'uid-1', 'agent-1');
-    expect(eraseAgentConsents).not.toHaveBeenCalled();
+    const res = response();
+    await handleDeleteAgent({} as IncomingMessage, res, 'uid-1', 'agent-1');
+    expect(eraseAgentConsents).toHaveBeenCalledWith('uid-1', 'agent-1');
   });
 });

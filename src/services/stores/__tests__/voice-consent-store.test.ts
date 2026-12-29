@@ -195,7 +195,9 @@ describe('firestoreVoiceConsentStore', () => {
       expect(docs.get(CONSENT)?.speakerPrint).toEqual(reader);
       expect(await store.spendOnClone('uid-1', 'consent-1', 'agent-1', 'upload-1', NOW)).toBeNull();
       expect(docs.get(CONSENT)?.usedAt).toBe(NOW);
-      // The reader's print is dropped once it has done its job
+      // Spending keeps the print (a failed clone gives the consent back); the clone drops it
+      expect(docs.get(CONSENT)?.speakerPrint).toEqual(reader);
+      await store.forgetReaderPrint('uid-1', 'consent-1');
       expect(docs.get(CONSENT)?.speakerPrint).toBeNull();
       expect(await store.spendOnClone('uid-1', 'consent-1', 'agent-1', 'upload-1', NOW)).toBe(
         'consent_used'

@@ -43,7 +43,7 @@ export interface VoiceConsentStore {
   /** Records the samples uploaded under the consent (the latest replaces any earlier). */
   attachUpload: (uid: string, id: string, uploadId: string) => Promise<void>;
   /**
-   * Spends the consent on one clone, in a transaction, and drops the reader's speaker print, if domain cloneRefusal allows it for
+   * Spends the consent on one clone, in a transaction, if domain cloneRefusal allows it for
    * these samples; returns the refusal otherwise. Spent before the provider is called, so two
    * clones sent at once can't both use it.
    */
@@ -56,6 +56,8 @@ export interface VoiceConsentStore {
   ) => Promise<CloneRefusal | null>;
   /** Unspends the consent when the provider failed to clone, so it can be tried again. */
   releaseClone: (uid: string, id: string) => Promise<void>;
+  /** Drops the reader's speaker print once the clone exists: it is kept no longer than that. */
+  forgetReaderPrint: (uid: string, id: string) => Promise<void>;
   /** Deletes every consent made for `agentId` (statement, transcript, speaker print). */
   eraseForAgent: (uid: string, agentId: string) => Promise<number>;
 }
