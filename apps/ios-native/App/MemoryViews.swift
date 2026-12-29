@@ -124,13 +124,17 @@ struct RememberCard: View {
 }
 
 /// "When did I mention Ana?": the notes that answer, with when you said them.
-/// Searched on this phone by its own model; shown only where that exists.
-private struct OnDeviceSearch: ViewModifier {
+/// Searched on this phone by its own model; shown only where that exists, and
+/// never while the memory lock is on (#2868 item 33), even if moved outside the gate.
+struct OnDeviceSearch: ViewModifier {
     @Binding var query: String
+    let locked: Bool
     let submit: () -> Void
 
+    static func offered(available: Bool, locked: Bool) -> Bool { available && !locked }
+
     func body(content: Content) -> some View {
-        if NoteSearch.isAvailable {
+        if Self.offered(available: NoteSearch.isAvailable, locked: locked) {
             content
                 .searchable(text: $query, prompt: Text("When did I mention…"))
                 .onSubmit(of: .search, submit)
@@ -249,7 +253,7 @@ struct MemoryScreen: View {
             }
         }
         .overlay { if memory.load == .loading && memory.notes.isEmpty { ProgressView() } }
-        .modifier(OnDeviceSearch(query: $query) { Task { await search.search(query, in: memory.notes) } })
+        .modifier(OnDeviceSearch(query: $query, locked: lock.isLocked) { Task { await search.search(query, in: memory.notes) } })
         .onChange(of: query) { _, text in if text.isEmpty { search.clear() } }
         .task { await memory.refresh() }
         .refreshable { await memory.refresh() }
