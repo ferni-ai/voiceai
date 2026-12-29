@@ -93,12 +93,19 @@ describe('what is copied', () => {
     expect(copied.length + Object.keys(EXCLUDED_STORES).length).toBe(labels.length);
   });
 
-  it('leaves health, sleep and body readings in prod, at the root and under the record', () => {
+  it('leaves health, feelings, journal, voice, money and minor holds in prod', () => {
     const copied = COPIED_STORES.map(storeLabel);
     for (const label of [
       'apple_health_data/{uid}',
       'apple_health_status/{uid}',
       'user_sleep_patterns/{uid}',
+      'emotional_history/{uid}',
+      'emotional_data/{uid}',
+      'emotional_patterns/{uid}',
+      'voice_memories/{uid}',
+      'user_listening_baselines/{uid}',
+      'voice_conversations[userId]',
+      'minor_care_holds/{uid}',
     ]) {
       expect(copied).not.toContain(label);
     }
@@ -107,9 +114,26 @@ describe('what is copied', () => {
       'health_summaries',
       'ios_health_w7_summaries',
       'biometric_readings',
+      'emotional_arcs',
+      'moods',
+      'mood_calendar',
+      'wellbeing',
+      'journal',
+      'ceo_journal',
+      'voice_memos',
+      'voice_biomarkers',
+      'vocal_baseline',
+      'voice_prosody',
+      'financial_data',
+      'behavioral_finance',
+      'portfolio',
     ]) {
       expect(copiedSubcollection(name, true)).toBe(false);
       expect(copiedSubcollection(name, false)).toBe(false);
+    }
+    // facts, people, episodes and call summaries are still copied
+    for (const name of ['dynamic_facts', 'dynamic_entities', 'conversation_summaries']) {
+      expect(copiedSubcollection(name, true)).toBe(true);
     }
   });
 
@@ -153,10 +177,8 @@ describe('what is copied', () => {
         "unified_user_models/{uid}",
         "superhuman_intelligence/{uid}",
         "user_builder_preferences/{uid}",
-        "user_listening_baselines/{uid}",
         "user_tool_profiles/{uid}",
         "user_preferences/{uid}",
-        "emotional_history/{uid}",
         "memory_intelligence_profiles/{uid}",
         "coaching_profiles/{uid}",
         "ant_patterns/{uid}",
@@ -165,16 +187,12 @@ describe('what is copied', () => {
         "topic_history/{uid}",
         "cameo_preferences/{uid}",
         "cameo_engagements/{uid}",
-        "voice_memories/{uid}",
         "knowledge_graph/{uid}",
         "entity_store/{uid}",
-        "emotional_data/{uid}",
-        "emotional_patterns/{uid}",
         "growth_moments/{uid}",
         "user_gifts/{uid}",
         "profiles/{uid}",
         "feature_flag_overrides/{uid}",
-        "minor_care_holds/{uid}",
         "semantic_routing_vocabulary/{uid}",
         "semantic_routing_corrections/{uid}",
         "analytics_users/{uid}",
@@ -205,7 +223,6 @@ describe('what is copied', () => {
         "user_milestones[userId]",
         "feature_votes[userId]",
         "roadmap_suggestions[userId]",
-        "voice_conversations[userId]",
         "marketplace_installations[userId]",
         "trust_analytics[userId]",
         "routing_events[userId]",
@@ -373,7 +390,7 @@ describe('copyUser leaves credentials behind (fake Firestore)', () => {
       [`bogle_users/${REAL}/plaid_tokens/data`]: { encrypted: 'e' },
       [`bogle_users/${REAL}/wearable_whoop_tokens/data`]: { encrypted: 'e' },
       [`bogle_users/${REAL}/a_store_nobody_reviewed/x`]: { v: 1 },
-      [`users/${REAL}/journal/j1`]: { entry: 'mine' },
+      [`users/${REAL}/notes/n1`]: { note: 'mine' },
       [`users/${REAL}/oauth_tokens/microsoft`]: { encrypted: 'e' },
       [`users/${REAL}/calendar_providers/outlook`]: { refreshToken: 'r' },
       [`users/${REAL}/passkeys/p1`]: { publicKey: 'pk' },
@@ -394,7 +411,7 @@ describe('copyUser leaves credentials behind (fake Firestore)', () => {
         `bogle_users/${REAL}`,
         `bogle_users/${REAL}/memories/m1`,
         `entity_store/${REAL}/entities/e1`,
-        `users/${REAL}/journal/j1`,
+        `users/${REAL}/notes/n1`,
       ].sort()
     );
     expect(dest.docs.get(`bogle_users/${REAL}`)).toEqual({ name: 'me' });
