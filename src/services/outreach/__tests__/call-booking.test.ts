@@ -64,6 +64,25 @@ describe('withCallBooking', () => {
     expect(out.booking?.when).toBe('2026-10-22T15:00:00.000Z');
   });
 
+  it('drops a read-back Ferni never said, or that the business never answered', async () => {
+    const unsaid = [TURNS[0], TURNS[1], TURNS[3]];
+    const unanswered = TURNS.slice(0, 3);
+    for (const turns of [unsaid, unanswered]) {
+      const out = await withCallBooking(CALL, turns, OUTCOME, NOW, reply({}));
+      expect(out.booking?.readBack).toBeUndefined();
+    }
+  });
+
+  it('hears an hour Ferni said as a word', async () => {
+    const said = [
+      ...TURNS.slice(0, 2),
+      { role: 'agent' as const, content: 'So Thursday at eleven in the morning?' },
+      TURNS[3],
+    ];
+    const out = await withCallBooking(CALL, said, OUTCOME, NOW, reply({}));
+    expect(out.booking?.readBack).toBe(true);
+  });
+
   it('keeps no confirmation or read-back for an offer', async () => {
     const out = await withCallBooking(CALL, TURNS, OUTCOME, NOW, reply({ agreed: 'offered' }));
     expect(out.booking).toEqual({ when: '2026-10-22T15:00:00.000Z', contactName: 'Dana' });

@@ -92,11 +92,17 @@ function world() {
   const reports: OwnerReport[] = [];
   const placeCall = vi.fn(async () => ({ ok: true, callId: 'call_42', status: 'initiating' }));
   const addEvent = vi.fn(async () => ({ id: 'evt_7' }));
-  const callResult = vi.fn(async () => ({
-    status: 'completed',
-    objectiveAchieved: true,
-    booking: { when: SLOT, confirmation: 'BX-7731', readBack: true },
-  }));
+  const callResult = vi.fn(
+    async (): Promise<{
+      status: string;
+      objectiveAchieved: boolean;
+      booking: { when: string; confirmation?: string; readBack?: boolean };
+    }> => ({
+      status: 'completed',
+      objectiveAchieved: true,
+      booking: { when: SLOT, confirmation: 'BX-7731', readBack: true },
+    })
+  );
   const dispatch = errandDispatcher({
     store,
     lookupLine: async () => 'landline',
@@ -147,7 +153,7 @@ describe('one errand, from the ask to the calendar, through the real gates', () 
     owner.crisis = false;
   });
 
-  it('asks, calls on a verified yes, books from the call, and adds it to the calendar', async () => {
+  it('asks, calls, books on a second yes, and adds the booking to the calendar', async () => {
     const w = world();
     await w.start();
 
@@ -161,6 +167,23 @@ describe('one errand, from the ask to the calendar, through the real gates', () 
     await w.tick(); // the call goes out through the action gate
     expect(w.placeCall).toHaveBeenCalledTimes(1);
     expect(w.store.refs.get(row(w.store).candidates[0].callKey ?? '')).toBe('call_42');
+
+    // The ask call books nothing: it comes back with a time, which the owner is asked to take.
+    w.callResult.mockResolvedValueOnce({
+      status: 'completed',
+      objectiveAchieved: true,
+      booking: { when: SLOT },
+    });
+    await watchErrandCalls({ store: w.store, readResult: w.callResult, now: () => NOW });
+    expect(row(w.store).outcome).toMatchObject({ status: 'offered', when: SLOT });
+
+    await w.tick(); // asks whether to book that time
+    await w.yes();
+    await w.tick(); // the accept call goes out
+    expect(w.placeCall).toHaveBeenCalledTimes(2);
+    expect(w.placeCall).toHaveBeenLastCalledWith(
+      expect.objectContaining({ purpose: expect.stringMatching(/^Book /) })
+    );
 
     await watchErrandCalls({ store: w.store, readResult: w.callResult, now: () => NOW });
     expect(row(w.store).outcome).toMatchObject({

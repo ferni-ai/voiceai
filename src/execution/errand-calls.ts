@@ -91,7 +91,16 @@ function windowWords(e: Errand): string {
 }
 
 /** What the calling agent is asked to do. An ask call books nothing; an accept call books the offer. */
+/** Said on every errand call: Ferni shares only what this errand needs. */
+const SHARE_ONLY =
+  " Share only the owner's name and the details given here. Never give any other " +
+  'personal detail, and never a card, bank or payment detail.';
+
 function purposeOf(e: Errand, f: CallEffect): string {
+  return askOrBook(e, f) + SHARE_ONLY;
+}
+
+function askOrBook(e: Errand, f: CallEffect): string {
   const offer = e.outcome?.placeId === f.placeId ? e.outcome.when : undefined;
   if (f.purpose === 'accept' && offer) {
     return (

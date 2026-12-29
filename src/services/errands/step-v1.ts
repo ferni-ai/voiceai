@@ -199,6 +199,21 @@ function lateBooking(d: Draft, c: Candidate, o: Omit<Outcome, 'status'>): void {
   ask(d, approval('release', c.placeId), `${c.name} booked anyway: release it?`);
 }
 
+/** A place that booked on a call the owner OK'd only to ask: an offer the owner keeps or not. */
+function bookedOnAsk(d: Draft, c: Candidate, o: Omit<Outcome, 'status'>): void {
+  note(d, `${c.placeId} booked on an ask-only call: the owner decides`);
+  setCandidate(d, c.placeId, { status: 'offered' });
+  set(d, { outcome: { ...o, status: 'offered' } });
+  const slot = {
+    ...(o.when ? { when: o.when } : {}),
+    ...(o.confirmation ? { confirmation: o.confirmation } : {}),
+  };
+  const { placeId, phone } = c;
+  const notice = { kind: 'notify_owner', about: 'late_booking', placeId, phone } as const;
+  emit(d, { ...notice, ...slot }, `notify:late_booking:${placeId}`);
+  ask(d, approval('book', placeId), `${c.name} booked it anyway: keep it?`);
+}
+
 /** A call that ended without a booking: next place, or try again inside the caps. */
 function noBooking(d: Draft, c: Candidate, status: 'declined' | 'no_answer' | 'voicemail'): void {
   const spent = parallelAllowed(d.e, d.ctx.policy) || c.attempts > d.ctx.policy.maxRetries;
@@ -230,6 +245,7 @@ function onOutcome(d: Draft, s: CallOutcome): string | void {
     set(d, { outcome: { ...base, status: 'needs_owner', reason: CARD } });
     return ask(d, approval('next', s.placeId), CARD);
   }
+  if (real && c.approval?.verb !== 'book') return bookedOnAsk(d, c, base);
   if (real) return booked(d, c, { ...base, status: 'booked' });
   if (s.status === 'booked' || s.status === 'offered') {
     if (s.status === 'booked') note(d, 'booked without proof or outside the window: an offer');

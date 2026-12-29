@@ -64,6 +64,29 @@ async function calling(): Promise<ReturnType<typeof memoryStore>> {
   return store;
 }
 
+const ACCEPT_KEY = 'err_1:call:place_1:2';
+
+/** The ask call came back with a time and the owner said book it: the accept call is live. */
+async function accepting(): Promise<ReturnType<typeof memoryStore>> {
+  const store = await calling();
+  const offer = {
+    type: 'call_outcome',
+    placeId: 'place_1',
+    status: 'offered',
+    when: SLOT,
+  } as const;
+  await applySignal(store, 'err_1', offer, NOW);
+  const q = row(store).pending;
+  if (!q) throw new Error('no question');
+  await applySignal(
+    store,
+    'err_1',
+    { type: 'owner_confirmed', questionId: q.id, method: 'spoken_yes', speakerVerified: true },
+    NOW
+  );
+  return store;
+}
+
 type Req = Parameters<Parameters<typeof placeErrandCall>[0]>[0];
 
 /** The request placeErrandCall hands the call path. */
@@ -96,6 +119,7 @@ describe('the call request', () => {
     });
     expect(req.purpose).toContain('between Wed, Oct 21, 8:00 AM and Sat, Oct 24, 5:00 PM');
     expect(req.purpose).toContain('book nothing yet');
+    expect(req.purpose).toContain('never a card, bank or payment detail');
   });
 
   it('books the offered slot, in the owner zone, on an accept call', async () => {
@@ -108,6 +132,7 @@ describe('the call request', () => {
 
     expect(req.purpose).toMatch(/^Book Thu, Oct 22, 11:00 AM for: a dental cleaning\./);
     expect(req.purpose).toContain('confirmation number');
+    expect(req.purpose).toContain('never a card, bank or payment detail');
   });
 
   it('dials nothing for a place that is not on the errand', async () => {
@@ -149,9 +174,9 @@ describe('what a reported call does to the errand', () => {
   type Report = Partial<NonNullable<Awaited<ReturnType<CallWatchDeps['readResult']>>>>;
   const report = (r: Report) => ({ status: 'completed', objectiveAchieved: true, ...r });
 
-  async function settle(r: Report): Promise<Errand> {
-    const store = await calling();
-    store.refs.set(CALL_KEY, 'call_42');
+  async function settle(r: Report, accept = false): Promise<Errand> {
+    const store = accept ? await accepting() : await calling();
+    store.refs.set(accept ? ACCEPT_KEY : CALL_KEY, 'call_42');
     await watchErrandCalls({ store, readResult: async () => report(r), now: () => NOW });
     return row(store);
   }
@@ -164,9 +189,19 @@ describe('what a reported call does to the errand', () => {
     [{ notPlaced: 'agent_not_joined' }, 'no_answer'],
     [{ objectiveAchieved: false }, 'declined'],
     [{}, 'offered'],
-    [{ booking: { when: SLOT, confirmation: 'A1' } }, 'booked'],
   ])('reads %j as %s', async (r, status) => {
     expect((await settle(r)).outcome?.status).toBe(status);
+  });
+
+  it('books a confirmed slot from an accept call', async () => {
+    const e = await settle({ booking: { when: SLOT, confirmation: 'A1' } }, true);
+    expect(e.outcome).toMatchObject({ status: 'booked', when: SLOT, confirmation: 'A1' });
+  });
+
+  it('asks the owner to keep a slot booked on a call that was only to ask', async () => {
+    const e = await settle({ booking: { when: SLOT, confirmation: 'A1' } });
+    expect(e.outcome).toMatchObject({ status: 'offered', when: SLOT, confirmation: 'A1' });
+    expect(e.pending?.action).toEqual({ verb: 'book', placeIds: ['place_1'] });
   });
 
   it('counts a slot with no confirmation and no read-back only as an offer', async () => {
@@ -188,9 +223,9 @@ describe('what a reported call does to the errand', () => {
 
 describe('watchErrandCalls', () => {
   it('books the errand from a call that reported a confirmed slot', async () => {
-    const store = await calling();
-    expect(row(store).candidates[0]).toMatchObject({ status: 'calling', callKey: CALL_KEY });
-    store.refs.set(CALL_KEY, 'call_42');
+    const store = await accepting();
+    expect(row(store).candidates[0]).toMatchObject({ status: 'calling', callKey: ACCEPT_KEY });
+    store.refs.set(ACCEPT_KEY, 'call_42');
     const readResult = vi.fn(async () => ({
       status: 'completed',
       objectiveAchieved: true,

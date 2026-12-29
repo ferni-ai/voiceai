@@ -9,7 +9,8 @@
  *
  * The model can only report what the call shows: a confirmation is kept only
  * when the business said it on the call, a time only when it parses to a real
- * wall time in the requester's zone, and a read-back only for a booking. No
+ * wall time in the requester's zone, and a read-back only for a booking where
+ * Ferni said the slot's hour and the business spoke after it. No
  * words from the call are kept, only these fields.
  *
  * @module services/outreach/call-booking
@@ -94,6 +95,38 @@ function slotOf(date: string, time: string, zone: string): string | undefined {
   return zonedWallTimeToUtc({ year, month, day, hour, minute }, zone).toISOString();
 }
 
+const HOUR_WORDS = [
+  'twelve',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+];
+
+/** Ferni's last turn naming the slot's hour (digits or a word) had an answer from the business. */
+function readBackHeard(turns: readonly Turn[], time: string): boolean {
+  const hour = Number(/^(\d{1,2}):/.exec(time)?.[1] ?? NaN);
+  if (!Number.isInteger(hour)) return false;
+  const said = new Set([String(hour), String(hour % 12 || 12), HOUR_WORDS[hour % 12]]);
+  const names = (t: Turn): boolean =>
+    t.role === 'agent' &&
+    t.content
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .some((w) => said.has(w.replace(/[ap]m$/, '')));
+  for (let i = turns.length - 1; i >= 0; i--) {
+    if (names(turns[i])) return turns.slice(i + 1).some((t) => t.role === 'recipient');
+  }
+  return false;
+}
+
 function replyOf(raw: string): Record<string, unknown> | null {
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -126,7 +159,9 @@ function bookingOf(raw: string, turns: readonly Turn[], zone: string): CallBooki
     ...(when ? { when } : {}),
     ...(confirmation ? { confirmation } : {}),
     ...(name ? { contactName: name } : {}),
-    ...(agreed === 'booked' && r.readBack === true ? { readBack: true } : {}),
+    ...(agreed === 'booked' && r.readBack === true && readBackHeard(turns, str(r.time))
+      ? { readBack: true }
+      : {}),
     ...(r.wantsPayment === true ? { requiresPayment: true } : {}),
   };
   return Object.keys(booking).length ? booking : undefined;
