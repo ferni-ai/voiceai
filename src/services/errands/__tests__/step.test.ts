@@ -381,6 +381,29 @@ describe('verifying a booking', () => {
     ]);
   });
 
+  it('a no to keeping it tells the owner the booking stands, and only asks about the next place', () => {
+    const offered = drive(asking, [outcome('p1', { confirmation: '4821' })]).next;
+    const r = drive(offered, [no('book', 'p1')]);
+    expect(r.effects).toContainEqual(
+      expect.objectContaining({
+        kind: 'notify_owner',
+        about: 'booking_stands',
+        placeId: 'p1',
+        phone: '+15550100001',
+        confirmation: '4821',
+        when: WHEN,
+      })
+    );
+    expect(r.effects.filter((f) => f.kind === 'call')).toEqual([]);
+    expect(r.next.pending?.action).toEqual(ap('call', 'p2'));
+  });
+
+  it('a no to a plain offer says nothing about a booking standing', () => {
+    const offered = drive(asking, [outcome('p1', { status: 'offered' })]).next;
+    const r = drive(offered, [no('book', 'p1')]);
+    expect(r.effects.filter((f) => f.kind === 'notify_owner')).toEqual([]);
+  });
+
   it('booked with a confirmation at a real time is scheduled and asks about the calendar', () => {
     const r = drive(calling, [outcome('p1', { confirmation: '4821', callId: 'c1' })]);
     expect(r.next).toMatchObject({ state: 'scheduled', pending: { action: ap('schedule', 'p1') } });

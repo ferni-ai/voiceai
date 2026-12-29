@@ -49,7 +49,7 @@ type Notice = Extract<Effect, { kind: 'notify_owner' }>;
 const placeName = (e: Errand, placeId?: string): string =>
   e.candidates.find((c) => c.placeId === placeId)?.name ?? 'The place';
 
-/** The notice in Ferni's words: the goal and the place's name, never a number. */
+/** The notice in Ferni's words: the goal and the place's name; a number only to cancel. */
 function noticeLine(
   e: Errand,
   f: Notice
@@ -62,6 +62,14 @@ function noticeLine(
       return { headline: `I couldn't get ${goal} done${why}.`, needsYou: true };
     case 'needs_owner':
       return { headline: `${place} needs you to finish ${goal}${why}.`, needsYou: true };
+    case 'booking_stands': {
+      const code = f.confirmation ? `, confirmation ${f.confirmation}` : '';
+      const call = f.phone ? ` Call them at ${f.phone}${code} to cancel it.` : '';
+      return {
+        headline: `${place} still has ${goal} booked; I can't cancel it for you yet.${call}`,
+        needsYou: true,
+      };
+    }
     case 'late_booking':
       return { headline: `${place} booked ${goal} after all. Want to keep it?`, needsYou: true };
     case 'text_reply':
