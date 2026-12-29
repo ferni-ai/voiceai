@@ -7,7 +7,8 @@
  *
  * The recall hook (multi-agent/memory-recall-hook.ts) notes them once the
  * call's recall snapshot loads, from person-valence.ts rememberedPeople: every
- * person whose remembered facts read `comfort`. The nudge reads them by call id
+ * person whose remembered facts read `comfort`, under their name and under the role a
+ * relationship fact gives them ("Linda", relationship mother: "linda", "mom", "mother"). The nudge reads them by call id
  * and fails closed: a call with no loaded snapshot never nudges.
  *
  * @module agents/personas/remembered-losses
@@ -33,6 +34,27 @@ function withSame(name: string): string[] {
   return [n, ...SAME.filter((group) => group.includes(n)).flat()];
 }
 
+/** Role words a relationship fact may give a named person ("Linda | relationship = mother"). */
+const ROLES = new Set([
+  ...SAME.flat(),
+  ...['sister', 'brother', 'son', 'daughter', 'aunt', 'uncle', 'cousin', 'partner'],
+]);
+const ROLE_KEY = /relation|role/i;
+
+/** The role a relationship fact gives this person, if it is one plain role word. */
+function rolesOf(snapshot: RecallSnapshot, names: readonly string[]): string[] {
+  const own = new Set(names.map((n) => n.toLowerCase()));
+  return snapshot.facts
+    .filter((f) => own.has(f.entity.trim().toLowerCase()) && ROLE_KEY.test(f.key))
+    .map((f) =>
+      f.value
+        .trim()
+        .toLowerCase()
+        .replace(/^(?:my|their|his|her|the user's|user's)\s+/, '')
+    )
+    .filter((role) => ROLES.has(role));
+}
+
 /** Note the call's remembered losses, lower-case, with each role's other words. */
 export function noteRememberedLosses(
   sessionId: string | undefined,
@@ -41,7 +63,7 @@ export function noteRememberedLosses(
   if (!sessionId) return;
   const names = rememberedPeople(snapshot)
     .filter((p) => p.effect === 'comfort')
-    .flatMap((p) => p.names.flatMap(withSame));
+    .flatMap((p) => [...p.names, ...rolesOf(snapshot, p.names)].flatMap(withSame));
   losses.delete(sessionId);
   losses.set(sessionId, new Set(names));
   if (losses.size > KEPT) {
