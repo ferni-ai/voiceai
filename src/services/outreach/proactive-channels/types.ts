@@ -11,7 +11,14 @@ export type TriggerWeight = 'light' | 'meaningful';
 export interface ProactiveTrigger {
   /** Unique per thing Ferni is following up on, so it goes out once. */
   sourceId: string;
-  kind: 'promise' | 'follow_up' | 'planned_checkin' | 'hard_news' | 'world_due' | 'reminder';
+  kind:
+    | 'promise'
+    | 'follow_up'
+    | 'planned_checkin'
+    | 'hard_news'
+    | 'world_due'
+    | 'reminder'
+    | 'care_call';
   weight: TriggerWeight;
   /** Worth interrupting the user's day for (it is about now, not someday). */
   timely: boolean;

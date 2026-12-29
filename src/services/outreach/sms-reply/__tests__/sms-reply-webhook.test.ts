@@ -7,12 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const PHONE = '+15555550142';
 const kept = vi.hoisted(() => [] as Array<{ role: string; content: string }>);
+const stored = vi.hoisted(() => ({ thread: null as unknown, messages: [] as unknown[] }));
 vi.mock('../../../conversation-thread/thread-persistence.js', () => ({
   saveThread: async () => undefined,
   loadThread: async () => null,
-  loadActiveThread: async () => null,
+  loadActiveThread: async () => stored.thread,
   saveMessage: async (_u: string, m: { role: string; content: string }) => void kept.push(m),
-  loadMessages: async () => [],
+  loadMessages: async () => stored.messages,
 }));
 vi.mock('../../conversation-context-bridge.js', () => ({
   getConversationBridgeContext: async () => null,
@@ -45,6 +46,7 @@ vi.mock('../sms-reply-reads.js', () => ({
     refusal: async () => null,
     lastCrisisAt: async () => undefined,
     recall: async () => ({ note: null, count: 0 }),
+    remembered: async (_u: string, earlier: unknown[]) => earlier,
     identity: async () => 'You are Ferni.',
     generate,
     reserveReply: async () => true,
@@ -73,6 +75,8 @@ const text = (body: string, crisis = false) =>
 
 beforeEach(() => {
   kept.length = 0;
+  stored.thread = null;
+  stored.messages = [];
   gate.action = 'pass';
   generate.mockClear();
   vi.stubEnv('SKIP_TWILIO_VALIDATION', 'true');
@@ -103,6 +107,29 @@ describe('a member text at the webhook', () => {
     expect(contents).toContain('They: walked Biscuit in the rain');
     expect(contents).toContain('You: Biscuit in the rain, classic.');
     expect(contents.endsWith('he is soaked')).toBe(true);
+  });
+
+  it('on: a server that has not seen this person reads what was said before from the store', async () => {
+    vi.resetModules(); // a fresh server: nothing in memory
+    const fresh = await import('../../webhooks/twilio-webhooks.js');
+    const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000);
+    stored.thread = {
+      ...{ id: 't-1', userId: 'uid-sam', currentOwnerId: 'ferni', ownershipHistory: [] },
+      ...{ channelsUsed: ['sms'], originChannel: 'sms', lastChannel: 'sms', messages: [] },
+      ...{ messageCount: 2, startedAt: at(30), lastActivityAt: at(20), topicTags: [] },
+      status: 'active',
+    };
+    const said = { threadId: 't-1', channel: 'sms' };
+    stored.messages = [
+      { ...said, id: 'm-1', role: 'user', content: 'the vet is at four', timestamp: at(21) },
+      { ...said, id: 'm-2', role: 'agent', content: 'Tell me how it goes.', timestamp: at(20) },
+    ];
+    const body = { MessageSid: 'SMfresh', Body: 'he did great', From: PHONE, To: '+15555550100' };
+    await fresh.handleInboundSMSWebhook({ ...body, NumMedia: '0' } as never);
+    const contents = generate.mock.calls[0]?.[1] ?? '';
+    expect(contents).toContain('They: the vet is at four');
+    expect(contents).toContain('You: Tell me how it goes.');
+    expect(contents.split('he did great')).toHaveLength(2); // this text once, not also as an earlier one
   });
 
   it('on: a "call me" text keeps its call answer; no model reply', async () => {

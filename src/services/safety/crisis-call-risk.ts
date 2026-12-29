@@ -44,6 +44,11 @@ const risky = new Map<string, number>();
  * for CRISIS_NO_VERDICT_LIFTS_ON_CLEAN (#2419): a later clean none lifts that risk.
  */
 const noVerdictOnly = new Set<string>();
+/**
+ * Per call: each turn's finished reads, true while every one gave a none or low verdict
+ * (turnReadLow). Any other verdict, or none at all, sticks as false for that turn.
+ */
+const finishedLow = new Map<string, Map<string, boolean>>();
 /** Per call: reads in flight, by the caller words they read (a turn). */
 const pending = new Map<string, Map<string, number>>();
 /**
@@ -194,6 +199,7 @@ function noteRisk(
       notes.delete(id);
       firstNoted.delete(id);
       noVerdictOnly.delete(id);
+      finishedLow.delete(id);
     }
   }
   if (!risky.has(sessionId)) firstNoted.set(sessionId, firstNoteMark(sessionId, now, turn));
@@ -240,11 +246,13 @@ export function trackCrisisRead<T extends { risk: string } | null>(
   }
   const release = flagOn('CRISIS_TIMEOUT_HOLD_RELEASE');
   const lifts = flagOn('CRISIS_NO_VERDICT_LIFTS_ON_CLEAN');
+  let verdict: string | null = null;
   const settle = (risk: boolean, noVerdict = false, verdictless = noVerdict): void => {
     const left = (reads.get(turn) ?? 1) - 1;
     if (left > 0) reads.set(turn, left);
     else reads.delete(turn);
     if (reads.size === 0 && pending.get(sessionId) === reads) pending.delete(sessionId);
+    noteTurnVerdict(sessionId, turn, risk ? (verdict ?? null) : 'none');
     if (risk)
       noteRisk(sessionId, Date.now(), turn, true, {
         noVerdict: release && noVerdict,
@@ -257,10 +265,33 @@ export function trackCrisisRead<T extends { risk: string } | null>(
     reading.end(); // after the risk note, so a capture waiting on it sees the hold
   };
   read.then(
-    (v) => settle(v?.risk !== 'none', v === null),
+    (v) => {
+      verdict = v?.risk ?? null;
+      settle(v?.risk !== 'none', v === null);
+    },
     () => settle(true, false, true)
   );
   return read;
+}
+
+/** Keeps a finished read's verdict for its turn: low only while every read of it was none or low. */
+function noteTurnVerdict(sessionId: string, turn: string, risk: string | null): void {
+  const turns = finishedLow.get(sessionId) ?? new Map<string, boolean>();
+  const low = risk === 'none' || risk === 'low';
+  turns.set(turn, (turns.get(turn) ?? true) && low);
+  finishedLow.set(sessionId, turns);
+}
+
+/**
+ * This turn's crisis read is finished and low: every classifier read of these caller words came
+ * back none or low, none is still in flight, and nothing on the call was noted without a turn (a
+ * pattern match or the crisis script). Any doubt answers no: no finished read, a read in flight,
+ * a higher verdict, or no verdict. Only a read of what was found; it changes no reply. Flag-free,
+ * for a note that should follow only a calm read (coaching).
+ */
+export function turnReadLow(sessionId: string, latest: string): boolean {
+  if (turnReadInFlight(sessionId, latest) || notes.get(sessionId)?.turnless) return false;
+  return finishedLow.get(sessionId)?.get(turnOf(latest)) === true;
 }
 
 /**
@@ -433,5 +464,6 @@ export function resetCrisisCallRisk(): void {
   turnOrders.clear();
   confirmed.clear();
   noVerdictOnly.clear();
+  finishedLow.clear();
   resetCrisisMemoryHold();
 }

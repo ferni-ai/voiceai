@@ -23,6 +23,7 @@ import { getLogger, generateId } from '../../utils/tool-helpers.js';
 
 import { getToolDescription } from '../../utils/tool-descriptions.js';
 import { syncHabitToCalendar } from '../../../services/calendar/calendar-bridge.js';
+import { isPlannedOn } from '../../../services/habits/index.js';
 // Bridge functions for persistence
 function habitDataToHabit(data: HabitData & { userId?: string }, userId: string): Habit {
   return {
@@ -216,7 +217,7 @@ function calculateStreak(habitId: string): number {
     checkDate.setHours(0, 0, 0, 0);
 
     // Check if this day should be counted based on frequency
-    if (!shouldTrackOnDay(habit, checkDate)) {
+    if (!isPlannedOn(habit, checkDate)) {
       continue;
     }
 
@@ -237,26 +238,6 @@ function calculateStreak(habitId: string): number {
   return streak;
 }
 
-function shouldTrackOnDay(habit: Habit, date: Date): boolean {
-  const dayOfWeek = date.getDay();
-
-  switch (habit.frequency) {
-    case 'daily':
-      return true;
-    case 'weekdays':
-      return dayOfWeek >= 1 && dayOfWeek <= 5;
-    case 'weekends':
-      return dayOfWeek === 0 || dayOfWeek === 6;
-    case 'weekly':
-      // Track on the day the habit was created
-      return dayOfWeek === new Date(habit.createdAt).getDay();
-    case 'custom':
-      return habit.customDays?.includes(dayOfWeek) ?? false;
-    default:
-      return true;
-  }
-}
-
 function getCompletionRate(habitId: string, days = 30): number {
   const habit = habitsCache.get(habitId);
   if (!habit) return 0;
@@ -272,7 +253,7 @@ function getCompletionRate(habitId: string, days = 30): number {
     const checkDate = new Date(today);
     checkDate.setDate(checkDate.getDate() - i);
 
-    if (shouldTrackOnDay(habit, checkDate)) {
+    if (isPlannedOn(habit, checkDate)) {
       expectedDays++;
       const hasCompletion = logs.some((l) => {
         const logDate = new Date(l.date);
@@ -289,7 +270,7 @@ function getCompletionRate(habitId: string, days = 30): number {
 function getDueHabits(userId: string): Habit[] {
   const today = new Date();
   return getUserHabitsFromCache(userId).filter((habit) => {
-    if (!shouldTrackOnDay(habit, today)) return false;
+    if (!isPlannedOn(habit, today)) return false;
     const todayLog = getTodayLog(habit.id);
     return !todayLog?.completed;
   });

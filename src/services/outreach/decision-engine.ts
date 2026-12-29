@@ -42,6 +42,7 @@ import {
   clearHistory as clearHistoryFromMetrics,
 } from './analytics/engagement-metrics.js';
 import { getUserContext } from './context-aggregator.js';
+import { outreachCrisisQuiet } from './outreach-crisis-quiet.js';
 import { isRequireFixOutreachNameOn } from './engagement/personalization-engine.js';
 import {
   getPendingCheckIns,
@@ -541,13 +542,14 @@ class OutreachDecisionEngine extends EventEmitter {
     if (!state.outreachEnabled) {
       return this.createDecision(trigger, 'skip', 'Outreach disabled for user');
     }
-
+    // CRISIS_QUIET_HOLDS_OUTREACH: every trigger here, the 3-day re-engagement one included
+    if (await outreachCrisisQuiet(trigger.userId))
+      return this.createDecision(trigger, 'skip', 'Quiet');
     // Decision 1.5: Check Redis session suppression (user in session or just finished)
     try {
       const redis = getRedisCache();
       const suppression = await redis.isOutreachSuppressed(trigger.userId);
       if (suppression.suppressed) {
-        // Defer until suppression expires (30 min from session end typically)
         const deferTime = new Date(Date.now() + 30 * 60 * 1000);
         return this.createDecision(
           trigger,
@@ -557,7 +559,6 @@ class OutreachDecisionEngine extends EventEmitter {
         );
       }
     } catch (redisErr) {
-      // Redis unavailable - proceed without suppression check
       log.debug({ error: String(redisErr) }, 'Redis suppression check failed (proceeding)');
     }
 
@@ -565,7 +566,6 @@ class OutreachDecisionEngine extends EventEmitter {
     if (state.counters.outreachToday >= state.preferences.maxPerDay) {
       return this.createDecision(trigger, 'defer', 'Daily limit reached', getNextDay(now));
     }
-
     if (state.counters.outreachThisWeek >= state.preferences.maxPerWeek) {
       return this.createDecision(trigger, 'defer', 'Weekly limit reached', getNextWeek(now));
     }

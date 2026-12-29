@@ -1,0 +1,5 @@
+{
+  "exported": ["careCallTriggers"],
+  "screened": ["careCallTriggers"],
+  "previouslyScreened": ["careCallTriggers"]
+}

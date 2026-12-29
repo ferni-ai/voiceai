@@ -18,7 +18,9 @@
  */
 import { isForgotten, isSensitiveThread } from '../../memory/index.js';
 import { daysBetween } from '../world-model/dates/timex.js';
+import { flagOn, type Env } from '../../config/env-flag.js';
 import { oneLine } from './line-guard.js';
+import { leansOnFerni, RELIANCE_LINE } from './reliance.js';
 import { freshness, type Person, type PersonModel, type Provenance } from './types.js';
 import { DAY, hasContactData, local, ms } from './util.js';
 
@@ -39,6 +41,8 @@ export interface RenderOptions {
   forgottenTopics: readonly string[];
   /** A tighter cap than MAX_RENDERED_CHARS (the in-call reader's); never looser. */
   maxChars?: number;
+  /** For RELIANCE_GUARD (reliance.ts); process.env when left out. */
+  env?: Env;
 }
 
 /** One section: its heading and item lines, in the priority order of the sheet. */
@@ -78,6 +82,8 @@ interface Ctx {
   model: PersonModel;
   now: Date;
   usable: (p: Provenance) => boolean;
+  /** RELIANCE_GUARD=on and the caller leans on Ferni (reliance.ts). */
+  leans: boolean;
   gone: (text: string) => boolean;
   /** Grief, health, money...: never rendered as an item, only as "let them lead". */
   sensitive: (text: string, flagged?: boolean) => boolean;
@@ -162,6 +168,7 @@ function tone(c: Ctx): string[] {
     else if (trend === 'up' || (vsBaseline !== null && vsBaseline >= 0.2))
       cues.push('- Their mood has been higher than their usual lately.');
   }
+  if (c.leans) cues.push(RELIANCE_LINE);
   return cues;
 }
 
@@ -181,6 +188,7 @@ export function renderPersonModel(model: PersonModel, opts: RenderOptions): stri
     model,
     now,
     usable: (p) => freshness(p, now, model.rhythms.value.lastCallAt) === 'fresh',
+    leans: flagOn('RELIANCE_GUARD', opts.env ?? process.env) && leansOnFerni(model, now),
     gone,
     sensitive,
     fit: (text) => {

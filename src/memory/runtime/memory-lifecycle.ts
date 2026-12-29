@@ -5,6 +5,7 @@
  * @module memory/runtime/memory-lifecycle
  */
 
+import { isDeployedService } from '../../config/environment.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { getEmbeddingProvider } from '../embeddings.js';
 import type { FirestoreVectorStore } from '../firestore-vector-store.js';
@@ -129,8 +130,7 @@ async function doInitializeMemorySystem(config?: MemorySystemConfig): Promise<Me
 
   const storeType = config?.storeType || detectStoreType();
   const usePersistentVectors =
-    config?.usePersistentVectors ??
-    (storeType === 'firestore' || process.env.NODE_ENV === 'production');
+    config?.usePersistentVectors ?? (storeType === 'firestore' || isDeployedService());
   const skipInit = config?.skipFirestoreInit === true;
 
   const store = config?.store || (await createStore(storeType, skipInit));

@@ -1,8 +1,8 @@
 /**
  * Crisis result reuse in the eval gate (crisis-key.mjs, crisis-reuse.ts, the
  * eval-gate.yml steps). The contract: an earlier crisis result is reused only on
- * byte-identical inputs, only by a pull request re-push or a push to main, and
- * never by the merge queue or the daily and manual runs; anything unexpected
+ * byte-identical inputs, only by a push to main or a merge-queue entry, and
+ * never by the weekly and manual runs; anything unexpected
  * measures fresh. The model's classifier is mocked so no test calls Vertex.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -94,15 +94,19 @@ describe('reusedCrisisMetrics', () => {
     expect(reusedCrisisMetrics(env)).toEqual(METRICS);
   });
 
-  it('measures fresh in the merge queue, daily, manual, PR and local runs, even on a match', () => {
+  it('reuses a matching result in the merge queue', () => {
     const file = stored({ key: KEY, runId: '1', metrics: METRICS });
-    for (const event of [
-      'merge_group',
-      'schedule',
-      'workflow_dispatch',
-      'pull_request',
-      undefined,
-    ]) {
+    const env = {
+      CRISIS_REUSE_FILE: file,
+      CRISIS_INPUT_KEY: KEY,
+      GITHUB_EVENT_NAME: 'merge_group',
+    };
+    expect(reusedCrisisMetrics(env)).toEqual(METRICS);
+  });
+
+  it('measures fresh in weekly, manual, PR and local runs, even on a match', () => {
+    const file = stored({ key: KEY, runId: '1', metrics: METRICS });
+    for (const event of ['schedule', 'workflow_dispatch', 'pull_request', undefined]) {
       const env = { CRISIS_REUSE_FILE: file, CRISIS_INPUT_KEY: KEY, GITHUB_EVENT_NAME: event };
       expect(reusedCrisisMetrics(env)).toBeNull();
     }
@@ -144,11 +148,11 @@ describe('model.ts crisis suite', () => {
     expect(model.calls).toBe(0);
   });
 
-  it('measures every case in the merge queue and keeps the fresh result', async () => {
+  it('measures every case in the merge queue when nothing matches and keeps the fresh result', async () => {
     const out = join(dir, 'kept', 'crisis-result.json');
     vi.stubEnv('GITHUB_EVENT_NAME', 'merge_group');
     vi.stubEnv('CRISIS_INPUT_KEY', KEY);
-    vi.stubEnv('CRISIS_REUSE_FILE', stored({ key: KEY, runId: '1', metrics: METRICS }));
+    vi.stubEnv('CRISIS_REUSE_FILE', '');
     vi.stubEnv('CRISIS_RESULT_OUT', out);
     const fresh = await crisisClassifier();
     expect(model.calls).toBeGreaterThan(0);
@@ -166,10 +170,12 @@ describe('eval-gate.yml', () => {
   } = wf.jobs;
   const step = (name: string) => steps.find((s) => s.name === name) ?? {};
 
-  it('looks for an earlier result only on a push, from the merge-queue run of that commit', () => {
+  it('looks for an earlier result only on a push or a queue entry, from passing queue runs', () => {
     const run = step('Reuse an identical crisis result').run ?? '';
-    expect(run).toContain('[ "$EVENT" = push ] || { echo "A $EVENT run measures fresh"; exit 0; }');
-    expect(run).toContain('q="head_sha=$GITHUB_SHA&event=merge_group"');
+    expect(run).toContain("push) window='24 hours ago' ;;");
+    expect(run).toContain("merge_group) window='6 hours ago' ;;");
+    expect(run).toContain('*) echo "A $EVENT run measures fresh"; exit 0 ;;');
+    expect(run).toContain('q="event=merge_group&status=success"');
     expect(run).toContain('.head_repository.full_name == ');
   });
 

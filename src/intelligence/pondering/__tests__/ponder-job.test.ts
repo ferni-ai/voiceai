@@ -1,5 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { describe, expect, it, vi } from 'vitest';
+import type { SaidStore } from '../../../memory/index.js';
 import { allowlisted, ponderingCohort, runPonderingJob } from '../ponder-job.js';
 
 /** A path-keyed fake of the few Firestore calls the job makes. */
@@ -18,6 +19,7 @@ function fakeFirestore(docs: Record<string, Record<string, unknown>>) {
   });
   const collection = (path: string) => {
     const query = {
+      where: () => query,
       select: () => query,
       orderBy: () => query,
       limit: () => query,
@@ -142,6 +144,20 @@ describe('runPonderingJob', () => {
     expect(sets[0]?.data.followUps).toEqual([
       { text: 'Is the Stripe interview still on for Thursday?', basis: 'a' },
     ]);
+  });
+
+  it("with NIGHTLY_FACT_AUDIT on, also reads the due caller's saved facts, and writes nothing more", async () => {
+    const { db, sets, reads } = fakeFirestore({ ...cohort(['u1']), ...caller('u1') });
+    const llm = vi.fn().mockResolvedValue(answer);
+    const said = { callIds: vi.fn(async () => []), call: vi.fn() } as unknown as SaidStore;
+    const audit = { ...on, NIGHTLY_FACT_AUDIT: 'on' };
+    await runPonderingJob(db, llm, { now: night, env: audit, said });
+    expect(said.callIds).toHaveBeenCalledWith('u1', night);
+    expect(reads).toContain('bogle_users/u1/dynamic_facts');
+    expect(sets).toHaveLength(1);
+    const off = fakeFirestore({ ...cohort(['u1']), ...caller('u1') });
+    await runPonderingJob(off.db, llm, { now: night, env: on, said });
+    expect(off.reads).not.toContain('bogle_users/u1/dynamic_facts');
   });
 
   it('skips an erased caller still listed in the cohort: no model call, no write', async () => {

@@ -46,20 +46,17 @@ rules only when `--only` names one entry, so start it with
 `firebase emulators:start --only firestore:ferni-dev` (plain `--only firestore`
 starts with no rules: every read and write allowed).
 
-`scripts/devdb/copy-user.ts --uid <uid>` copies one person's records from prod into
-`ferni-dev` (dry run unless `--apply`). Under `bogle_users/{uid}` and `users/{uid}`
-it copies only the subcollections in its `COPIED_SUBCOLLECTIONS` allowlist, and every
-copied document goes through the export's secret filter (token fields, sealed token
-records and credential-looking values are dropped at any depth). Credentials and
-queues stay in prod, and so do the known stores of other people's data: contacts,
-calendar events and meetings with attendees (and their search-index entries), email
-correspondents, guest lists, people Ferni was asked to reach and what they said,
-check-in texts, tool-call arguments, OCR of uploaded images. Still copied, deferred
-to lane DC2: contacts' phones and emails in `entity_store`, phone numbers kept as free
-text in `dynamic_facts` / `dynamic_entities` / deep-extraction docs, `info_preferences`
-saved locations (behind `REQUIRE_FIX_MEMORY`, off), and legacy `follow_up_actions` and
-`knowledge_graph` docs with no writer. A new subcollection fails `copy-user.test.ts`
-until it is classified there.
+`scripts/devdb/copy-user.ts --uid <uid>` copies one person's account from prod into
+`ferni-dev` (dry run unless `--apply`). It copies only a short reviewed allowlist
+(`scripts/devdb/dev-copy-allowlist.ts`): the account record with only the settings
+fields dev needs, feature-flag overrides (flag names set on or off, nothing else) and tool-routing stats. Everything else stays in
+prod, including the person's memories (facts, people, episodes, summaries, search
+vectors): dev tests of memory and recall use fictional data. A new store is not copied
+until someone checks what its documents hold and lists it there. `EXCLUDED_STORES`,
+`EXCLUDED_SUBCOLLECTIONS` and `scripts/devdb/sensitive-records.ts` still name what must
+never be copied (credentials, queues, other people's data, crisis, health, feelings,
+journals, voice, money), and every copied document goes through the export's secret
+filter.
 
 ## How work ships (one small chunk at a time)
 
