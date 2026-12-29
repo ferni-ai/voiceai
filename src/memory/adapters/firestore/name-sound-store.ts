@@ -8,7 +8,6 @@
 import type { Firestore } from '@google-cloud/firestore';
 import { nameOf, nameSoundKey, soundsLikeOf, type NameSound } from '../../domain/name-sound.js';
 import type { NameSoundStore } from '../../ports/name-sound-store.js';
-import { safeSet } from '../../../utils/safe-firestore.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'name-sound-store' });
@@ -23,7 +22,10 @@ function soundOf(data: Record<string, unknown>): NameSound[] {
   return [{ name, soundsLike, taughtAt: String(data.taughtAt ?? '') }];
 }
 
-export function firestoreNameSoundStore(db: Firestore): NameSoundStore {
+export function firestoreNameSoundStore(
+  db: Firestore,
+  cleanForFirestore: <T>(doc: T) => T
+): NameSoundStore {
   const sounds = (userId: string) => db.collection(`bogle_users/${userId}/name_sounds`);
   return {
     async list(userId) {
@@ -36,7 +38,9 @@ export function firestoreNameSoundStore(db: Firestore): NameSoundStore {
       }
     },
     async save(userId, sound) {
-      await safeSet(sounds(userId).doc(nameSoundKey(sound.name)), { ...sound });
+      await sounds(userId)
+        .doc(nameSoundKey(sound.name))
+        .set(cleanForFirestore({ ...sound }));
     },
   };
 }

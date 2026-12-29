@@ -21,7 +21,7 @@ import {
   type NameSoundStore,
 } from '../../memory/index.js';
 import { ownerProvenOnThisCall } from '../../services/identity/verified-caller.js';
-import { getFirestoreDb } from '../../utils/firestore-utils.js';
+import { cleanForFirestore, getFirestoreDb } from '../../utils/firestore-utils.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { isPersonAccountId } from '../../utils/synthetic-user.js';
 import type { Tool, ToolContext } from '../../tools/registry/index.js';
@@ -83,7 +83,7 @@ async function rememberNameSound(
 
 function nameSoundStore(): NameSoundStore | undefined {
   const db = getFirestoreDb();
-  return db ? firestoreNameSoundStore(db) : undefined;
+  return db ? firestoreNameSoundStore(db, cleanForFirestore) : undefined;
 }
 
 function createNameSoundTool(ctx: Pick<ToolContext, 'sessionId'>): Tool {
