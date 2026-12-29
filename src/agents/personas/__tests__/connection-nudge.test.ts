@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { ferniSaysGoodbye } from '../../shared/goodbye-phrases.js';
 import { connectionNudgeLine } from '../connection-nudge.js';
 import { happyExitFor, happyExitNote, type ExitInput } from '../happy-exits.js';
 
@@ -81,5 +82,17 @@ describe('connection nudge (CONNECTION_NUDGE)', () => {
       async () => undefined
     );
     expect(note).toMatch(/reach your sister soon/);
+  });
+
+  it('keeps the goodbye last, so the call still ends after it (GOODBYE_WORDS_WIDE on)', () => {
+    expect(line(SISTER)).toMatch(/before your goodbye, so the goodbye is the last thing you say/);
+    const both = { ...ON, GOODBYE_WORDS_WIDE: 'on' };
+    // The shape the note asks for: the idea, then the goodbye.
+    expect(
+      ferniSaysGoodbye('Maybe send your sister that video tonight. Talk soon, Sam.', both)
+    ).toBe(true);
+    expect(ferniSaysGoodbye('Maybe send your sister that video tonight. Take care.', both)).toBe(
+      true
+    );
   });
 });

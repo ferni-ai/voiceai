@@ -17,6 +17,11 @@
  * named the caller's way, turned to "your". No question, no task, no follow-up
  * is kept: the next call doesn't check up on it.
  *
+ * The suggestion comes before the goodbye and has no question, so the farewell
+ * watcher (call-farewell.ts; ferniSaysGoodbye reads the reply's last 300
+ * characters and refuses one ending on "?") ends the call as it would after a
+ * plain goodbye.
+ *
  * Read by happy-exits.ts, which owns the goodbye note.
  *
  * @module agents/personas/connection-nudge
@@ -77,6 +82,6 @@ export function connectionNudgeLine(input: NudgeInput, env: Env = process.env): 
   const yours = who.replace(/^my\b/, 'your');
   return (
     `They mentioned ${yours} on this call. As you let them go, you may suggest, in a few warm words, one small way to reach ${yours} soon, like a quick text or call. ` +
-    'Say it once, as an idea, not a task: no question, and nothing about checking in on it later.'
+    'Say it once, as an idea, not a task, before your goodbye, so the goodbye is the last thing you say: no question, and nothing about checking in on it later.'
   );
 }
