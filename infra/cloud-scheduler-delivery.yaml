@@ -8,14 +8,14 @@
 jobs:
   - name: deliver-reminders
     description: Deliver due reminders from Firestore
-    schedule: "* * * * *"
+    schedule: '* * * * *'
     timeZone: America/Los_Angeles
     httpTarget:
       uri: https://app.ferni.ai/api/jobs/deliver-reminders
       httpMethod: POST
       headers:
         Content-Type: application/json
-        X-CloudScheduler: "true"
+        X-CloudScheduler: 'true'
       oidcToken:
         serviceAccountEmail: scheduler-invoker@johnb-2025.iam.gserviceaccount.com
         audience: https://app.ferni.ai/api/jobs/deliver-reminders
@@ -26,14 +26,14 @@ jobs:
 
   - name: deliver-scheduled-actions
     description: Run due scheduled actions and workflow reminders
-    schedule: "* * * * *"
+    schedule: '* * * * *'
     timeZone: America/Los_Angeles
     httpTarget:
       uri: https://app.ferni.ai/api/jobs/deliver-scheduled-actions
       httpMethod: POST
       headers:
         Content-Type: application/json
-        X-CloudScheduler: "true"
+        X-CloudScheduler: 'true'
       oidcToken:
         serviceAccountEmail: scheduler-invoker@johnb-2025.iam.gserviceaccount.com
         audience: https://app.ferni.ai/api/jobs/deliver-scheduled-actions
@@ -42,16 +42,32 @@ jobs:
       minBackoffDuration: 15s
       maxBackoffDuration: 60s
 
+  - name: run-errands
+    description: Wake due errands and drain their outbox (ERRANDS)
+    schedule: '* * * * *'
+    timeZone: America/Los_Angeles
+    httpTarget:
+      uri: https://app.ferni.ai/api/jobs/run-errands
+      httpMethod: POST
+      headers:
+        Content-Type: application/json
+        X-CloudScheduler: 'true'
+      oidcToken:
+        serviceAccountEmail: scheduler-invoker@johnb-2025.iam.gserviceaccount.com
+        audience: https://app.ferni.ai/api/jobs/run-errands
+    retryConfig:
+      retryCount: 0
+
   - name: execute-scheduled-outreach
     description: Send scheduled outreach that is due
-    schedule: "* * * * *"
+    schedule: '* * * * *'
     timeZone: America/Los_Angeles
     httpTarget:
       uri: https://app.ferni.ai/api/jobs/execute-scheduled-outreach
       httpMethod: POST
       headers:
         Content-Type: application/json
-        X-CloudScheduler: "true"
+        X-CloudScheduler: 'true'
       oidcToken:
         serviceAccountEmail: scheduler-invoker@johnb-2025.iam.gserviceaccount.com
         audience: https://app.ferni.ai/api/jobs/execute-scheduled-outreach
@@ -62,14 +78,14 @@ jobs:
 
   - name: calendar-triggers
     description: Fire calendar-based coaching triggers
-    schedule: "*/5 * * * *"
+    schedule: '*/5 * * * *'
     timeZone: America/Los_Angeles
     httpTarget:
       uri: https://app.ferni.ai/api/jobs/calendar-triggers
       httpMethod: POST
       headers:
         Content-Type: application/json
-        X-CloudScheduler: "true"
+        X-CloudScheduler: 'true'
       oidcToken:
         serviceAccountEmail: scheduler-invoker@johnb-2025.iam.gserviceaccount.com
         audience: https://app.ferni.ai/api/jobs/calendar-triggers
@@ -82,7 +98,7 @@ jobs:
   # Content-Type or X-CloudScheduler header, 120s deadline.
   - name: follow-through
     description: Follow-up texts (follow-up-texts.ts via /api/jobs/follow-through); sends only to people with FOLLOW_THROUGH_TEXTS on
-    schedule: "*/5 * * * *"
+    schedule: '*/5 * * * *'
     timeZone: America/Los_Angeles
     attemptDeadline: 120s
     httpTarget:
@@ -96,14 +112,14 @@ jobs:
 
   - name: pondering
     description: Ponder the callers whose night slot has come (PONDERING, ponder-job.ts)
-    schedule: "40 * * * *"
+    schedule: '40 * * * *'
     timeZone: Etc/UTC
     httpTarget:
       uri: https://app.ferni.ai/api/jobs/pondering
       httpMethod: POST
       headers:
         Content-Type: application/json
-        X-CloudScheduler: "true"
+        X-CloudScheduler: 'true'
       oidcToken:
         serviceAccountEmail: scheduler-invoker@johnb-2025.iam.gserviceaccount.com
         audience: https://app.ferni.ai/api/jobs/pondering
@@ -112,14 +128,14 @@ jobs:
 
   - name: retry-pending-revocations
     description: Retry Google OAuth revokes queued by account erasure
-    schedule: "*/15 * * * *"
+    schedule: '*/15 * * * *'
     timeZone: Etc/UTC
     httpTarget:
       uri: https://app.ferni.ai/api/jobs/retry-pending-revocations
       httpMethod: POST
       headers:
         Content-Type: application/json
-        X-CloudScheduler: "true"
+        X-CloudScheduler: 'true'
       oidcToken:
         serviceAccountEmail: scheduler-invoker@johnb-2025.iam.gserviceaccount.com
         audience: https://app.ferni.ai/api/jobs/retry-pending-revocations
@@ -128,14 +144,14 @@ jobs:
 
   - name: held-scrub-sweep
     description: Retry MINOR_CARE held-window scrubs that failed (off unless HELD_SCRUB_SWEEP)
-    schedule: "17 * * * *"
+    schedule: '17 * * * *'
     timeZone: Etc/UTC
     httpTarget:
       uri: https://app.ferni.ai/api/jobs/held-scrub-sweep
       httpMethod: POST
       headers:
         Content-Type: application/json
-        X-CloudScheduler: "true"
+        X-CloudScheduler: 'true'
       oidcToken:
         serviceAccountEmail: scheduler-invoker@johnb-2025.iam.gserviceaccount.com
         audience: https://app.ferni.ai/api/jobs/held-scrub-sweep

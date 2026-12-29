@@ -61,6 +61,17 @@ export interface ErrandStore {
   events: (userId: string, id: string) => Promise<ErrandEvent[]>;
 }
 
+/**
+ * The calls the errand job watches for a result (execution/errand-calls.ts).
+ * The Firestore errand store implements it next to ErrandStore.
+ */
+export interface CallsInFlight {
+  /** Errands with a call placed whose deadline has not passed yet, soonest first. */
+  calling: (now: Date, limit: number) => Promise<Errand[]>;
+  /** The provider's id (the call id) the runner saved for an effect, or null. */
+  providerRef: (userId: string, errandId: string, idemKey: string) => Promise<string | null>;
+}
+
 /** The lease a runner holds on one effect. */
 export interface EffectLease {
   readonly userId: string;

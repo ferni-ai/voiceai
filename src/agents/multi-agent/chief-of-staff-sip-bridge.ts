@@ -33,7 +33,7 @@ function resolveLiveSipCredentials(env: Env = process.env): LiveSipCredentials |
   const livekitUrl = env.LIVEKIT_URL?.trim();
   const livekitApiKey = env.LIVEKIT_API_KEY?.trim();
   const livekitApiSecret = env.LIVEKIT_API_SECRET?.trim();
-  const trunkId = (env.OUTBOUND_SIP_TRUNK_ID ?? env.LIVEKIT_SIP_TRUNK_ID)?.trim();
+  const trunkId = env.SIP_TRUNK_ID?.trim(); // the one outbound trunk every dial path reads
   if (!livekitUrl || !livekitApiKey || !livekitApiSecret || !trunkId) return null;
   return { livekitUrl, livekitApiKey, livekitApiSecret, trunkId };
 }

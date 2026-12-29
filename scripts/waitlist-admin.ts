@@ -11,6 +11,8 @@
  *   approve <email>                 marks the entry approved (creates it if missing).
  *                                   They get in on their next sign-in (/api/waitlist/check).
  *                                   Sends nothing: no email, no call.
+ *   unsubscribe <email>             records that they asked to stop (unsubscribedAt);
+ *                                   scripts/waitlist-invite.ts never emails them again.
  *
  * Replaces the flags #1714 passed to approve-waitlist-user.ts, which never read
  * them: list/stats/export died with "Missing email." and approve with "Missing phone.".
@@ -45,7 +47,7 @@ export interface Args {
   output: string;
 }
 
-const COMMANDS = new Set(['list', 'stats', 'export', 'approve']);
+const COMMANDS = new Set(['list', 'stats', 'export', 'approve', 'unsubscribe']);
 const VALUE_OPTS = new Set(['--project', '--limit', '--status', '--output']);
 
 export function parseArgs(argv: string[]): Args {
@@ -67,8 +69,8 @@ export function parseArgs(argv: string[]): Args {
     else a.positional.push(arg);
   }
   if (!a.project) throw new Error(`${cmd} reads Firestore: give --project <id>`);
-  if (cmd === 'approve' && !a.positional[0]?.includes('@'))
-    throw new Error('approve needs an email: approve <email>');
+  if ((cmd === 'approve' || cmd === 'unsubscribe') && !a.positional[0]?.includes('@'))
+    throw new Error(`${cmd} needs an email: ${cmd} <email>`);
   return a;
 }
 
@@ -136,6 +138,7 @@ export async function run(argv: string[], deps: RunDeps): Promise<number> {
     deps.out(`wrote ${all.length} entries to ${a.output} (full emails: keep it off shared drives)`);
     return 0;
   }
+  if (a.cmd === 'unsubscribe') return unsubscribe(a, store, deps);
   // approve
   const email = (a.positional[0] ?? '').toLowerCase().trim();
   const id = waitlistDocId(email);
@@ -157,6 +160,27 @@ export async function run(argv: string[], deps: RunDeps): Promise<number> {
   await store.write(id, fields);
   deps.out(`wrote waitlist/${id}: ${what}`);
   deps.out('They get in on their next sign-in. Nothing was sent to them.');
+  return 0;
+}
+
+/** Records an opt-out on every entry for their inbox (any spelling); someone not on the list has nothing to stop. */
+async function unsubscribe(a: Args, store: WaitlistStore, deps: RunDeps): Promise<number> {
+  // The invite script owns the inbox rule; loaded here, not at the top, so the two don't import each other.
+  const { canonicalEmail } = await import('./waitlist-invite.js');
+  const email = (a.positional[0] ?? '').toLowerCase().trim();
+  const inbox = canonicalEmail(email);
+  const ids = (await store.list()).filter((e) => e.email?.includes('@') && canonicalEmail(e.email) === inbox).map((e) => e.id); // prettier-ignore
+  if (ids.length === 0) {
+    deps.out(`${maskEmail(email)} is not on the list. Nothing to do.`);
+    return 0;
+  }
+  if (!a.apply) {
+    deps.out(`DRY RUN, would mark ${ids.length} entr${ids.length === 1 ? 'y' : 'ies'} for ${maskEmail(email)} unsubscribed. Add --apply to write.`); // prettier-ignore
+    return 0;
+  }
+  const now = (deps.now ?? (() => new Date()))();
+  for (const id of ids) await store.write(id, { unsubscribedAt: now, updatedAt: now }); // eslint-disable-line no-await-in-loop
+  deps.out(`marked ${ids.length} entr${ids.length === 1 ? 'y' : 'ies'} for ${maskEmail(email)} unsubscribed, no more invite emails`); // prettier-ignore
   return 0;
 }
 

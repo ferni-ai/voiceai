@@ -27,11 +27,13 @@ import { resolveSafetyWholeWordSites } from '../../../utils/safety-whole-word.js
 import { isGmailSendAsUserEnabledFor } from '../../gmail-send-flag.js';
 
 const FILE_NAMES = new Set(Object.keys(FLAG_FILES));
-// The flag files whose default is a number (the spec counted 6; CALL_MEMORY_TRACE is
-// kind config but defaults to off, so it is an on/off switch like any other).
-const NUMERIC_CONFIG_FLAGS = [
+// The flag files whose default is a number or free text (the spec counted 6;
+// CALL_MEMORY_TRACE is kind config but defaults to off, so it is an on/off switch like
+// any other). LATENCY_ARM_FLAGS holds FLAG=value words, so the page can't switch it.
+const VALUE_CONFIG_FLAGS = [
   'BARGE_IN_SOFT_PAUSE_CONFIRM_MS',
   'BARGE_IN_SOFT_PAUSE_STT_GRACE_MS',
+  'LATENCY_ARM_FLAGS',
   'LATENCY_ARM_PERCENT',
   'WORKER_RECYCLE_MAX_CALLS',
   'WORKER_RECYCLE_RSS_MB',
@@ -59,11 +61,11 @@ describe('agentFlags', () => {
     });
   });
 
-  it('shows the numeric config flags read-only', () => {
-    for (const name of NUMERIC_CONFIG_FLAGS) {
+  it('shows the number and text config flags read-only', () => {
+    for (const name of VALUE_CONFIG_FLAGS) {
       expect(byName(name)).toMatchObject({ switchable: false, modes: [] });
     }
-    expect(agentFlags().filter((f) => !f.switchable)).toHaveLength(NUMERIC_CONFIG_FLAGS.length);
+    expect(agentFlags().filter((f) => !f.switchable)).toHaveLength(VALUE_CONFIG_FLAGS.length);
   });
 
   it('switches a config-kind flag whose default is off', () => {

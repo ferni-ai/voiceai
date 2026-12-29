@@ -204,6 +204,7 @@ const CREDENTIAL_STORES: readonly OwnedStore[] = [
     'verification_codes'
   ),
   ...byField('userId', 'developer_oauth_tokens'),
+  ...byField('userId', 'email_reply_tokens'), // private reply addresses, hashed (outreach/email-reply)
 ];
 
 /**

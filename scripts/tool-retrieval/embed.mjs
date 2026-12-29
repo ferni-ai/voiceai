@@ -7,6 +7,7 @@
 // Output: scripts/tool-retrieval/out/emb-<name>.bin (Float32, L2-normalised)
 //         and emb-<name>.json (the texts, in order, with their kind and tool).
 import { readFileSync, writeFileSync } from 'node:fs';
+import { labelGenAIClient } from '../lib/gemini-billing-labels.mjs';
 
 const provider = process.argv[2];
 const OUT = 'scripts/tool-retrieval/out';
@@ -32,11 +33,14 @@ let name;
 let batchSize;
 if (provider === 'vertex') {
   const { GoogleGenAI } = await import('@google/genai');
-  const ai = new GoogleGenAI({
-    vertexai: true,
-    project: process.env.VERTEX_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT || 'johnb-2025',
-    location: 'us-central1',
-  });
+  const ai = labelGenAIClient(
+    new GoogleGenAI({
+      vertexai: true,
+      project:
+        process.env.VERTEX_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT || 'johnb-2025',
+      location: 'us-central1',
+    })
+  );
   name = 'vertex';
   batchSize = 100;
   embedBatch = async (texts) => {

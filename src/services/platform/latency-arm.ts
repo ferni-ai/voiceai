@@ -5,7 +5,13 @@
  * Cohort flags (cohort-flags.ts) reach member identities only, and phone callers who
  * are not members are most prod turns (82%, 2026-10-28..31). So this arm is drawn
  * from the session id: at call start LATENCY_ARM_PERCENT% of calls are `treatment`
- * and get TREATMENT_FLAGS, the rest are `control` and get nothing. The same session
+ * and get the treatment flags, the rest are `control` and get nothing.
+ *
+ * The treatment is LATENCY_ARM_FLAGS ("PREEMPT_STABLE_CONTEXT=defer CALLER_SELF_REPAIR=on",
+ * space-separated FLAG=value words), so a new latency A/B on real calls is a secret change,
+ * not a deploy. Unset or off, it is DEFAULT_TREATMENT, as before. Only words the caller's flags could
+ * take are kept (cohort-flags.ts passes its own check: a COHORT_FLAGS name and one of its
+ * values); a word that fails is dropped and logged, and an arm left with no flags is off. The same session
  * id always lands in the same arm. A caller whose own cohorts or overrides give one
  * of those flags a value keeps it (`own`), and the call is left out of the A/B.
  *
@@ -16,11 +22,42 @@
  * @module services/platform/latency-arm
  */
 import { createHash } from 'node:crypto';
+import { createLogger } from '../../utils/safe-logger.js';
 
-/** What the treatment arm sets for its call (docs: latency first-token plan, #1). */
-const TREATMENT_FLAGS: Readonly<Record<string, string>> = {
+const log = createLogger({ module: 'latency-arm' });
+
+/** The treatment with LATENCY_ARM_FLAGS unset (docs: latency first-token plan, #1). */
+const DEFAULT_TREATMENT: Readonly<Record<string, string>> = {
   PREEMPT_STABLE_CONTEXT: 'on',
 };
+
+/** Whether a flag may take a value per call (cohort-flags.ts's own rule). */
+export type ArmFlagCheck = (flag: string, value: string) => boolean;
+
+const WORD = /^([A-Z][A-Z0-9_]*)=([a-z0-9_-]+)$/;
+const warned = new Set<string>();
+
+/**
+ * The treatment's flags: LATENCY_ARM_FLAGS parsed and checked, or DEFAULT_TREATMENT when it is
+ * unset, blank, off or default. A word that is malformed or fails `accepts` is left out (logged once).
+ */
+function treatmentFlags(
+  env: Record<string, string | undefined> = process.env,
+  accepts: ArmFlagCheck = () => true
+): Record<string, string> {
+  const raw = env.LATENCY_ARM_FLAGS?.trim();
+  if (!raw || raw === 'off' || raw === 'default') return { ...DEFAULT_TREATMENT };
+  const out: Record<string, string> = {};
+  for (const word of raw.split(/\s+/)) {
+    const m = WORD.exec(word);
+    if (m?.[1] && m[2] && accepts(m[1], m[2])) out[m[1]] = m[2];
+    else if (!warned.has(word)) {
+      warned.add(word);
+      log.warn({ word: word.slice(0, 64) }, 'LATENCY_ARM_FLAGS word left out');
+    }
+  }
+  return out;
+}
 
 export type LatencyArm = 'treatment' | 'control' | 'own';
 
@@ -63,19 +100,23 @@ export function latencyArmFor(sessionId: string): LatencyArm | null {
 export function withLatencyArm(
   sessionId: string | undefined,
   callerFlags: Record<string, string>,
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = process.env,
+  accepts?: ArmFlagCheck
 ): Record<string, string> {
   const drawn = drawArm(sessionId, env);
   if (!sessionId || !drawn) return callerFlags;
-  const own = Object.keys(TREATMENT_FLAGS).some((flag) => flag in callerFlags);
+  const treatment = treatmentFlags(env, accepts);
+  if (Object.keys(treatment).length === 0) return callerFlags; // nothing to test: no arm
+  const own = Object.keys(treatment).some((flag) => flag in callerFlags);
   const arm: LatencyArm = own ? 'own' : drawn;
   arms.delete(sessionId);
   arms.set(sessionId, arm);
   if (arms.size > MAX_REMEMBERED) arms.delete(arms.keys().next().value as string);
-  return arm === 'treatment' ? { ...TREATMENT_FLAGS, ...callerFlags } : callerFlags;
+  return arm === 'treatment' ? { ...treatment, ...callerFlags } : callerFlags;
 }
 
 /** For tests: forget the remembered arms. */
 export function forgetLatencyArms(): void {
   arms.clear();
+  warned.clear();
 }

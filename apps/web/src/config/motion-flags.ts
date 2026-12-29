@@ -28,6 +28,8 @@
  * | readableCaps      | ferni:readable-caps         | VITE_READABLE_CAPS        |
  * | welcomeFace       | ferni:welcome-face          | VITE_WELCOME_FACE         |
  * | moodActing        | ferni:mood-acting           | VITE_MOOD_ACTING          |
+ * | memoryChime       | ferni:memory-chime          | VITE_MEMORY_CHIME         |
+ * | personaMotion     | ferni:persona-motion        | VITE_PERSONA_MOTION       |
  *
  * This is the only place these switches are read
  * (tests/config/motion-flags.test.ts fails on a direct read anywhere else).
@@ -83,6 +85,11 @@ const SWITCHES = {
     build: () => import.meta.env.VITE_WELCOME_FACE,
   },
   moodActing: { key: 'ferni:mood-acting', build: () => import.meta.env.VITE_MOOD_ACTING },
+  memoryChime: { key: 'ferni:memory-chime', build: () => import.meta.env.VITE_MEMORY_CHIME },
+  personaMotion: {
+    key: 'ferni:persona-motion',
+    build: () => import.meta.env.VITE_PERSONA_MOTION,
+  },
 } as const satisfies Record<string, { key: string; build: () => string | undefined }>;
 
 export type MotionFlag = keyof typeof SWITCHES;

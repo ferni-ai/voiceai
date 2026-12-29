@@ -29,6 +29,7 @@ export {
 } from './policy.js';
 export type { StepContext, StepResult } from './draft.js';
 export type {
+  CallsInFlight,
   Claim,
   EffectLease,
   EffectOutbox,
@@ -43,6 +44,7 @@ export {
   cancelErrand,
   openQuestion,
   questionWords,
+  signalErrand,
   startErrand,
   type OwnerAnswer,
   type SignalOutcome,
