@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+
+import { connectionNudgeLine } from '../connection-nudge.js';
+import { happyExitFor, happyExitNote, type ExitInput } from '../happy-exits.js';
+
+const ON = { HAPPY_EXITS: 'on', CONNECTION_NUDGE: 'on' };
+const SISTER_CALL = [
+  'Hey, not much going on.',
+  'My sister sent me the funniest video this morning.',
+  'Okay, talk to you later, bye.',
+];
+const NUDGE_CALLS = 14; // a known caller (5+ calls), on a nudge call (one in 7)
+const line = (callerTurns: string[], priorCalls: number | undefined = NUDGE_CALLS) =>
+  connectionNudgeLine({ callerTurns, priorCalls }, ON);
+const SISTER = ['My sister sent me the funniest video.'];
+
+const input = (callerTurns: string[], over: Partial<ExitInput> = {}): ExitInput => ({
+  said: callerTurns[callerTurns.length - 1],
+  callerTurns,
+  careful: false,
+  rng: () => 0.99, // never name a plan, so the plain-goodbye branch decides
+  priorCalls: NUDGE_CALLS,
+  ...over,
+});
+
+describe('connection nudge (CONNECTION_NUDGE)', () => {
+  it('is off by default and the goodbye stays plain', () => {
+    expect(
+      connectionNudgeLine({ callerTurns: SISTER, priorCalls: NUDGE_CALLS }, { HAPPY_EXITS: 'on' })
+    ).toBe('');
+    expect(happyExitFor(input(SISTER_CALL), { HAPPY_EXITS: 'on' }).fired).toBe('simple');
+  });
+
+  it('suggests reaching the person they mentioned, in "your" words, with no question', () => {
+    const exit = happyExitFor(input(SISTER_CALL), ON);
+    expect(exit.fired).toBe('connect');
+    expect(exit.note).toMatch(/let them go happily/);
+    expect(exit.note).toMatch(/reach your sister soon/);
+    expect(exit.note).toMatch(/no question/);
+    expect(exit.note).not.toMatch(/nothing about what they are doing next/);
+  });
+
+  it('fires only for a known caller, one call in seven', () => {
+    expect(connectionNudgeLine({ callerTurns: SISTER, priorCalls: undefined }, ON)).toBe('');
+    expect(line(SISTER, 0)).toBe('');
+    expect(line(SISTER, 7)).not.toBe('');
+    expect(line(SISTER, 8)).toBe('');
+    expect(happyExitFor(input(SISTER_CALL, { priorCalls: NUDGE_CALLS + 1 }), ON).fired).toBe(
+      'simple'
+    );
+    expect(happyExitFor(input(SISTER_CALL, { priorCalls: undefined }), ON).fired).toBe('simple');
+  });
+
+  it('never fires on a heavy call or a careful turn', () => {
+    const heavy = ['My sister and I had a huge fight and I feel awful.', 'Anyway, bye.'];
+    expect(happyExitFor(input(heavy), ON).fired).toBe('heavy');
+    expect(happyExitFor(input(SISTER_CALL, { careful: true }), ON).fired).toBe('heavy');
+  });
+
+  it('skips a person named only in a sad or uncertain sentence', () => {
+    expect(line(['My dad passed away last spring.'])).toBe('');
+    expect(line(["I'm not sure my brother is doing well."])).toBe('');
+    expect(line(['My best friend just got engaged!'])).toMatch(/reach your best friend soon/);
+    expect(line(['Grabbing coffee with my old roommate.'])).toMatch(/reach your roommate soon/);
+  });
+
+  it('adds nothing when no one in their life came up', () => {
+    const plain = ['Hey. Just wanted to say hi.', 'Okay, talk to you later, bye.'];
+    expect(connectionNudgeLine({ callerTurns: plain, priorCalls: NUDGE_CALLS }, ON)).toBe('');
+    expect(happyExitFor(input(plain), ON).fired).toBe('simple');
+  });
+
+  it('reads the call count from the session in happyExitNote', () => {
+    const session = {
+      userData: { userId: 'u1', services: { userProfile: { totalConversations: NUDGE_CALLS } } },
+    };
+    const note = happyExitNote(
+      session,
+      input(SISTER_CALL, { priorCalls: undefined }),
+      ON,
+      async () => undefined
+    );
+    expect(note).toMatch(/reach your sister soon/);
+  });
+});
