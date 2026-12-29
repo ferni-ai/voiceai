@@ -268,6 +268,8 @@
         "src/tools/domains/telephony/owner-contact.ts",
         "src/tools/handoff/transfer-aliases.ts",
         "src/tools/registry/held-write.ts",
+        "src/tools/registry/registered-create.ts",
+        "src/tools/registry/safety-tool-throw.ts",
         "src/utils/phrase-match.ts",
         "src/utils/write-hold.ts",
         "scripts/crisis-eval/**",

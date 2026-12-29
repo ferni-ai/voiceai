@@ -47,6 +47,19 @@ export const SAFETY_TOOL_RESULT_SHOWN_ON: Readonly<Record<string, readonly Memor
       ],
     },
   ],
+  // A crisis or human-transfer tool that throws or says nothing gives the crisis line (#4806).
+  CRISIS_TOOL_THROW_KEEPS_988: [
+    {
+      file: 'src/tools/registry/__tests__/safety-tool-throw.test.ts',
+      rows: [
+        'off: a crisis tool that throws still throws, as on main',
+        'on: a real crisis tool that throws gives the 988 line',
+        'on: an empty result from a human-transfer tool gives the 988 line',
+        'on: a crisis tool result with words is unchanged',
+        'on: through the SDK the model reads the 988 line, not an internal error',
+      ],
+    },
+  ],
 };
 
 export default SAFETY_TOOL_RESULT_SHOWN_ON;
