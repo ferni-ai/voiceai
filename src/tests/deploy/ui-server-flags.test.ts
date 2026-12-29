@@ -43,6 +43,9 @@ const SERVER_FLAGS = [
   // (feature_flag_overrides; Seth only, 2026-10-19). MORNING_BRIEF_COMMITMENTS stays off.
   'MORNING_BRIEF=on',
   'PROMISES_PANEL=on',
+  // The nightly call-sheet job (person-model-job.ts): it builds a sheet only for people whose
+  // own PERSON_MODEL flag is on, and reads nothing for anyone else (Seth, 2026-12-29).
+  'PERSON_MODEL=on',
   // ferni.ai's AI landing features reach Gemini (Seth, 2026-12-14, all five on).
   'LANDING_AI=on',
   // People in What Ferni Knows lists people only (Seth, 2026-12-24).
