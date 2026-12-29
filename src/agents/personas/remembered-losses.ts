@@ -25,6 +25,8 @@ const SAME = [
   ['dad', 'father', 'papa', 'daddy'],
   ['grandma', 'grandmother', 'granny', 'nana'],
   ['grandpa', 'grandfather', 'granddad', 'grandad'],
+  ['stepmother', 'stepmom'],
+  ['stepfather', 'stepdad'],
   ['wife', 'spouse'],
   ['husband', 'spouse'],
 ];
@@ -41,18 +43,21 @@ const ROLES = new Set([
 ]);
 const ROLE_KEY = /relation|role/i;
 
-/** The role a relationship fact gives this person, if it is one plain role word. */
+/**
+ * The role words a relationship fact gives this person, found anywhere in its value:
+ * "late mother", "mother (deceased)" and "mother-in-law" all give "mother". A step role
+ * gives its base role too ("stepmother": "stepmother" and "mother"), since the nudge reads
+ * "my step mom" as "mom". Over-blocking a living relative only costs one nudge.
+ */
 function rolesOf(snapshot: RecallSnapshot, names: readonly string[]): string[] {
   const own = new Set(names.map((n) => n.toLowerCase()));
   return snapshot.facts
     .filter((f) => own.has(f.entity.trim().toLowerCase()) && ROLE_KEY.test(f.key))
-    .map((f) =>
-      f.value
-        .trim()
-        .toLowerCase()
-        .replace(/^(?:my|their|his|her|the user's|user's)\s+/, '')
-    )
-    .filter((role) => ROLES.has(role));
+    .flatMap((f) => f.value.toLowerCase().split(/[^a-z]+/))
+    .flatMap((word) => {
+      const base = word.startsWith('step') ? word.slice(4) : '';
+      return [word, base].filter((w) => ROLES.has(w));
+    });
 }
 
 /** Note the call's remembered losses, lower-case, with each role's other words. */
