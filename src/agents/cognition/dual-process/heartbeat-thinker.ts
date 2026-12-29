@@ -10,7 +10,6 @@
  */
 import {
   classifyTurnSinglePass,
-  type ReadOnlyLookupHint,
   type SinglePassClassifierOptions,
   type SinglePassTurnClassification,
 } from '../../../understanding/index.js';
@@ -21,17 +20,22 @@ import {
   ReadOnlyToolViolationError,
   type ReadOnlyToolSpec,
 } from './read-only-guard.js';
+import { planSpeculativeLookups } from './speculative-plan.js';
 import { type EotValidationResult, type TurnPreparationLedger } from './turn-preparation-ledger.js';
 
 const log = createLogger({ module: 'HeartbeatThinker' });
 
 export const DEFAULT_HEARTBEAT_INTERVAL_MS = 600;
 export const MAX_CONCURRENT_THINKER_SLOTS = 3;
+/** Lookups one caller turn may start in all, so a long turn can't call a service every tick. */
+const MAX_LOOKUPS_PER_TURN = 4;
 
 export interface SpeculativePlanItem {
   readonly spec: ReadOnlyToolSpec;
   readonly domain: string;
   readonly queryHint: string;
+  /** The tool's arguments, as the reply model would pass them for the same ask. */
+  readonly args?: Readonly<Record<string, string>>;
 }
 
 export type SpeculativeToolExecutor = (
@@ -40,6 +44,7 @@ export type SpeculativeToolExecutor = (
     readonly domain: string;
     readonly turnNumber: number;
     readonly queryHint: string;
+    readonly args?: Readonly<Record<string, string>>;
   },
   signal: AbortSignal
 ) => Promise<{
@@ -63,41 +68,6 @@ export interface HeartbeatThinkerOptions {
   readonly classifierOptions?: SinglePassClassifierOptions;
 }
 
-const HINT_TO_TOOL: Readonly<Record<ReadOnlyLookupHint, ReadOnlyToolSpec>> = {
-  calendar: { name: 'readCalendar', readOnly: true },
-  email: { name: 'readGmail', readOnly: true },
-  finance: { name: 'getFinanceSnapshot', readOnly: true },
-  episodes: { name: 'recallEpisodes', readOnly: true },
-  contacts: { name: 'lookupContact', readOnly: true },
-  tasks: { name: 'listTasks', readOnly: true },
-  weather: { name: 'getWeather', readOnly: true },
-};
-
-const BDI_TOOL: ReadOnlyToolSpec = { name: 'readBdiFraming', readOnly: true };
-
-/** Default planner: maps lookup hints and deep turns to strictly read-only tools. */
-function defaultSpeculativePlanner(
-  classification: SinglePassTurnClassification,
-  partialText: string
-): readonly SpeculativePlanItem[] {
-  const items: SpeculativePlanItem[] = [];
-  for (const hint of classification.lookupHints) {
-    items.push({
-      spec: HINT_TO_TOOL[hint],
-      domain: hint,
-      queryHint: partialText.slice(0, 120),
-    });
-  }
-  if (items.length === 0 && classification.knowledgeBoundary === 'deep_deliberation') {
-    items.push({
-      spec: BDI_TOOL,
-      domain: 'bdi_framing',
-      queryHint: partialText.slice(0, 120),
-    });
-  }
-  return items;
-}
-
 const wordCount = (text: string): number => (text.trim() ? text.trim().split(/\s+/).length : 0);
 
 export class HeartbeatThinker {
@@ -114,13 +84,14 @@ export class HeartbeatThinker {
   private latestPartial = '';
   private lastTickWordCount = 0;
   private abortedTurn = -1;
+  private startedThisTurn = 0;
   private inFlightPromises = new Set<Promise<void>>();
 
   constructor(opts: HeartbeatThinkerOptions) {
     this.sessionId = opts.sessionId;
     this.ledger = opts.ledger;
     this.executor = opts.executor;
-    this.planner = opts.planner ?? defaultSpeculativePlanner;
+    this.planner = opts.planner ?? planSpeculativeLookups;
     this.intervalMs = opts.intervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS;
     this.maxConcurrentSlots = Math.min(
       opts.maxConcurrentSlots ?? MAX_CONCURRENT_THINKER_SLOTS,
@@ -136,6 +107,7 @@ export class HeartbeatThinker {
     if (turnNumber !== this.currentTurn) {
       this.currentTurn = turnNumber;
       this.lastTickWordCount = 0;
+      this.startedThisTurn = 0;
       this.ledger.beginTurn(turnNumber);
     }
     if (this.abortedTurn === turnNumber) return;
@@ -167,6 +139,7 @@ export class HeartbeatThinker {
     if (this.abortedTurn === turnNumber) return null;
     if (this.ledger.hasDomainInTurn(turnNumber, item.domain)) return null;
     if (this.ledger.activeSlotCount(turnNumber) >= this.maxConcurrentSlots) return null;
+    if (this.startedThisTurn >= MAX_LOOKUPS_PER_TURN) return null;
 
     const slot = this.ledger.register({
       turnNumber,
@@ -175,6 +148,7 @@ export class HeartbeatThinker {
       partialTranscript: partialText,
     });
     if (!slot) return null;
+    this.startedThisTurn += 1;
 
     const task = executeReadOnlyGuarded(
       item.spec,
@@ -185,6 +159,7 @@ export class HeartbeatThinker {
             domain: item.domain,
             turnNumber,
             queryHint: item.queryHint,
+            args: item.args,
           },
           signal
         ),

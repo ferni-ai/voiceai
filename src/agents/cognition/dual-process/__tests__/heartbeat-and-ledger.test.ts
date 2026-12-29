@@ -93,7 +93,7 @@ describe('Read-only guard, Heartbeat Thinker & TurnPreparationLedger', () => {
     });
 
     thinker.onPartialTranscript(
-      'Check my calendar, email, budget, tasks, and weather for tomorrow morning',
+      'Check my calendar for tomorrow, the number for Dana Reyes, and remember what I said about the garden move',
       1
     );
     const dispatched = await thinker.tick();
@@ -105,7 +105,7 @@ describe('Read-only guard, Heartbeat Thinker & TurnPreparationLedger', () => {
     await thinker.settleInFlight();
 
     const eot = thinker.onEndOfTurn(
-      'Check my calendar, email, budget, tasks, and weather for tomorrow morning please.'
+      'Check my calendar for tomorrow, the number for Dana Reyes, and remember what I said about the garden move please.'
     );
     expect(eot.validated.length).toBe(3);
     thinker.dispose();

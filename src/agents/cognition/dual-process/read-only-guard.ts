@@ -33,19 +33,13 @@ export class ReadOnlyToolViolationError extends Error {
   }
 }
 
+// The real read-only tools the heartbeat planner may start (speculative-plan.ts).
 const READ_ONLY_TOOL_ALLOWLIST: ReadonlySet<string> = new Set([
-  'recallEpisodes',
-  'recallFacts',
-  'readCalendar',
-  'getCalendarEvents',
-  'searchCalendar',
-  'readGmail',
-  'searchGmail',
-  'getFinanceSnapshot',
-  'readPlaidSummary',
-  'getWeather',
-  'listTasks',
-  'lookupContact',
+  'getCalendarToday',
+  'getCalendarWeek',
+  'getContactInfo',
+  'recallFromMemory',
+  // The deliberator's own context lookups (deliberator-v2.ts readOnlyLookups).
   'readOntologyContext',
   'readBdiFraming',
 ]);

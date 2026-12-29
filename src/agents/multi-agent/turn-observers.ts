@@ -263,7 +263,7 @@ export async function installTurnListeners(
   const understanding = await installTurnUnderstanding(input.session, input.cleanupFunctions);
   const intent = (await import('../personas/internals-intent.js')).installInternalsIntent(input);
   const { installDualProcessCognition } = await import('../cognition/dual-process/runtime.js');
-  const dualProcess = installDualProcessCognition(input);
+  const dualProcess = installDualProcessCognition({ ...input, executor: (await import('../cognition/dual-process/speculative-executor.js')).callToolsExecutor(input.session, () => input.dynamicToolLoader.getCurrentTools()) }); // prettier-ignore
   const { installNonBlockingToolsAndBridge } =
     await import('../cognition/dual-process/non-blocking-wiring.js');
   installNonBlockingToolsAndBridge(input);

@@ -18,6 +18,7 @@ import {
   type SinglePassTurnClassification,
 } from '../../../understanding/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
+import { TURN_CONTEXT_HEADER } from '../../multi-agent/turn-context-header.js';
 import { getDeliberator } from '../../personas/deliberation.js';
 import { LOOP1_SAFETY_ABORT_EVENT } from './deliberator-v2.js';
 import {
@@ -253,19 +254,25 @@ export function installDualProcessCognition(input: InstallDualProcessInput): {
     runtimes.delete(input.session);
   });
 
+  // The turn ends when the caller's words are committed to the chat, not at each STT final:
+  // ink-2 sends several finals in one utterance, and closing on the first would validate and
+  // stop the heartbeat mid-sentence.
   const finals: string[] = [];
+  const onItem = (ev: unknown): void => {
+    const item = (ev as { item?: { role?: string; textContent?: string } } | undefined)?.item;
+    if (item?.role !== 'user' || item.textContent?.startsWith(TURN_CONTEXT_HEADER)) return;
+    const words = (item.textContent ?? finals.join(' ')).trim();
+    finals.length = 0;
+    if (words) void runtime.onFinalTranscript(words);
+  };
+  emitter.on?.('conversation_item_added', onItem);
+  input.cleanupFunctions.push(() => emitter.off?.('conversation_item_added', onItem));
   return {
     onTranscript(transcript: string, isFinal: boolean): void {
       const turnText = [...finals, transcript].join(' ').trim();
       if (!turnText) return;
-      if (isFinal) {
-        finals.push(transcript);
-        void runtime.onFinalTranscript(turnText).finally(() => {
-          finals.length = 0;
-        });
-      } else {
-        runtime.onPartialTranscript(turnText);
-      }
+      if (isFinal) finals.push(transcript);
+      runtime.onPartialTranscript(turnText);
     },
     onFinalTranscript: (finalText, spokenBuffer) =>
       runtime.onFinalTranscript(finalText, spokenBuffer),
