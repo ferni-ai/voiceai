@@ -48,6 +48,7 @@ import { writeOutreachText } from './outreach-text.js';
 import { optedOutChannels, phoneOptOuts, type PhoneOptOuts } from './opt-outs.js';
 import type { ProactiveChannel, ProactiveTrigger } from './types.js';
 import { storedTextForOwner } from '../../../tools/domains/proactive/outreach/index.js';
+import { outreachCrisisQuiet } from '../outreach-crisis-quiet.js';
 
 const log = createLogger({ module: 'ProactiveChannels' });
 
@@ -171,8 +172,12 @@ async function nextTrigger(
       return [];
     })),
   ];
+  // CRISIS_QUIET_HOLDS_OUTREACH: Ferni's own nudges wait out the quiet window (a failed read
+  // holds them); a reminder the person set that didn't reach them still goes, as theirs.
+  const quiet = found.some((t) => t.kind !== 'reminder') && (await outreachCrisisQuiet(userId));
+  const allowed = quiet ? found.filter((t) => t.kind === 'reminder') : found;
   // OWNER_OUTREACH_STORED_TEXT_SCREEN: each trigger's words come from stored text
-  const triggers = found.filter((t) => storedTextForOwner([t.reason, t.text], { site: 'proactive', userId })); // prettier-ignore
+  const triggers = allowed.filter((t) => storedTextForOwner([t.reason, t.text], { site: 'proactive', userId })); // prettier-ignore
   for (const t of triggers) {
     // Sequential on purpose: usually the first one is new.
     // eslint-disable-next-line no-await-in-loop
