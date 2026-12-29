@@ -7,6 +7,7 @@
  *
  * Endpoints:
  * - POST /api/voice/inbound - Twilio webhook for incoming calls
+ * - POST /api/voice/inbound/dial-done - After the dial: apologise only if it never connected
  * - POST /api/voice/inbound/status - Call status updates
  *
  * Flow:
@@ -22,7 +23,14 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { getLogger } from '../../utils/safe-logger.js';
 import { maskPhoneNumber } from '../../services/identity/phone-attestation.js';
-import { escapeXml, generateAttestedTwiml, phoneAttestConfig } from './attested-twiml.js';
+import {
+  escapeXml,
+  generateAttestedTwiml,
+  inboundDialDoneTwiml,
+  inboundDialTwiml,
+  INBOUND_DIAL_DONE_ROUTE,
+  phoneAttestConfig,
+} from './attested-twiml.js';
 import { parseRawBody } from '../helpers.js';
 import { isSignedByTwilio } from '../twilio-callback-signature.js';
 
@@ -52,6 +60,16 @@ export async function handleInboundCallRoutes(
   // POST /api/voice/inbound - Main webhook for incoming calls
   if (route === '/inbound' && req.method === 'POST') {
     await handleInboundCallWebhook(req, res);
+    return true;
+  }
+
+  // POST /api/voice/inbound/dial-done - the dial's action: apologise only if it never connected
+  if (route === INBOUND_DIAL_DONE_ROUTE && req.method === 'POST') {
+    const form = await readSignedTwilioForm(req, res);
+    if (form) {
+      res.writeHead(200, { 'Content-Type': 'text/xml' });
+      res.end(inboundDialDoneTwiml(form.DialCallStatus));
+    }
     return true;
   }
 
@@ -157,14 +175,7 @@ function generateInboundTwiml(options: InboundTwimlOptions): string {
     const roomName = `inbound_${callSid}`;
     const sipUri = `sip:${roomName}@${livekitHost};transport=tls`;
 
-    return `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Dial callerId="${escapeXml(callerPhone)}" timeout="30">
-    <Sip>${escapeXml(sipUri)}</Sip>
-  </Dial>
-  <Say voice="Polly.Joanna">I'm sorry, I wasn't able to connect. Please try again later.</Say>
-  <Hangup/>
-</Response>`;
+    return inboundDialTwiml(callerPhone, sipUri);
   }
 
   // Fallback: No SIP configured - provide a message

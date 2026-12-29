@@ -1,0 +1,5 @@
+{
+  "exported": ["EmailPromptParts", "answerText", "emailPrompt"],
+  "screened": ["EmailPromptParts", "answerText", "emailPrompt"],
+  "previouslyScreened": ["EmailPromptParts", "answerText", "emailPrompt"]
+}

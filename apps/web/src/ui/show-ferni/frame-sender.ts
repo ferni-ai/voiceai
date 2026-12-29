@@ -31,6 +31,10 @@ export interface FrameRoom {
       attributes: Record<string, string>;
       destinationIdentities: string[];
     }): Promise<ByteWriter>;
+    publishData(
+      data: Uint8Array,
+      options: { reliable: boolean; destinationIdentities: string[] }
+    ): Promise<void>;
   };
 }
 
@@ -38,8 +42,10 @@ export interface FrameRoom {
 export function asFrameRoom(room: unknown): FrameRoom | null {
   if (typeof room !== 'object' || room === null || !('localParticipant' in room)) return null;
   const local: unknown = room.localParticipant;
-  if (typeof local !== 'object' || local === null || !('streamBytes' in local)) return null;
-  return typeof local.streamBytes === 'function' ? (room as FrameRoom) : null;
+  if (typeof local !== 'object' || local === null) return null;
+  if (!('streamBytes' in local) || typeof local.streamBytes !== 'function') return null;
+  if (!('publishData' in local) || typeof local.publishData !== 'function') return null;
+  return room as FrameRoom;
 }
 
 /** Scale (w, h) so the longer side is at most `max`, keeping the shape. */
@@ -91,4 +97,13 @@ export async function sendFrame(
   } finally {
     await writer.close(); // never leave a half-sent stream open
   }
+}
+
+/** They stopped sharing: Ferni forgets the picture now, not when it would have gone stale. */
+export async function sendShareEnded(room: FrameRoom, agentIdentity: string): Promise<void> {
+  const message = new TextEncoder().encode(JSON.stringify({ type: 'vision_end' }));
+  await room.localParticipant.publishData(message, {
+    reliable: true,
+    destinationIdentities: [agentIdentity],
+  });
 }

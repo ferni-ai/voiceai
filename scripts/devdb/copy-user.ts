@@ -71,6 +71,7 @@ export const EXCLUDED_STORES: Readonly<Record<string, string>> = {
   'oura_tokens/{uid}': CREDENTIAL,
   'verification_codes/{uid}': CREDENTIAL,
   'developer_oauth_tokens[userId]': CREDENTIAL,
+  'email_reply_tokens[userId]': 'reply addresses on prod emails: only prod reads those replies',
   'pending_actions[userId]': QUEUE,
   'scheduled_deliveries[userId]': QUEUE,
   'pending_inapp_messages[userId]': QUEUE,

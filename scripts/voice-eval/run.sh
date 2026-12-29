@@ -81,6 +81,9 @@ set -euo pipefail
 export LIVEKIT_LEGACY_AUTH=1
 HERE=${0:A:h}
 ROOT=${HERE:h:h}
+# Google Cloud is capped at $500 a month (#6471): refuse a call while the month is
+# over pace. EVAL_SPEND_OVERRIDE="<why>" runs anyway; the nightly sweep is exempt.
+node $ROOT/scripts/lib/spend-guard.mjs || exit 3
 persona_opt=(); echo_on=(); echo_gain=(); echo_delay=(); echo_noise=(); realistic_on=(); real_voice=
 zparseopts -D -E -- -persona:=persona_opt -echo=echo_on -echo-gain-db:=echo_gain \
   -echo-delay-ms:=echo_delay -echo-noise-db:=echo_noise -realistic=realistic_on

@@ -34,7 +34,9 @@ import { rememberGoodbyePlan } from '../../services/superhuman/commitment-follow
 import { createLogger } from '../../utils/safe-logger.js';
 import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-intelligence.js';
 import { callerSaysGoodbye } from '../shared/call-farewell.js';
+import { connectionNudgeLine } from './connection-nudge.js';
 import { groundedFirstGoodbyeOn } from './first-call.js';
+import { priorCallsOf } from './personal-beats.js';
 import { hardNews } from './turn-candor.js';
 import { callerVenting } from './turn-extras.js';
 import { isMemberIdentity } from '../../services/identity/member-identity.js';
@@ -144,12 +146,14 @@ export interface ExitInput {
    * one keeps only the warm, no-question exit. Set by happyExitNote.
    */
   firstCallGrounded?: boolean;
+  /** Calls before this one (CONNECTION_NUDGE, connection-nudge.ts). Set by happyExitNote. */
+  priorCalls?: number;
 }
 
 export interface Exit {
   note: string;
   /** What was decided, for the log and the tests. */
-  fired: 'none' | 'heavy' | 'simple' | 'named';
+  fired: 'none' | 'heavy' | 'simple' | 'named' | 'connect';
   /** The plan to carry to the next call, when the goodbye is a happy one. */
   plan?: string;
 }
@@ -168,6 +172,13 @@ export function happyExitFor(input: ExitInput, env: Env = process.env): Exit {
   const plan = mentionedPlan(input.callerTurns);
   if (plan && input.rng() < NAME_ODDS)
     return { note: `${EXIT} ${nameIt(plan, input.scriptFree)}`, fired: 'named', plan };
+  return plainExit(input, plan, env);
+}
+
+/** A goodbye that names no plan: CONNECTION_NUDGE's reach-out (connection-nudge.ts), or a simple one. */
+function plainExit(input: ExitInput, plan: string | undefined, env: Env): Exit {
+  const nudge = connectionNudgeLine(input, env);
+  if (nudge) return { note: `${EXIT} ${nudge}`, fired: 'connect', ...(plan && { plan }) };
   return { note: `${EXIT} ${SIMPLE}`, fired: 'simple', ...(plan && { plan }) };
 }
 
@@ -203,7 +214,8 @@ export function happyExitNote(
 ): string {
   const { userData } = session as { userData?: unknown };
   const firstCallGrounded = groundedFirstGoodbyeOn(userData, env);
-  const exit = happyExitFor({ ...input, firstCallGrounded }, env);
+  const priorCalls = priorCallsOf(userData);
+  const exit = happyExitFor({ ...input, firstCallGrounded, priorCalls }, env);
   if (exit.fired === 'none') {
     const short = shortGoodbyeNote(input.said, env);
     if (short) log.info('SHORT_GOODBYE');

@@ -15,7 +15,7 @@
  * @module agents/personas/caller-turn
  */
 
-import type { llm } from '@livekit/agents';
+import { llm } from '@livekit/agents';
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import {
@@ -172,6 +172,33 @@ function collectFrontierDeveloperNotes(
 }
 
 /**
+ * Put the shared picture on the caller's own turn, after their words. As a turn of its own it was
+ * the last "caller turn" of the request, so every guard that reads what the caller just said
+ * (action-claim-guard.ts and the call checks beside it) read the picture's note instead.
+ */
+function addPicture(
+  ctx: llm.ChatContext,
+  { note, image }: NonNullable<ReturnType<typeof consumeSessionVisionImage>>
+): void {
+  const { items } = ctx;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    if (item?.type !== 'message' || item.role !== 'user' || !hasContent(item)) continue;
+    const { id, createdAt, content } = item;
+    // A new message in the copy: the saved one is shared, and must stay just their words.
+    const seen = llm.ChatMessage.create({
+      role: 'user',
+      content: [...content, `\n${note}`, image],
+      id,
+      createdAt,
+    });
+    ctx.items = [...items.slice(0, i), seen, ...items.slice(i + 1)];
+    return;
+  }
+  ctx.addMessage({ role: 'user', content: [note, image] });
+}
+
+/**
  * Append frontier voice context when active:
  * - `LONGITUDINAL_ACOUSTIC_MEMORY=on`: one-shot non-clinical Turn-1 register note.
  * - `AUDIO_DIRECT_TURN=on` / `AUDIO_DIRECT_PROSODY_VECTOR=on`: acoustic subtext cue.
@@ -195,9 +222,7 @@ export function withFrontierTurnNote(
   if (devNotes.length === 0 && !vision && !audioPart) return chatCtx;
 
   const ctx = chatCtx.copy();
-  if (vision) {
-    ctx.addMessage({ role: 'user', content: [vision.note, vision.image] });
-  }
+  if (vision) addPicture(ctx, vision);
   if (audioPart && attachNativeAudioInToChatCtx(ctx, audioPart, env)) {
     devNotes.push(
       `[Native audio-in attached (${audioPart.reason}, ${Math.round(audioPart.durationMs)}ms): listen directly to the caller's voice clip for tone, sarcasm, sighs, laughter, or emotion, then reply naturally in your own voice.]`

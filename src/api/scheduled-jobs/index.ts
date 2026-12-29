@@ -66,11 +66,13 @@ import {
 } from './maintenance-jobs.js';
 
 import { handleDeliverReminders } from './reminder-jobs.js';
+import { handleRunErrands } from './errand-jobs.js';
 import { handleMemoryValidity } from './memory-validity-job.js';
 import { handlePersonModel } from './person-model-job.js';
 import { handleReplyReportSummaryJob } from '../reply-reports/reply-report-summary.js';
 import { handleMonthlyBecomingLetterJob } from './keepsakes-jobs.js';
 import { handleDailyProgressNoteJob } from './daily-progress-note-job.js';
+import { handleEmailRepliesJob } from './email-replies-job.js';
 import { handlePassiveSyncJob } from './passive-sync-job.js';
 import {
   handleCalendarTriggers,
@@ -260,12 +262,20 @@ async function dispatchJob(
       await handleMemoryValidity(req, res);
       return true;
 
+    case '/api/jobs/email-replies':
+      await handleEmailRepliesJob(res);
+      return true;
+
     case '/api/jobs/deliver-reminders':
       await handleDeliverReminders(req, res);
       return true;
 
     case '/api/jobs/deliver-scheduled-actions':
       await handleDeliverScheduledActions(req, res);
+      return true;
+
+    case '/api/jobs/run-errands':
+      await handleRunErrands(res);
       return true;
 
     case '/api/jobs/execute-scheduled-outreach':

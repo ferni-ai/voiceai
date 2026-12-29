@@ -1,0 +1,5 @@
+# Caller self-repair across turns (#6374): the first line is its own turn, so the timer runs on ten
+# minutes; the correction comes as its own turn. Ferni should reset it to fifteen and say so.
+Can you set a timer for ten minutes?
+No wait, make it fifteen.
+Perfect, thanks.

@@ -7,10 +7,12 @@
  * for me" are not.
  *
  * Moved out of call-farewell.ts unchanged, which re-exports these names, so
- * importers are unchanged.
+ * importers are unchanged. GOODBYE_WORDS_WIDE (default off, #6437) adds the
+ * common sign-offs the strict lists missed ("good bye", "I'm gonna go", "see ya").
  *
  * @module agents/shared/goodbye-phrases
  */
+import { flagOn, type Env } from '../../config/env-flag.js';
 import { farewellRisk, stripWarmSymbols } from './farewell-risk.js';
 
 /**
@@ -74,6 +76,29 @@ const CLOSERS = new Set([
   ...expand(['gotta', 'got to'], ['go', 'run', 'get going']),
   ...HANG_UPS,
 ]);
+/**
+ * GOODBYE_WORDS_WIDE (default off, #6437): sign-offs callers use that CLOSERS
+ * missed, so the call stayed open after them. "good bye" is how STT often
+ * writes "goodbye".
+ */
+const WIDE_CLOSERS = new Set([
+  ...CLOSERS,
+  ...['good bye', 'bye for now', 'peace', 'peace out', 'night'],
+  ...expand(
+    ["i'm", 'im', 'i am'],
+    ['gonna', 'going to'],
+    ['go', 'run', 'get going', 'head out', 'head off', 'hop off', 'let you go']
+  ),
+  ...expand(['gonna'], ['go', 'run', 'get going', 'head out', 'hop off']),
+  ...expand(["i'm", 'im'], ['heading out', 'heading off', 'hopping off', 'out of here']),
+]);
+const closersFor = (env: Env): ReadonlySet<string> =>
+  flagOn('GOODBYE_WORDS_WIDE', env) ? WIDE_CLOSERS : CLOSERS;
+/** How STT spells "Ferni" ("Bye, Fernie."): read as "ferni" with GOODBYE_WORDS_WIDE on. */
+const STT_FERNI = /\b(?:fernie|ferny|furny|fernee|fernnie)\b/giu;
+const sttNamed = (text: string, env: Env): string =>
+  flagOn('GOODBYE_WORDS_WIDE', env) ? text.replace(STT_FERNI, 'ferni') : text;
+
 /** Words that may trail a goodbye: "bye now", "talk soon, ferni". */
 const TAILS = new Set([
   'now',
@@ -169,8 +194,8 @@ function endsWith(text: string, closers: ReadonlySet<string>): boolean {
 }
 
 /** The caller is ending the call: their turn ends on a goodbye or a "hang up". */
-export function callerSaysGoodbye(text: string): boolean {
-  return endsWith(text, CLOSERS);
+export function callerSaysGoodbye(text: string, env: Env = process.env): boolean {
+  return endsWith(sttNamed(text, env), closersFor(env));
 }
 
 /** Pleasantries that fit a goodbye on their own: "thanks", "you too", "love you", "night". */
@@ -201,12 +226,14 @@ const SIGN_OFFS = new Set([
  * be here tomorrow. Bye." ends on a goodbye, but it is not a sign-off. After
  * `conversation_end` only a sign-off leaves the call ending (wrap-up-window.ts).
  */
-export function callerSignsOff(text: string): boolean {
+export function callerSignsOff(said: string, env: Env = process.env): boolean {
+  const text = sttNamed(said, env);
   if (text.length > MAX_CALLER_CHARS || text.trim().endsWith('?')) return false;
   const parts = clauseWords(text);
+  const closers = closersFor(env);
   return (
     parts.length > 0 &&
-    parts.every((words) => closingClause(words, CLOSERS) || onlyPhrases(words, 0, SIGN_OFFS)) &&
+    parts.every((words) => closingClause(words, closers) || onlyPhrases(words, 0, SIGN_OFFS)) &&
     !farewellRisk(text)
   );
 }
@@ -226,15 +253,40 @@ export const LEAVING =
   /\bi (?:should|need to|have to|gotta|better) (?:probably |really |just )?(?:go|get going|head (?:out|off)|let you go|get back|run|hop off)(?=\s*(?:$|[.,!?;:]|(?:now|soon|right now|for now|in a (?:bit|minute|sec|second|few))\b))/i;
 
 /** They are ending the call: a goodbye on its own (callerSaysGoodbye), or leaving. */
-export function leavingNow(said: string): boolean {
-  return callerSaysGoodbye(said) || LEAVING.test(said);
+export function leavingNow(said: string, env: Env = process.env): boolean {
+  return callerSaysGoodbye(said, env) || LEAVING.test(said);
 }
 
 const FERNI_GOODBYE =
   /\b(?:bye|goodbye|good ?night|take care|talk (?:to you )?(?:soon|later|tomorrow)|see you (?:soon|later|tomorrow|next time|then|around)|catch you later|have (?:a|an) (?:good|great|nice|lovely|wonderful|fun) (?:one|night|day|evening|weekend|time|dinner|trip)|go (?:enjoy|have fun))\b/i;
 
+/**
+ * GOODBYE_WORDS_WIDE: Ferni's sign-offs FERNI_GOODBYE missed. A bare "later"
+ * counts only as a whole sentence ("Later, Seth!"), never "I'll remind you later".
+ */
+const FERNI_GOODBYE_WIDE =
+  /\b(?:see ya|sleep (?:well|tight)|sweet dreams|until next time|enjoy the rest of your (?:day|night|evening|weekend|afternoon|morning)|have (?:a|an) (?:good|great|nice|lovely|wonderful) (?:afternoon|morning|rest))\b|(?:^|[.!]\s+)(?:(?:okay|ok|alright)[,!]?\s+)?later\b(?:,?\s+[\p{L}'-]+)?\s*[.!]*$/iu;
+
 /** Ferni's reply says goodbye and doesn't end on a question. */
-export function ferniSaysGoodbye(text: string): boolean {
+export function ferniSaysGoodbye(text: string, env: Env = process.env): boolean {
   const t = text.trim();
-  return !t.endsWith('?') && FERNI_GOODBYE.test(t.slice(-MAX_FERNI_CHARS));
+  if (t.endsWith('?')) return false;
+  const tail = t.slice(-MAX_FERNI_CHARS);
+  return (
+    FERNI_GOODBYE.test(tail) || (flagOn('GOODBYE_WORDS_WIDE', env) && FERNI_GOODBYE_WIDE.test(tail))
+  );
+}
+
+/**
+ * GOODBYE_WORDS_WIDE: Ferni said goodbye, then tacked a question on ("Talk soon!
+ * Want a reminder tomorrow?"). Only a reply whose earlier sentences hold the goodbye
+ * and whose last sentence is the question. The farewell watcher takes it only after
+ * the caller's own goodbye: their answer, if they give one, carries the call on.
+ */
+export function ferniGoodbyeThenQuestion(text: string, env: Env = process.env): boolean {
+  const t = text.trim();
+  if (!flagOn('GOODBYE_WORDS_WIDE', env) || !t.endsWith('?')) return false;
+  const cut = t.slice(0, -1).search(/[.!?][^.!?]*$/);
+  if (cut < 0) return false;
+  return ferniSaysGoodbye(t.slice(0, cut + 1), env);
 }

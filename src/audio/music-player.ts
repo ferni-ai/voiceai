@@ -275,6 +275,11 @@ export function getMusicPlayer(): CallMusicPlayer {
   return musicPlayerInstance;
 }
 
+/** The music player singleton if one exists; unlike getMusicPlayer, never creates one. */
+export function peekMusicPlayer(): CallMusicPlayer | null {
+  return musicPlayerInstance;
+}
+
 export async function resetMusicPlayer(ownerSessionId?: string): Promise<void> {
   if (musicPlayerInstance && !isMusicPlayerOwnedBy(ownerSessionId)) {
     log.info(

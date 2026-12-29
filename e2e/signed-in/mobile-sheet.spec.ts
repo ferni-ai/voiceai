@@ -34,6 +34,8 @@ for (const action of ACTIONS) {
     await page.locator('.mobile-menu-trigger').click();
     const row = page.locator(`.mobile-bottom-sheet__action[data-action="${action}"]`);
     await expect(row).toBeVisible();
+    // The sheet fades in: until it counts as shown, the walk would take it for the panel it opens
+    await expect.poll(() => shownDialogs(page), { message: 'the sheet is up' }).not.toEqual([]);
     const before = await shownDialogs(page);
     await row.click();
 
@@ -54,7 +56,10 @@ for (const action of ACTIONS) {
 
     await page.keyboard.press('Escape');
     await expect
-      .poll(() => isGone(page, id), { message: `${action} did not close on Escape`, timeout: 5_000 })
+      .poll(() => isGone(page, id), {
+        message: `${action} did not close on Escape`,
+        timeout: 5_000,
+      })
       .toBe(true);
     expect(problems.take(), `${action} raised problems`).toEqual([]);
   });

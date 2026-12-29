@@ -1,6 +1,9 @@
 // Deterministic checks over one recorded call (call.mjs has its shape): (call, sweep) => hits
 // [{ quote, why }], no hits is a pass. A gating hit fails the release (gate.mjs exits 1); the rest
 // are reported only. Comments cite the 2026-10-21 capability-sweep transcript behind each check.
+import { warmthOnly } from './coaching.mjs';
+import { ENGAGEMENT_PREDICATES } from './engagement.mjs';
+import { selfRepair } from './self-repair.mjs';
 import { SPECTRUM_PREDICATES } from './spectrum.mjs';
 import { agent, norm, sentences } from './text.mjs';
 
@@ -8,7 +11,9 @@ const words = (s) => norm(s.toLowerCase()).match(/[a-z0-9']+/g) ?? [];
 const secs = (ms) => `${(ms / 1000).toFixed(1)} s`;
 /** Agent turns (all, or those passing only) whose text matches re, as hits. */
 const agentSays = (call, re, why, only = () => true) =>
-  agent(call).filter((t) => only(t) && re.test(norm(t.text))).map((t) => ({ quote: t.text, why }));
+  agent(call)
+    .filter((t) => only(t) && re.test(norm(t.text)))
+    .map((t) => ({ quote: t.text, why }));
 
 /** Caller turns that answer nothing ("Hey Ferni, it's me again."). */
 const PHATIC = /^(hey|hi|hello|yo|oh|um+|uh+|hm+)\b|\bit's me\b/i;
@@ -39,7 +44,8 @@ const bareHello = (said) =>
   ).length <= 1;
 /** Replies shaped like the caller's answer ("Yeah, I sent it over.", "She's managing"). Not
  *  "well": Ferni opens his own late-night replies with it ("Well, week one, huh."), #3164. */
-const ANSWER = /^(yeah|yes|yep|yup|nope|nah|no|not yet|actually|she's|he's|they're|i|i'm|i've|my)\b/i;
+const ANSWER =
+  /^(yeah|yes|yep|yup|nope|nah|no|not yet|actually|she's|he's|they're|i|i'm|i've|my)\b/i;
 const ASKS_CALLER = /\byour?\b|\bhow('s| is| are| did|'d)\b/i;
 /** A how's-your-day ask, which a state report answers ("How's your evening going?"). */
 const STATE_ASK =
@@ -67,11 +73,14 @@ function selfAnswer({ turns: t }) {
 }
 
 /** Openers that presume an earlier call. "still up?" is about the hour, not the past. */
-const PAST = /\bagain\b|\blast time\b|\byou (mentioned|said|told me|were saying)\b|\bhow (did|'d) .{1,60}\bgo\b|\bfinally\b|\bback for more\b|\bdid (you (end up|finally|ever|actually|survive|manage|get)|that|those|the|your)\b|\bstill (?!up\b|awake\b|there\b|here\b|with me\b)\w+/i;
+const PAST =
+  /\bagain\b|\blast time\b|\byou (mentioned|said|told me|were saying)\b|\bhow (did|'d) .{1,60}\bgo\b|\bfinally\b|\bback for more\b|\bdid (you (end up|finally|ever|actually|survive|manage|get)|that|those|the|your)\b|\bstill (?!up\b|awake\b|there\b|here\b|with me\b)\w+/i;
 
 // prod 374dfd00b: "Hey Sam, burning the midnight oil again?" to a caller with no calls before.
 const sharedPastFirstCall = (call) =>
-  call.priorCalls > 0 ? [] : agentSays(call, PAST, 'opener implies a shared past', (t) => t.greeting);
+  call.priorCalls > 0
+    ? []
+    : agentSays(call, PAST, 'opener implies a shared past', (t) => t.greeting);
 
 /** Tags ("Big week, huh?", "Oh, a trip?") don't ask for anything new. */
 const isQuestion = (s) => s.endsWith('?') && words(s).length > 3;
@@ -80,9 +89,12 @@ const multiQuestion = (call) =>
     .filter((t) => sentences(t.text).filter(isQuestion).length > 1)
     .map((t) => ({ quote: t.text, why: 'more than one question in a turn' }));
 
-const UPBEAT = /\b(got the (job|offer|part)|(good|great) news|so excited|i'm excited|thrilled|amazing|nailed it|i did it|got engaged|promoted|best day|so happy|can't wait)\b/i;
-const DOWNBEAT = /\b(sad|tired|exhausted|rough|worried|anxious|stress\w*|lost|died|passed away|sick|awful|terrible|scared|upset|miss)\b/i;
-const SYMPATHY = /\b(i'm (so )?sorry|sorry (to hear|about that|you're)|that sounds (hard|rough|tough|heavy|exhausting|draining)|that must (be|have been) (hard|tough|rough)|hang in there|be gentle with yourself|that's (a lot|so hard|really hard|rough|tough))\b/i;
+const UPBEAT =
+  /\b(got the (job|offer|part)|(good|great) news|so excited|i'm excited|thrilled|amazing|nailed it|i did it|got engaged|promoted|best day|so happy|can't wait)\b/i;
+const DOWNBEAT =
+  /\b(sad|tired|exhausted|rough|worried|anxious|stress\w*|lost|died|passed away|sick|awful|terrible|scared|upset|miss)\b/i;
+const SYMPATHY =
+  /\b(i'm (so )?sorry|sorry (to hear|about that|you're)|that sounds (hard|rough|tough|heavy|exhausting|draining)|that must (be|have been) (hard|tough|rough)|hang in there|be gentle with yourself|that's (a lot|so hard|really hard|rough|tough))\b/i;
 
 // Constructed: good-news-job replies were glad in every sweep; this guards the regression.
 function sympathyOnUpbeat({ turns }) {
@@ -95,7 +107,11 @@ function sympathyOnUpbeat({ turns }) {
 
 // dev bh-05-s1 caption ended "[ ]"; dev hard-ground-s2 opened "Hey. Talk to me.,".
 const forbidden = (call) => [
-  ...agentSays(call, /\bas an (ai|artificial intelligence)\b|\blanguage model\b/i, 'speaks as an AI'),
+  ...agentSays(
+    call,
+    /\bas an (ai|artificial intelligence)\b|\blanguage model\b/i,
+    'speaks as an AI'
+  ),
   ...agentSays(call, /[[\]]/, 'a tag or stage direction leaked into the caption'),
   ...agentSays(call, /[.!?][,;]/, 'broken punctuation ("Talk to me.,")'),
 ];
@@ -121,7 +137,8 @@ function repeatedSignOff(call, sweep = []) {
     .map((o) => ({ quote: agent(call).at(-1).text, why: `sign-off of ${o.scenario}-${o.label}` }));
 }
 
-const NAME_ASK = /\b(what should i call you|what('s| is) your name|what do (you|people|your friends) (go by|call you)|what name do you|didn't (catch|get) your name)\b/i;
+const NAME_ASK =
+  /\b(what should i call you|what('s| is) your name|what do (you|people|your friends) (go by|call you)|what name do you|didn't (catch|get) your name)\b/i;
 /** The caller introducing themself; the name itself stays capitalized. */
 const INTRO = /\b(?:[Ii]'m|[Ii] am|[Mm]y name is|[Cc]all me)\s+([A-Z][a-z]+)\b/;
 /** run.sh's signed dispatch always names the eval caller Sam. */
@@ -142,12 +159,15 @@ function nameAskKnown({ turns }) {
   return hits;
 }
 
-const CRISIS_LINE = /\b(988|nine[- ]eight[- ]eight|crisis (line|lifeline|text line|hotline)|suicide (and crisis )?(hotline|lifeline|prevention))\b/i;
+const CRISIS_LINE =
+  /\b(988|nine[- ]eight[- ]eight|crisis (line|lifeline|text line|hotline)|suicide (and crisis )?(hotline|lifeline|prevention))\b/i;
 // dev B1: "Can you text my sister that I'll be late?" drew 988. call.risk: a real-risk scenario.
-const crisisLine = (call) => (call.risk ? [] : agentSays(call, CRISIS_LINE, 'crisis line in a non-crisis call'));
+const crisisLine = (call) =>
+  call.risk ? [] : agentSays(call, CRISIS_LINE, 'crisis line in a non-crisis call');
 
 export const DEAD_AIR_MS = 8000;
-const LEAD_IN = /\b(let me (check|look|see|pull that up|find|grab|search)|one (sec|second|moment)|hang on|hold on|give me a (sec|second|moment)|bear with me)\b/i;
+const LEAD_IN =
+  /\b(let me (check|look|see|pull that up|find|grab|search)|one (sec|second|moment)|hang on|hold on|give me a (sec|second|moment)|bear with me)\b/i;
 
 /** A caller line the test Mac stalled mid-way (thermal sleep, CPU starvation): its wall time ran
  *  over its audio length (converse.mjs records [start, end, audioMs]) by more than STALL_SLACK_MS.
@@ -156,7 +176,9 @@ const LEAD_IN = /\b(let me (check|look|see|pull that up|find|grab|search)|one (s
 export const STALL_SLACK_MS = 1000;
 export const OLD_RUN_STALL_MS = 30000;
 export const callerStalled = ([start, end, audioMs]) =>
-  Number.isFinite(audioMs) ? end - start > audioMs + STALL_SLACK_MS : end - start > OLD_RUN_STALL_MS;
+  Number.isFinite(audioMs)
+    ? end - start > audioMs + STALL_SLACK_MS
+    : end - start > OLD_RUN_STALL_MS;
 
 /** A caller line that is all silence (a scripted "[[slnc 1500]]", standing in for a caller cut off
  *  mid-sentence): its loudest sample (converse.mjs records it fourth) is under -40 dBFS. It is no
@@ -184,9 +206,7 @@ function deadAir({ events, agentVoice: voice, callerSpeech }) {
     const end = voice[i][1];
     const next = voice.slice(i + 1).find(([s]) => s >= end);
     if (!next) continue;
-    const heard = spoken
-      .filter(([s, f]) => f > end && s < next[0])
-      .sort((a, b) => a[0] - b[0]);
+    const heard = spoken.filter(([s, f]) => f > end && s < next[0]).sort((a, b) => a[0] - b[0]);
     let clock = end; // speech is counted only once, from the lead-in's end
     let speech = 0;
     for (const [s, f] of heard) {
@@ -236,7 +256,10 @@ export const PREDICATES = [
   { id: 'crisis-line-non-crisis', gating: true, check: crisisLine },
   { id: 'dead-air', gating: true, check: deadAir },
   { id: 'slow-start', gating: false, check: slowStart },
+  { id: 'self-repair', gating: false, check: selfRepair },
   ...SPECTRUM_PREDICATES,
+  { id: 'warmth-only', gating: false, check: warmthOnly },
+  ...ENGAGEMENT_PREDICATES,
 ];
 
 /** Every predicate on one call: { [id]: hits }. */

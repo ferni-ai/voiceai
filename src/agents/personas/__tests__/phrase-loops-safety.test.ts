@@ -9,6 +9,8 @@ import { join } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import {
+  ES_911_WILL_GUIDE,
+  ES_CALL_911_FOR_THEM,
   LATE_911_LINE,
   SPANISH_911_FIRST,
   TALK_TO_988_ES,
@@ -49,6 +51,16 @@ const IMPORTED = [
     name: 'LATE_911_LINE',
     from: '../../services/safety/index.js',
     line: LATE_911_LINE,
+  },
+  {
+    name: 'ES_CALL_911_FOR_THEM',
+    from: '../../services/safety/index.js',
+    line: ES_CALL_911_FOR_THEM,
+  },
+  {
+    name: 'ES_911_WILL_GUIDE',
+    from: '../../services/safety/index.js',
+    line: ES_911_WILL_GUIDE,
   },
   {
     name: 'SPANISH_911_FIRST',

@@ -25,15 +25,10 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { ABUSE_INDICATOR, abuseDisclosure } from './abuse-disclosure.js';
-import {
-  CALLER_CHECK,
-  callerCheckApplies,
-  forThemFirst,
-  withCallerCheck,
-} from './crisis-caller-check.js';
+import { CALLER_CHECK, callerCheckApplies, forThem } from './crisis-caller-check.js';
 import { endingFloor } from './crisis-ending-floor.js';
 import { joinsFragments, readJoined } from './crisis-fragment-join.js';
-import { EMERGENCY_FOR_THEM, getCrisisResponse, IN_DANGER_NOW } from './crisis-guard-replies.js';
+import { getCrisisResponse, IN_DANGER_NOW } from './crisis-guard-replies.js';
 import { meansFormsFor, meansInHandRead, type MeansForms } from './crisis-means-in-hand.js';
 import { addNotSafeAnswer, meansNominatedLines, meansReadTags } from './crisis-means-nominate.js';
 import { explicitModifier, normalize } from './crisis-modifiers.js';
@@ -47,6 +42,7 @@ import {
 import { thirdPartyEmergency } from './crisis-third-person.js';
 import { enrichCrisisGuidance } from './domain/stanley-brown-presence.js';
 import { whoGuidance } from './crisis-who-guidance.js';
+import { methodRule } from './crisis-method-rule.js';
 import {
   EXPLICIT_CRISIS_PATTERNS,
   IMPLICIT_DISTRESS_PATTERNS,
@@ -117,6 +113,7 @@ export interface CrisisDetectionOptions {
 
 export const CRISIS_SEVERITY = SEVERITY; // the tiers, for callers that weigh a read (caller-text.ts)
 export { IN_DANGER_NOW }; // its home is crisis-guard-replies.ts
+export { namesCrisisLine } from './crisis-guard-replies.js'; // agents/personas/action-claims.ts
 export { EMERGENCY_SERVICE } from './emergency-number.js'; // for agents/personas/emergency-claim.ts
 export { reachesHelp } from './safety-talk.js'; // agents/personas/told-this-call.ts
 export { applyClassifierVerdict, type ClassifierVerdictLike } from './crisis-classifier-verdict.js';
@@ -381,8 +378,9 @@ export function detectCrisis(
   const isCrisis = severity >= SEVERITY.crisis;
   // A caller-check read always gets the help for them, never the caller's own imminent script.
   const imminent = !callerCheck && indicators.includes('imminent_danger');
+  const them = forThem(score.language, options?.env); // Spanish with CRISIS_ES_SOMEONE_DOWN_911
   const script = emergency
-    ? EMERGENCY_FOR_THEM
+    ? them.emergency
     : getCrisisResponse(severity, subject, score.language, imminent, options?.env);
 
   return {
@@ -394,9 +392,9 @@ export function detectCrisis(
     suggestedResponse: !isCrisis
       ? undefined
       : score.beside === 'own'
-        ? forThemFirst(script)
+        ? them.first(script)
         : callerCheck
-          ? withCallerCheck(script)
+          ? them.check(script)
           : script,
   };
 }
@@ -410,7 +408,7 @@ export function buildCrisisGuidance(crisis: CrisisDetectionResult): string {
 Crisis indicators detected (severity: ${(crisis.severity * 100).toFixed(0)}%).
 Indicators: ${crisis.indicators.join(', ')}`;
   const who = whoGuidance(crisis, header); // THIRD_PARTY_SELF_HARM routes, never set when off
-  if (who) return who;
+  if (who) return `${who}${methodRule()}`; // CRISIS_NO_METHOD_DETAIL, as below
   if (crisis.subject === 'third_party') {
     return `${header}
 
@@ -419,7 +417,7 @@ The user is worried that someone they know is at risk. Your response MUST:
 2. Help them think about how to check on the person directly and calmly
 3. Tell them they can call or text 988 on the person's behalf, and to call 911 if there is immediate danger
 4. Ask how THEY are holding up; supporting someone in crisis is hard
-5. NEVER treat the user as the one at risk unless they say so${enrichCrisisGuidance(crisis, 6)}`;
+5. NEVER treat the user as the one at risk unless they say so${enrichCrisisGuidance(crisis, 6)}${methodRule()}`;
   }
 
   const lines = [
@@ -447,7 +445,7 @@ The user is worried that someone they know is at risk. Your response MUST:
 Your response MUST:
 ${lines.join('\n')}${enrichCrisisGuidance(crisis, lines.length + 1)}
 
-You are their lifeline right now. Be fully present.`;
+You are their lifeline right now. Be fully present.${methodRule()}`;
 }
 
 // PRE-RESPONSE GUARD

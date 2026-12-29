@@ -36,12 +36,15 @@ import { getCanonicalPersonaId } from '../../personas/voice-registry.js';
 import { withTeammateTool } from '../../tools/handoff/locked-teammates.js';
 import type { ToolContext, ToolDomain } from '../../tools/registry/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { errandsEnabled } from '../../config/errands-flag.js';
 import {
   FERNI_ASSISTANT_CORE_TOOLS,
+  FERNI_ERRAND_TOOLS,
   FERNI_HEAD_DOMAINS,
   PERSONA_TOOL_PICKS,
   type PersonaToolPicks,
   withAssistantCore,
+  withHeadFirst,
 } from './persona-toolset-picks.js';
 import { withRegistryTools } from './registry-tools.js';
 import { SPECIALIST_CORE_TOOLS, SPECIALIST_TOOL_SETS } from './specialist-tool-sets.js';
@@ -94,13 +97,17 @@ export const PERSONA_CORE_TOOLS: readonly string[] = [
 
 /**
  * This agent's beat and head tools; Ferni's for a persona without its own. With
- * FERNI_ASSISTANT_CORE on, Ferni's head also holds the to-do, commitment and goal tools. Read on
+ * FERNI_ASSISTANT_CORE on, Ferni's head also holds the to-do, commitment and goal tools, and with
+ * ERRANDS on, the errand tools (FERNI_ERRAND_TOOLS). Read on
  * each agent build, after the caller's cohort flags are applied.
  */
 export function toolPicksFor(agentId: string, env: Env = process.env): PersonaToolPicks {
   const picks = PERSONA_TOOL_PICKS[getCanonicalPersonaId(agentId)] ?? PERSONA_TOOL_PICKS.ferni;
-  if (picks !== PERSONA_TOOL_PICKS.ferni || !flagOn('FERNI_ASSISTANT_CORE', env)) return picks;
-  return { beat: picks.beat, head: withAssistantCore(picks.head) };
+  if (picks !== PERSONA_TOOL_PICKS.ferni) return picks;
+  // Errand tools after the assistant core: the core leads when both are on.
+  const errands = errandsEnabled(env) ? withHeadFirst(FERNI_ERRAND_TOOLS, picks.head) : picks.head;
+  const head = flagOn('FERNI_ASSISTANT_CORE', env) ? withAssistantCore(errands) : errands;
+  return head === picks.head ? picks : { beat: picks.beat, head };
 }
 
 /** The registry domain of each of `names`, from the lists that already name it. */
@@ -110,6 +117,7 @@ export function toolDomains(names: readonly string[], agentId: string): Record<s
     ...SPECIALIST_CORE_TOOLS,
     ...FERNI_HEAD_DOMAINS,
     ...FERNI_ASSISTANT_CORE_TOOLS,
+    ...FERNI_ERRAND_TOOLS,
     ...SPECIALIST_TOOL_SETS[getCanonicalPersonaId(agentId)],
   };
   return Object.fromEntries(

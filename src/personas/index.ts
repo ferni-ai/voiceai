@@ -493,3 +493,6 @@ export default {
   initializeFromBundles,
   getAsync: getPersonaAsync,
 };
+
+// How a teammate talks, for a line the director writes in their voice (PERSONA_DIRECTOR_VOICE)
+export { voicePrint } from './voice-print.js';

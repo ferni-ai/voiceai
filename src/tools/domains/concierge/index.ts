@@ -37,6 +37,10 @@ import type { ToolContext, ToolDefinition, Tool } from '../../registry/types.js'
 
 import { registerNotifier } from '../../../services/concierge/index.js';
 import { placeConciergeBusinessCall } from '../../../services/concierge/outreach/live-call-bridge.js';
+import { errandsEnabled } from '../../../config/errands-flag.js';
+import { errandToolDefinitions, startErrandFromCall } from './errand-tools.js';
+
+export { registerErrandPorts } from './errand-tools.js';
 
 // Superhuman calendar prep service
 import { buildCalendarPrepContext } from '../../../services/superhuman/calendar-prep-coaching.js';
@@ -142,6 +146,17 @@ const makeRestaurantReservationDef: ToolDefinition = {
           .describe('Restaurant phone number (when live calling is enabled)'),
       }),
       execute: async (args, opts) => {
+        if (errandsEnabled()) {
+          const when = `${args.date}${args.time ? ` around ${args.time}` : ''}`;
+          return startErrandFromCall(ctx, opts, {
+            domain: 'restaurant',
+            goal: `Book a table for ${args.partySize} on ${when}`,
+            location: args.location,
+            keyword: args.restaurantName ?? args.cuisine,
+            partySize: args.partySize,
+            prefs: [...(args.dietaryRestrictions ?? []), ...(args.occasion ? [args.occasion] : [])],
+          });
+        }
         if (flagOn('CONCIERGE_LIVE_CALLS')) {
           const name = args.restaurantName || `${args.cuisine ?? 'Restaurant'} in ${args.location}`;
           const res = await placeConciergeBusinessCall({
@@ -200,6 +215,18 @@ const scheduleAppointmentDef: ToolDefinition = {
           .describe('Office phone number (when live calling is enabled)'),
       }),
       execute: async (args, opts) => {
+        if (errandsEnabled()) {
+          return startErrandFromCall(ctx, opts, {
+            domain: 'healthcare',
+            goal: `Schedule a ${args.urgency ?? 'routine'} ${args.providerType} appointment${args.reason ? ` for ${args.reason}` : ''}`,
+            location: args.location,
+            keyword: args.providerType,
+            prefs: [
+              ...(args.insuranceProvider ? [`insurance: ${args.insuranceProvider}`] : []),
+              ...(args.preferredTime && args.preferredTime !== 'any' ? [args.preferredTime] : []),
+            ],
+          });
+        }
         if (flagOn('CONCIERGE_LIVE_CALLS')) {
           const res = await placeConciergeBusinessCall({
             userId: ctx.userId,
@@ -250,6 +277,15 @@ const getServiceQuotesDef: ToolDefinition = {
           .describe('Provider phone number (when live calling is enabled)'),
       }),
       execute: async (args, opts) => {
+        if (errandsEnabled()) {
+          return startErrandFromCall(ctx, opts, {
+            domain: 'local_service',
+            goal: `Get a quote for ${args.serviceType}: ${args.description}`,
+            location: args.location,
+            keyword: args.serviceType,
+            prefs: args.preferredDate ? [`date: ${args.preferredDate}`] : [],
+          });
+        }
         if (flagOn('CONCIERGE_LIVE_CALLS')) {
           const res = await placeConciergeBusinessCall({
             userId: ctx.userId,
@@ -421,6 +457,7 @@ const conciergeTools: ToolDefinition[] = [
   scheduleAppointmentDef,
   getServiceQuotesDef,
   checkConciergeStatusDef,
+  ...errandToolDefinitions(),
   // Calendar prep concierge
   prepareForUpcomingEventDef,
   proactiveConciergeCheckInDef,

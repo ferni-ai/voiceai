@@ -9,6 +9,7 @@
  */
 
 import 'dotenv/config';
+import { labelGenAIClient } from './lib/gemini-billing-labels.mjs';
 
 async function diagnose() {
   console.log('🔍 Gemini Live API Diagnostic');
@@ -46,11 +47,11 @@ async function diagnose() {
     let client: InstanceType<typeof GoogleGenAI>;
     if (useVertexAI) {
       console.log('   Creating Vertex AI client...');
-      client = new GoogleGenAI({
+      client = labelGenAIClient(new GoogleGenAI({
         vertexai: true,
         project: projectId,
         location,
-      });
+      }));
     } else {
       console.log('   Creating Gemini API client...');
       // live.connect is a v1beta API on the key path.

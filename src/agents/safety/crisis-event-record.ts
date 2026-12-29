@@ -9,6 +9,8 @@
  * - Not for a non-member id (nobody could delete or export it) nor a MINOR_CARE-held caller
  *   (nothing personal is kept). A try-first visitor still gets it (careHeld): it holds no
  *   words. The script is spoken either way. shadow: logged only.
+ * - CRISIS_REFERRAL_COUNT (off) counts every replace, members or not, in a tally with no ids
+ *   (services/safety/crisis-referral-count.ts).
  *
  * @module agents/safety/crisis-event-record
  */
@@ -77,6 +79,7 @@ export function recordCrisisOnCall(
   if (action !== 'replace') return;
   const run = (): void => {
     try {
+      countReferral(idsOf(session).sessionId);
       recordOnce(session, reader, kind);
     } catch {
       log.warn({ reader }, 'Crisis event check failed, not recorded');
@@ -106,6 +109,13 @@ function recordOnce(session: unknown, reader: CrisisReader, kind?: CrisisEventKi
     .then(async ({ recordCrisisEvent }) => recordCrisisEvent({ ...event, resourcesProvided: true }))
     // recordCrisisEvent never throws; this is the module failing to load
     .catch(() => log.warn(at, 'Crisis event not recorded: safety module unavailable'));
+}
+
+/** CRISIS_REFERRAL_COUNT: a replace counts as a referral. The count never throws. */
+function countReferral(call: string | undefined): void {
+  import('../../services/safety/index.js')
+    .then(async ({ countVoiceReferral }) => countVoiceReferral(call))
+    .catch(() => log.warn({}, 'Crisis referral not counted: module unavailable'));
 }
 
 /** For tests. */

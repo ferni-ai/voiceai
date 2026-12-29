@@ -8,7 +8,7 @@ import twilio from 'twilio';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { isSignedByTwilio, twilioSignedUrl } from '../twilio-callback-signature.js';
-import { twilioCallbackOrigins } from '../../services/outreach/webhooks/twilio-callback-url.js';
+import { twilioCallbackOrigins } from '../../services/external-apis/twilio-callback-url.js';
 
 const TOKEN = 'fictional-twilio-auth-token';
 const FORM = { CallSid: 'CA1', CallStatus: 'completed' };
