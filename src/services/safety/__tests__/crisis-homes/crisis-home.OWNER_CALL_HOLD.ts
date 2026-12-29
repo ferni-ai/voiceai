@@ -1,11 +1,11 @@
 import type { MemoryOnlyRow } from './crisis-home-row.js';
 
 /**
- * Crisis-lane flags that act only on calls and rings Ferni starts to the owner's own number. They
+ * Crisis-lane flags that act only on calls, rings and outreach Ferni starts to the owner. They
  * never change a reply, add no prompt text and keep nothing. This home is open only to flags whose
- * named rows prove that inside the quiet window after a crisis the call or ring does not go out,
- * that the same call with no crisis does, and that what is returned and logged holds no crisis
- * word, level, reason or session.
+ * named rows prove that inside the quiet window after a crisis the call, ring or outreach does not
+ * go out, that the same one with no crisis does, and that what is returned and logged holds no
+ * crisis word, level, reason or session.
  *
  * The census (crisis-all-flags-never-lower.test.ts) checks only that each named file exists and
  * holds each title as an it() or test() call. What a row asserts is a reviewer's check.
@@ -34,6 +34,17 @@ export const OWNER_CALL_HOLD: Readonly<Record<string, readonly MemoryOnlyRow[]>>
         'on: a persona-voice call to the owner inside the window is refused',
         'on: a conversational call to the owner inside the window is refused',
         'on: a quiet-only record 2 days old holds the ring',
+      ],
+    },
+  ],
+  // The shared outreach trigger publisher (services/outreach/outreach-crisis-quiet.ts).
+  CRISIS_QUIET_HOLDS_OUTREACH: [
+    {
+      file: 'src/services/outreach/__tests__/outreach-crisis-quiet.test.ts',
+      rows: [
+        'on: a trigger in the quiet time is not published',
+        'on: a trigger outside the quiet time is published',
+        'on: the returned error and every log line hold no crisis word, level or session',
       ],
     },
   ],
