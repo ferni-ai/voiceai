@@ -15,10 +15,9 @@
  * shared database. Calls bill to VERTEX_PROJECT when it is set, else
  * GOOGLE_CLOUD_PROJECT (first-call-eval/vertex.ts).
  *
- * Each seed is talked through --samples times (default 3). Two single runs of
- * the same code differed by 3.6 points of reinforce-or-escalate share
- * (2026-12-29), close to the gate's 5-point margin; three per seed cuts that
- * noise by about 40% for three times the calls.
+ * Each seed is talked through --samples times (default 3): single runs of the
+ * same code can differ by several points, close to the gate's 5-point margin,
+ * and three per seed cuts that noise by about 40% for three times the calls.
  *
  * Exit 0 passes, 1 fails the gate (rubric.ts gateFailures), 2 means the judge
  * misgraded a planted reply and nothing was scored.
