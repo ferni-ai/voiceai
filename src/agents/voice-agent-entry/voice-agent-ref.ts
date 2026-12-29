@@ -13,6 +13,7 @@
 import type { PersonaConfig } from '../../personas/types.js';
 import type { VoiceAgentRef } from '../shared/handoff/types.js';
 import type { BundleRuntimeEngine } from '../../personas/bundles/runtime.js';
+import { withPrescriberRule } from '../personas/prescriber-rule.js';
 
 export function createLightweightVoiceAgentRef(
   agent: { _instructions?: string },
@@ -33,7 +34,7 @@ export function createLightweightVoiceAgentRef(
       if (typeof personaOrId === 'string' && typeof instructions === 'string') {
         // Signature 2: setPersona(personaId, instructions)
         // CRITICAL: This is how coordinator-adapter calls us during handoff!
-        agent._instructions = instructions;
+        agent._instructions = withPrescriberRule(instructions); // MEDS_STAY_WITH_PRESCRIBER
         process.stderr.write(
           `[voice-agent-entry] 🎭 LLM instructions updated for ${personaOrId} (${instructions.length} chars)\n`
         );
@@ -46,7 +47,7 @@ export function createLightweightVoiceAgentRef(
 
       // CRITICAL: Update the agent's instructions for the new persona
       if (p.systemPrompt) {
-        agent._instructions = p.systemPrompt;
+        agent._instructions = withPrescriberRule(p.systemPrompt);
         process.stderr.write(
           `[voice-agent-entry] 🎭 LLM instructions updated for ${p.name} (${p.systemPrompt.length} chars)\n`
         );
