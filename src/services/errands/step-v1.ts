@@ -149,7 +149,11 @@ function onConfirmed(d: Draft, s: Extract<Signal, { type: 'owner_confirmed' }>):
   const recorded = confirmedBy ? { ...action, confirmedBy } : action;
   set(d, { approvals: [...d.e.approvals, recorded], step: describeApproval(action) });
   const [placeId] = action.placeIds;
-  if (action.verb === 'call' || action.verb === 'book') {
+  const kept = action.verb === 'book' ? standingBooking(d, placeId) : undefined;
+  if (kept) {
+    const { reason: _stands, ...o } = d.e.outcome ?? { placeId };
+    booked(d, kept, { ...o, status: 'booked' });
+  } else if (action.verb === 'call' || action.verb === 'book') {
     for (const id of action.placeIds) dial(d, id, action);
   } else if (action.verb === 'text') {
     if (!outward(d, { kind: 'text', placeId, approval: action }, `text:${placeId}`)) return;
@@ -219,6 +223,15 @@ function bookedOnAsk(d: Draft, c: Candidate, o: Omit<Outcome, 'status'>): void {
   const notice = { kind: 'notify_owner', about: 'late_booking', placeId, phone } as const;
   emit(d, { ...notice, ...slot }, `notify:late_booking:${placeId}`);
   ask(d, approval('book', placeId), `${c.name} booked it anyway: keep it, or cancel it yourself?`);
+}
+
+/** The place's own booking, kept as it stands: it has proof and fits the window, so no call back. */
+function standingBooking(d: Draft, placeId: string): Candidate | undefined {
+  const o = d.e.outcome;
+  if (o?.reason !== STANDS || o.placeId !== placeId) return undefined;
+  const proven = Boolean(o.confirmation) || o.readBack === true;
+  if (!proven || !inWindow(o.when, d.e.constraints.window)) return undefined;
+  return cand(d.e, placeId);
 }
 
 /**
