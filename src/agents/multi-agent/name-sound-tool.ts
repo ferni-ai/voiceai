@@ -29,7 +29,7 @@ import { hasGuests } from '../personas/room-guests.js';
 
 const log = createLogger({ module: 'NameSoundTool' });
 
-export const REMEMBER_HOW_TO_SAY_NAME = 'rememberHowToSayName';
+const REMEMBER_HOW_TO_SAY_NAME = 'rememberHowToSayName';
 
 interface Call {
   userData: unknown;
@@ -53,7 +53,7 @@ const SAY: Record<Outcome, string> = {
 };
 
 /** Saves how the owner says a name, or says why it wasn't saved. Never throws. */
-export async function rememberNameSound(
+async function rememberNameSound(
   input: { name: string; soundsLike: string; theySaidYes: boolean },
   call: Call,
   store: NameSoundStore | undefined,
