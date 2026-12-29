@@ -123,12 +123,3 @@ jobs:
           prerelease: ${{ contains(steps.version.outputs.version, '-') }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Notify Slack
-        run: |
-          curl -X POST "${{ secrets.SLACK_WEBHOOK_URL }}" \
-            -H 'Content-type: application/json' \
-            --data '{
-              "text": "🚀 *Release ${{ steps.version.outputs.version }}* published!\n\n<https://github.com/${{ github.repository }}/releases/tag/${{ steps.version.outputs.version }}|View Release Notes>"
-            }'
-        continue-on-error: true

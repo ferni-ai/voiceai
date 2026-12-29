@@ -897,30 +897,3 @@ jobs:
             echo "| Landing | https://ferni.ai | ✅ Healthy |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # ============================================================================
-  # NOTIFY ON FAILURE
-  # ============================================================================
-  notify-failure:
-    name: Notify Failure
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    needs: [gate, deploy-app, deploy-landing]
-    if: failure()
-    steps:
-      - name: Send Slack notification
-        # The commit message is attacker-controlled text: read it from env and
-        # let jq build the JSON, never splice it into the script.
-        env:
-          COMMIT_MSG: ${{ github.event.head_commit.message }}
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          [ -n "$SLACK_WEBHOOK_URL" ] || exit 0
-          jq -n --arg msg "$COMMIT_MSG" --arg url "$RUN_URL" \
-            '{text: ("❌ Firebase deploy failed or rolled back: " + $msg + "\n\n🔗 <" + $url + "|View logs>")}' \
-            | curl -fsS -X POST "$SLACK_WEBHOOK_URL" \
-                -H 'Content-type: application/json' \
-                --data @-
-        continue-on-error: true

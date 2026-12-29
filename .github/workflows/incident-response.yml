@@ -82,23 +82,6 @@ jobs:
               ;;
           esac
 
-      - name: Create incident channel notification
-        run: |
-          SEVERITY="${{ inputs.severity }}"
-          if [ "$SEVERITY" == "critical" ]; then
-            EMOJI="🔴"
-          elif [ "$SEVERITY" == "high" ]; then
-            EMOJI="🟠"
-          else
-            EMOJI="🟡"
-          fi
-
-          curl -X POST "${{ secrets.SLACK_WEBHOOK_URL }}" \
-            -H 'Content-type: application/json' \
-            --data "{
-              \"text\": \"$EMOJI *INCIDENT: ${{ inputs.incident_type }}*\n\nService: \`${{ inputs.service }}\`\nSeverity: ${{ inputs.severity }}\nRunbook: <https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}|View Response>\n\n@oncall please acknowledge\"
-            }"
-
   respond:
     name: Execute Response
     needs: triage
@@ -333,25 +316,6 @@ jobs:
           fi
 
           echo "healthy=$ALL_HEALTHY" >> $GITHUB_OUTPUT
-
-      - name: Report resolution
-        run: |
-          HEALTHY="${{ steps.health.outputs.healthy }}"
-          ACTION="${{ needs.triage.outputs.action }}"
-
-          if [ "$HEALTHY" == "true" ]; then
-            STATUS="✅ RESOLVED"
-            COLOR="good"
-          else
-            STATUS="⚠️ NEEDS ATTENTION"
-            COLOR="warning"
-          fi
-
-          curl -X POST "${{ secrets.SLACK_WEBHOOK_URL }}" \
-            -H 'Content-type: application/json' \
-            --data "{
-              \"text\": \"$STATUS\n\nIncident: ${{ inputs.incident_type }}\nAction taken: $ACTION\nService: ${{ inputs.service }}\n\n<https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}|View Details>\"
-            }"
 
       - name: Summary
         run: |
