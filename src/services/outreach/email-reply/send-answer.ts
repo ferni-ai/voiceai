@@ -6,8 +6,7 @@
 import { getPersonaDisplayName } from '../../../personas/identity/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import type { OutgoingEmail } from '../../../types/email-sender.js';
-import { getEmailSender } from '../../email-transport/index.js';
-import { sendGatedAppEmail } from '../delivery/index.js';
+import { sendCrisisReplyEmail, sendGatedAppEmail } from '../delivery/index.js';
 import type { EmailReply } from './read-reply.js';
 import { privateReplyAddress } from './reply-address.js';
 import type { ReplyTokenOwner } from './reply-token-store.js';
@@ -46,8 +45,8 @@ export async function sendAnswer(
 }
 
 /**
- * Straight to the mail transport: the action gate refuses every send during a crisis or for
- * a caller held under 18, and this reply is for exactly them. Never under their own subject
+ * Past the action gate, which refuses every send during a crisis or for a caller held
+ * under 18: this reply is for exactly them. Never under their own subject
  * line, which shows on a lock screen. Throws when it did not go out, so it is tried again.
  */
 export async function sendCrisisReply(
@@ -57,7 +56,7 @@ export async function sendCrisisReply(
 ): Promise<void> {
   try {
     const email = await inThread(text, to, 'Re: Your email', owner);
-    const { ok, error } = await getEmailSender().send(email);
+    const { ok, error } = await sendCrisisReplyEmail(email);
     if (!ok) throw new Error(error ?? 'refused');
   } catch (error) {
     // Only the kind of error: a mail error can quote the address

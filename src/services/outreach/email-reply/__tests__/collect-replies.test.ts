@@ -20,7 +20,7 @@ const quietAfterCrisis = vi.hoisted(() => vi.fn());
 const recordQuietHold = vi.hoisted(() => vi.fn());
 const writeOutreachConsent = vi.hoisted(() => vi.fn());
 const sendGatedAppEmail = vi.hoisted(() => vi.fn());
-/** The mail transport itself, past the action gate. */
+/** sendCrisisReplyEmail: past the action gate. */
 const send = vi.hoisted(() => vi.fn());
 const logError = vi.hoisted(() => vi.fn());
 const keepTheirs = vi.fn();
@@ -44,8 +44,7 @@ vi.mock('../../outreach-consent.js', () => ({
 }));
 vi.mock('../../../conversation-thread/index.js', () => ({ emailThreadOf }));
 vi.mock('../answer-reply.js', () => ({ answerReply, screenReply }));
-vi.mock('../../delivery/index.js', () => ({ sendGatedAppEmail }));
-vi.mock('../../../email-transport/index.js', () => ({ getEmailSender: () => ({ send }) }));
+vi.mock('../../delivery/index.js', () => ({ sendGatedAppEmail, sendCrisisReplyEmail: send }));
 vi.mock('../reply-address.js', () => ({
   privateReplyAddress: async (to: string) => `private-for-${to}`,
 }));
