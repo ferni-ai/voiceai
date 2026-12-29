@@ -21,6 +21,11 @@ const publisher = vi.hoisted(() => ({
     triggerId: 't-1',
   })),
 }));
+const safety = vi.hoisted(() => ({
+  crisisQuietNow: vi.fn(async (): Promise<boolean> => false),
+}));
+vi.mock('../../safety/index.js', () => safety);
+vi.mock('../../../utils/firestore-utils.js', () => ({ getFirestoreDb: () => ({}) }));
 vi.mock('../../stores/productivity-store.js', () => ({ getProductivityStore: () => store }));
 vi.mock('../maya-habit-outreach.js', () => maya);
 vi.mock('../trigger-publisher.js', () => publisher);
@@ -80,6 +85,7 @@ async function rescue(
 afterEach(() => {
   vi.clearAllMocks();
   maya.checkSetbackRecoveryNeeded.mockResolvedValue([]);
+  safety.crisisQuietNow.mockResolvedValue(false);
 });
 
 describe('MISSED_DAY_RESCUE=on: when the rescue goes out', () => {
@@ -147,6 +153,32 @@ describe('MISSED_DAY_RESCUE=on: what the note says', () => {
     expect(note?.reason).toContain('"evening walk"');
     expect(note?.reason).not.toMatch(/\d|miss|streak|days/i);
     expect(note?.context.metadata.outreachType).toBe('setback_recovery');
+  });
+});
+
+describe('MISSED_DAY_RESCUE=on: after a crisis', () => {
+  it('holds the note inside the quiet window', async () => {
+    safety.crisisQuietNow.mockResolvedValue(true);
+    expect(await rescue([habit()], doneOn(18, 19, 20))).toBeNull();
+    expect(publisher.publishOutreachTrigger).not.toHaveBeenCalled();
+    expect(safety.crisisQuietNow).toHaveBeenCalledWith({}, 'user-test-1');
+  });
+
+  it('holds the note when the crisis record cannot be read', async () => {
+    safety.crisisQuietNow.mockRejectedValue(new Error('firestore unavailable'));
+    expect(await rescue([habit()], doneOn(18, 19, 20))).toBeNull();
+    expect(publisher.publishOutreachTrigger).not.toHaveBeenCalled();
+  });
+
+  it('holds a longer setback too', async () => {
+    safety.crisisQuietNow.mockResolvedValue(true);
+    maya.checkSetbackRecoveryNeeded.mockResolvedValue([
+      { habitId: 'h-walk', habitName: 'evening walk', daysMissed: 4, previousStreak: 9 },
+    ]);
+    store.getUserHabits.mockReturnValue([habit()]);
+    store.getUserHabitLogs.mockReturnValue(doneOn(10, 11, 12));
+    expect(await sendSetbackOrRescue('user-test-1', 10, NOW, ON)).toBeNull();
+    expect(publisher.publishOutreachTrigger).not.toHaveBeenCalled();
   });
 });
 

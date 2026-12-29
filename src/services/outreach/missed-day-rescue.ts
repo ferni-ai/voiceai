@@ -8,6 +8,7 @@
  * streak, only when the server's hour is 14 to 17, with a message about the gap). On: the
  * rescue goes first, the hour window is dropped (the job runs once a day, at 10 AM in Los
  * Angeles, which is 17 or 18 on the server), and a setback also gets the come-back words.
+ * Every come-back note is held inside the quiet window after a crisis (crisisQuietNow).
  *
  * @module services/outreach/missed-day-rescue
  */
@@ -16,7 +17,9 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { isPlannedOn } from '../habits/index.js';
 import { getProductivityStore } from '../stores/productivity-store.js';
 import type { HabitData, HabitLogData } from '../stores/productivity-store.js';
+import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { crisisQuietNow } from '../safety/index.js';
 import type { OutreachPriority } from './decision-engine.js';
 import {
   checkSetbackRecoveryNeeded,
@@ -102,6 +105,16 @@ function comeBackLine(habitName: string, now: Date): string {
   return line(habitName);
 }
 
+/** The quiet window after a crisis holds every come-back note. Unreadable counts as quiet. */
+async function inCrisisQuiet(userId: string): Promise<boolean> {
+  try {
+    return await crisisQuietNow(getFirestoreDb(), userId);
+  } catch (error) {
+    log.warn({ error: String(error) }, 'MISSED_DAY_RESCUE crisis read failed; holding the note');
+    return true;
+  }
+}
+
 type SetbackOutreachType = 'missed_day_rescue' | 'setback_recovery';
 
 async function publishComeBack(
@@ -110,6 +123,10 @@ async function publishComeBack(
   outreachType: SetbackOutreachType,
   now: Date
 ): Promise<boolean> {
+  if (await inCrisisQuiet(userId)) {
+    log.info({ outreachType, held: 'crisis_quiet' }, 'MISSED_DAY_RESCUE_HELD');
+    return false;
+  }
   const result = await publishOutreachTrigger({
     userId,
     type: 'habit_check',
