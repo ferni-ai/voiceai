@@ -317,7 +317,11 @@ jobs:
 
           echo "healthy=$ALL_HEALTHY" >> $GITHUB_OUTPUT
 
+      # Red unless every checked service came back healthy, so an unresolved incident
+      # can't end green (the removed Slack resolution step used to make it red by accident).
       - name: Summary
+        env:
+          HEALTHY: ${{ steps.health.outputs.healthy }}
         run: |
           echo "## 🚨 Incident Response Summary" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
@@ -328,3 +332,7 @@ jobs:
           echo "| Severity | ${{ inputs.severity }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Action | ${{ needs.triage.outputs.action }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Status | ${{ steps.health.outputs.healthy == 'true' && '✅ Resolved' || '⚠️ Needs attention' }} |" >> $GITHUB_STEP_SUMMARY
+          if [ "$HEALTHY" != "true" ]; then
+            echo "::error::Not resolved: a checked service is still unhealthy. See the health check above."
+            exit 1
+          fi
