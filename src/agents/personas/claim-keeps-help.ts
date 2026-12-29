@@ -21,16 +21,26 @@ import { EMERGENCY_LINE } from './emergency-claim.js';
 
 /**
  * `judged`: the claim clauses, then the help, each sentence checked again by the guard.
- * `fixed`: the way to real help, in place of Ferni saying he is reaching a crisis line himself.
+ * `fixed`: the way to real help, in place of a clause about a line that isn't advice to them.
  */
 export interface ClaimAndHelp {
   judged: string[];
   fixed: string | null;
 }
 
-/** Ferni says he reaches out himself: "I'm calling 988 for you", "I'll text them", "I've rung". */
-const FERNI_ACTS =
-  /\b(?:i'?m|i am|i'?ve|i have|i'?ll|i will|i'?d|i would|i|let me|i'?m going to|i'?m gonna)\b(?:\s+\w+){0,2}\s+(?:call\w*|ring\w*|rang|dial\w*|phon\w*|text\w*|messag\w*|contact\w*|reach\w*|connect\w*|alert\w*|notif\w*|sen[dt]\w*|get\w*|got)\b/i;
+const REACH = String.raw`(?:call|text|dial|ring|phone|reach(?: out to)?|contact|message)`;
+/**
+ * Advice to the person, the only clause kept as help: "call 911", "please text 988", "if it gets
+ * worse call 988", "you can call 988". Anything else naming a line ("988 is calling you back",
+ * "I'm calling 988") could promise help that isn't coming, so it is dropped for the fixed line.
+ */
+const ADVICE = new RegExp(
+  String.raw`^(?:(?:if|when|whenever|until|while)\b[^;]*?\s)?(?:(?:please|just|also|now|always|still)\s+)*(?<!\b(?:i|we|they|he|she|it|someone|can|could|will|would|to)\s)${REACH}\b` +
+    String.raw`|\byou\s+(?:can|could|should|might|may|need to|have to|must)\s+(?:(?:also|always|still|just)\s+)?${REACH}\b` +
+    String.raw`|\bplease\s+${REACH}\b`,
+  'i'
+);
+const isAdvice = (clause: string): boolean => ADVICE.test(clause.replace(LEAD, '').trim());
 
 /** Clause breaks: after , ; : or a dash, or before a joining word. The break stays with its clause. */
 const BREAK = /(?<=[,;:—–])\s+|\s+(?=(?:and|but|so|then|or) )/i;
@@ -75,8 +85,8 @@ export function claimKeepsHelp(
 }
 
 /**
- * Ferni reaching a crisis line himself is never help, whatever the judge says: that clause is
- * dropped and the way to real help is said in its place (`fixed`).
+ * Only advice to the person is kept as help. Any other clause naming a line is dropped, whatever
+ * the judge says, and the way to real help is said in its place (`fixed`).
  */
 interface Sorted {
   claims: string[];
@@ -85,11 +95,11 @@ interface Sorted {
 }
 
 function sortClauses(clauses: string[], reasons: Reason[]): Sorted {
-  const actsOnLine = clauses.map(
-    (c, i) => reasons[i] === null && FERNI_ACTS.test(c) && namesCrisisLine(c)
+  const notAdvice = clauses.map(
+    (c, i) => reasons[i] === null && namesCrisisLine(c) && !isAdvice(c)
   );
   const claims = clauses.filter((_, i) => reasons[i] !== null).map(asSentence);
-  const rest = clauses.filter((_, i) => reasons[i] === null && !actsOnLine[i]).join(' ');
+  const rest = clauses.filter((_, i) => reasons[i] === null && !notAdvice[i]).join(' ');
   const help = namesCrisisLine(rest) ? asSentence(rest) : null;
-  return { claims, help, fixed: actsOnLine.includes(true) ? EMERGENCY_LINE : null };
+  return { claims, help, fixed: notAdvice.includes(true) ? EMERGENCY_LINE : null };
 }

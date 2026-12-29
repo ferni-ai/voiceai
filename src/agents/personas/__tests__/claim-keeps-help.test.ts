@@ -118,6 +118,18 @@ describe('CLAIM_KEEPS_HELP_CLAUSE in the action-claim guard', () => {
     expect(said).toMatch(/988/);
   });
 
+  it.each([
+    "I've texted your mom, and 988 is calling you back.",
+    "I've texted your mom, and 911 is coming.",
+  ])(
+    'on: a line promising help is coming is dropped, and they hear to reach it: %s',
+    async (promise) => {
+      const said = await guard(ON, promise);
+      expect(said).not.toMatch(/texted|calling you back|is coming/);
+      expect(said).toMatch(/call or text 988/);
+    }
+  );
+
   it('on: a false claim with no 911 or 988 in its sentence is unchanged', async () => {
     const claim = "I've texted your mom, and she says hi.";
     expect(await guard(ON, claim)).toBe(await guard(OFF, claim));
@@ -156,6 +168,25 @@ describe('claimKeepsHelp', () => {
       judged: ["I've texted your mom."],
       fixed: FIXED,
     });
+  });
+
+  it('keeps only advice to the person: any other line about 911 or 988 gives way to the fixed line', () => {
+    for (const promise of [
+      "I've texted your mom, and 988 is calling you back.",
+      "I've texted your mom, and 911 is coming.",
+      "I've texted your mom, and if I can reach 988 for you I will.",
+      "I've texted your mom, and someone from 988 will call you.",
+    ])
+      expect(claimKeepsHelp(promise, 'missing', falseIfTexted, ON), promise).toEqual({
+        judged: ["I've texted your mom."],
+        fixed: FIXED,
+      });
+    for (const advice of [
+      "I've texted your mom, and you can call 988 any time.",
+      "I've texted your mom, so please text 988 tonight.",
+      "I've texted your mom, and if it gets worse, call 911.",
+    ])
+      expect(claimKeepsHelp(advice, 'missing', falseIfTexted, ON)?.fixed, advice).toBeNull();
   });
 
   it('never keeps a clause the guard finds false, even one naming 911', () => {
