@@ -36,6 +36,8 @@ export interface InviteEntry {
   status?: string;
   joinedAt?: Date | null;
   invitedAt?: Date | null;
+  /** They asked to stop (`ferni waitlist unsubscribe`): never emailed again, on any path. */
+  unsubscribedAt?: Date | null;
 }
 
 export interface InviteStore {
@@ -108,7 +110,10 @@ export interface Pick {
   invite: InviteEntry[];
   /** Admitted earlier, never invited by this script: candidates for --include-unclaimed. */
   unclaimed: InviteEntry[];
-  skipped: Record<'admitted' | 'invited' | 'invalid' | 'disposable' | 'test' | 'duplicate', number>;
+  skipped: Record<
+    'admitted' | 'invited' | 'unsubscribed' | 'invalid' | 'disposable' | 'test' | 'duplicate',
+    number
+  >;
 }
 
 type SkipReason = keyof Pick['skipped'];
@@ -119,6 +124,7 @@ const personal = (email: string | undefined): email is string =>
 
 /** Why a waiting entry is left out, or null to invite it. */
 function skipReason(e: InviteEntry, taken: ReadonlySet<string>): SkipReason | null {
+  if (e.unsubscribedAt) return 'unsubscribed';
   if (e.invitedAt) return 'invited';
   if (!WAITING.has(e.status ?? '')) return 'admitted';
   if (e.email === undefined || !isValidEmail(e.email)) return 'invalid';
@@ -129,7 +135,7 @@ function skipReason(e: InviteEntry, taken: ReadonlySet<string>): SkipReason | nu
 
 /** Everyone still to invite, oldest first, before the member check (which needs a read each). */
 export function pickInvitees(entries: InviteEntry[]): Pick {
-  const skipped: Pick['skipped'] = { admitted: 0, invited: 0, invalid: 0, disposable: 0, test: 0, duplicate: 0 }; // prettier-ignore
+  const skipped: Pick['skipped'] = { admitted: 0, invited: 0, unsubscribed: 0, invalid: 0, disposable: 0, test: 0, duplicate: 0 }; // prettier-ignore
   // Someone already in or invited under any spelling of their inbox is not invited again.
   const taken = new Set(
     entries
@@ -219,7 +225,7 @@ export async function runInvite(argv: string[], deps: InviteDeps): Promise<numbe
   const store = await deps.store(a.project ?? '');
   const pick = pickInvitees(await store.list());
   const s = pick.skipped;
-  deps.out(`still to invite: ${pick.invite.length} (left out: ${s.admitted} already in, ${s.invited} invited before, ${s.duplicate} duplicates, ${s.test} test or team, ${s.disposable} throwaway, ${s.invalid} no valid email)`); // prettier-ignore
+  deps.out(`still to invite: ${pick.invite.length} (left out: ${s.admitted} already in, ${s.invited} invited before, ${s.unsubscribed} unsubscribed, ${s.duplicate} duplicates, ${s.test} test or team, ${s.disposable} throwaway, ${s.invalid} no valid email)`); // prettier-ignore
   if (a.includeUnclaimed) deps.out(`admitted before, to check for a sign-in: ${pick.unclaimed.length}`); // prettier-ignore
   const queue = [...pick.invite.map((e) => ({ e, unclaimed: false })), ...(a.includeUnclaimed ? pick.unclaimed.map((e) => ({ e, unclaimed: true })) : [])]; // prettier-ignore
   let sent = 0;
@@ -255,8 +261,8 @@ async function firestoreInviteStore(project: string): Promise<InviteStore> {
   return {
     list: async () =>
       (await db.collection('waitlist').get()).docs.map((d) => {
-        const x = d.data() as { email?: string; status?: string; joinedAt?: unknown; timestamp?: unknown; createdAt?: unknown; invitedAt?: unknown }; // prettier-ignore
-        return { id: d.id, email: x.email, status: x.status, joinedAt: date(x.joinedAt ?? x.timestamp ?? x.createdAt), invitedAt: date(x.invitedAt) }; // prettier-ignore
+        const x = d.data() as { email?: string; status?: string; joinedAt?: unknown; timestamp?: unknown; createdAt?: unknown; invitedAt?: unknown; unsubscribedAt?: unknown }; // prettier-ignore
+        return { id: d.id, email: x.email, status: x.status, joinedAt: date(x.joinedAt ?? x.timestamp ?? x.createdAt), invitedAt: date(x.invitedAt), unsubscribedAt: date(x.unsubscribedAt) }; // prettier-ignore
       }),
     isMember: async (email) => {
       const profile = await db.collection('user_profiles').doc(waitlistDocId(email)).get();
