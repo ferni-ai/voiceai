@@ -80,6 +80,13 @@ describe('scripts/ci/ops-alert.sh', () => {
 });
 
 describe('the "Ferni ops alert" policy', () => {
+  it('keeps the live exclusion of the dev voice agent, so loading the file stays dev-quiet', () => {
+    const policy = JSON.parse(readFileSync(join(ROOT, 'monitoring/ops-alert-policy.json'), 'utf8'));
+    expect(policy.conditions[0].conditionMatchedLog.filter).toMatch(
+      / AND NOT textPayload:"ca-sitdmheba4fg"$/
+    );
+  });
+
   it('matches opsAlert entries in the github-ops-alerts log', () => {
     const policy = JSON.parse(readFileSync(join(ROOT, 'monitoring/ops-alert-policy.json'), 'utf8'));
     const { filter } = policy.conditions[0].conditionMatchedLog;

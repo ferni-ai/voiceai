@@ -9,7 +9,7 @@
     {
       "displayName": "A log line carries opsAlert (API on Cloud Run, the voice agent, or a GitHub Actions job)",
       "conditionMatchedLog": {
-        "filter": "(resource.type=\"cloud_run_revision\" AND jsonPayload.opsAlert:*) OR (logName=\"projects/johnb-2025/logs/cloud-agents\" AND textPayload:\"\\\"opsAlert\\\"\") OR (logName=\"projects/johnb-2025/logs/github-ops-alerts\" AND jsonPayload.opsAlert:*)",
+        "filter": "(resource.type=\"cloud_run_revision\" AND jsonPayload.opsAlert:*) OR (logName=\"projects/johnb-2025/logs/cloud-agents\" AND textPayload:\"\\\"opsAlert\\\"\") OR (logName=\"projects/johnb-2025/logs/github-ops-alerts\" AND jsonPayload.opsAlert:*) AND NOT textPayload:\"ca-sitdmheba4fg\"",
         "labelExtractors": {
           "key": "EXTRACT(jsonPayload.opsAlert)"
         }
@@ -17,7 +17,9 @@
     }
   ],
   "alertStrategy": {
-    "notificationRateLimit": { "period": "900s" },
+    "notificationRateLimit": {
+      "period": "900s"
+    },
     "autoClose": "1800s"
   },
   "notificationChannels": ["projects/johnb-2025/notificationChannels/497418305396229287"],
