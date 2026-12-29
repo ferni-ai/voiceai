@@ -62,7 +62,7 @@ describe('a stalled checkout fetch aborts so actions/checkout retries it', () =>
 
 describe('ci.yml limits each checkout fetch without reaching the gate files guard', () => {
   const wf = read('ci.yml');
-  const jobs = wf.split(/^(?=  [A-Za-z0-9_-]+:\s*$)/m);
+  const jobs = wf.split(/^(?= {2}[A-Za-z0-9_-]+:\s*$)/m);
 
   it('keeps git env out of workflow-level env', () => {
     const env = wf.slice(wf.search(/^env:\n/m), wf.search(/^jobs:\n/m));
