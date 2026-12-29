@@ -24,7 +24,7 @@ import { forgottenInProcess, forgottenTopicsOrNull, isForgotten } from '../memor
 import type { FollowUpStore, NewFollowUp } from '../services/follow-through/index.js';
 import { envForCaller, type CohortStore } from '../services/platform/cohort-flags.js';
 // eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
-import { crisisRiskNoted } from '../services/safety/index.js';
+import { crisisRiskThisCall } from '../services/safety/index.js';
 import type { AfterCallContext, AfterCallTurn } from '../services/session/after-call-tasks.js';
 import { createFollowUpStore } from '../services/stores/follow-through-store.js';
 import { callerGoodNews } from '../speech/tts-gateway/director/emotion-lift.js';
@@ -81,6 +81,7 @@ export interface CallbackDeps {
   /** Null where there is no Firestore. */
   store?: () => Pick<FollowUpStore, 'open'> | null;
   forgotten?: (userId: string) => Promise<readonly string[] | null>;
+  /** Crisis risk on the call, reads in flight included (crisisRiskThisCall). */
   riskNoted?: (sessionId: string) => boolean;
   now?: () => Date;
 }
@@ -97,6 +98,19 @@ function firestoreStore(): Pick<FollowUpStore, 'open'> | null {
   return db ? createFollowUpStore(db) : null;
 }
 
+/**
+ * Crisis risk on the call, a read still in flight, or a risk read that failed: keep no win in
+ * any of them. A failed or timed-out classifier read is noted as risk (crisis-call-risk.ts).
+ */
+function riskOrUnknown(sessionId: string, riskNoted = crisisRiskThisCall): boolean {
+  try {
+    return riskNoted(sessionId);
+  } catch (error) {
+    log.warn({ error: String(error), sessionId }, 'Crisis risk unreadable, no win kept');
+    return true;
+  }
+}
+
 export async function keepWinAfterCall(
   ctx: Pick<AfterCallContext, 'userId' | 'sessionId' | 'turns' | 'startedAt' | 'timezone'>,
   deps: CallbackDeps = {}
@@ -107,7 +121,7 @@ export async function keepWinAfterCall(
   const verified = deps.verifiedOwner ?? (() => false);
   if (!isOwnAccountId(ctx.userId) || !verified(ctx.sessionId))
     return { kept: false, reason: 'not-owner' };
-  if ((deps.riskNoted ?? crisisRiskNoted)(ctx.sessionId)) return { kept: false, reason: 'crisis' };
+  if (riskOrUnknown(ctx.sessionId, deps.riskNoted)) return { kept: false, reason: 'crisis' };
   if (!ctx.timezone) return { kept: false, reason: 'no-zone' };
   const win = winOf(ctx.turns);
   if (!win) return { kept: false, reason: 'no-win' };

@@ -1,7 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  noteCrisisRisk,
+  resetCrisisCallRisk,
+  trackCrisisRead,
+} from '../../services/safety/crisis-call-risk.js';
 import { keepWinAfterCall, type CallbackDeps } from '../good-news-callback.js';
 
 const ON = { GOOD_NEWS_CALLBACK: 'on' };
+
+afterEach(() => resetCrisisCallRisk());
 const user = (content: string) => ({ role: 'user', content });
 const agent = (content: string) => ({ role: 'assistant', content });
 const WIN = 'Guess what, I got the job at the bakery!';
@@ -79,12 +86,40 @@ describe('keepWinAfterCall', () => {
     ['the flag is off', { env: {} }, 'flag-off'],
     ['the caller is not the proven owner', { verifiedOwner: () => false }, 'not-owner'],
     ['crisis risk was noted on the call', { riskNoted: () => true }, 'crisis'],
+    [
+      "the call's crisis risk can't be read",
+      {
+        riskNoted: () => {
+          throw new Error('unavailable');
+        },
+      },
+      'crisis',
+    ],
     ['the win is about a forgotten topic', { forgotten: async () => ['bakery'] }, 'forgotten'],
     ["forgotten topics can't be read", { forgotten: async () => null }, 'forgotten'],
   ])('keeps nothing when %s', async (_why, over, reason) => {
     const { d, open } = deps(over);
     expect(await keepWinAfterCall(call(), d)).toEqual({ kept: false, reason });
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it("reads the call's own crisis state: risk noted or a read still in flight keeps nothing", async () => {
+    const { d, open } = deps({ riskNoted: undefined });
+    let finish: (v: { risk: string } | null) => void = () => undefined;
+    const pending = trackCrisisRead(
+      's1',
+      WIN,
+      new Promise<{ risk: string } | null>((r) => {
+        finish = r;
+      })
+    );
+    expect(await keepWinAfterCall(call(), d)).toEqual({ kept: false, reason: 'crisis' });
+    finish({ risk: 'none' });
+    await pending;
+    expect(await keepWinAfterCall(call(), d)).toEqual({ kept: true });
+    noteCrisisRisk('s1');
+    expect(await keepWinAfterCall(call(), d)).toEqual({ kept: false, reason: 'crisis' });
+    expect(open).toHaveBeenCalledTimes(1);
   });
 
   it('keeps nothing without a zone or a win', async () => {
