@@ -150,6 +150,12 @@
     "sources": ["clock", "session", "store", "flag"]
   },
   {
+    "name": "othersMayHearNote",
+    "file": "src/agents/personas/others-may-hear.ts",
+    "kinds": ["memory", "relationship"],
+    "sources": ["clock", "session", "flag"]
+  },
+  {
     "name": "personaVoiceNote",
     "file": "src/agents/personas/persona-voice.ts",
     "kinds": ["world-facts", "memory"],
