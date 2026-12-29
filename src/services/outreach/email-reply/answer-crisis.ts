@@ -12,12 +12,9 @@ import { recordQuietHold } from '../minor-care-shared-hold.js';
 import { asksToStop, stopEmails } from './stop-emails.js';
 import type { EmailReply } from './read-reply.js';
 import type { ReplyTokenOwner } from './reply-token-store.js';
-import { keepAfterSending, sendAnswer } from './send-answer.js';
+import { keepAfterSending, sendCrisisReply } from './send-answer.js';
 
 const log = createLogger({ module: 'email-replies' });
-
-/** Never their own subject line, which shows on a lock screen. */
-const SUBJECT = 'Your email';
 
 /**
  * Outreach on every channel goes quiet, by the rule and the record of a crisis on a call
@@ -42,9 +39,7 @@ export async function answerCrisis(email: {
   thread: EmailThread | undefined;
 }): Promise<void> {
   const { crisisReply, reply, owner, thread } = email;
-  if (!(await sendAnswer(crisisReply, reply, owner, SUBJECT))) {
-    throw new Error('crisis reply not sent');
-  }
+  await sendCrisisReply(crisisReply, reply, owner);
   const after = [goQuiet(owner.userId, thread === undefined)];
   if (asksToStop(reply.text)) after.push(stopEmails(owner.userId));
   for (const step of await Promise.allSettled(after)) {

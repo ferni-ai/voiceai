@@ -2,12 +2,12 @@
  * What goes back to a member's email, by the rules of a text (sms-reply/sms-reply.ts).
  * First to decide wins:
  * 1. The crisis read, before any read of their data: the crisis reply. It runs on
- *    every reply we read (EMAIL_INBOUND); the rest is EMAIL_REPLY's.
- * 2. "Stop emailing me": nothing, and Ferni starts no more emails.
- * 3. Within 14 days of a crisis: the fixed warm reply, never a model's words.
- * 4. Too many answers in a day or an hour: nothing. Two mail robots could
+ *    every reply we read (EMAIL_INBOUND), as does "stop emailing me", which gets no
+ *    answer (collect-replies.ts); the rest is EMAIL_REPLY's.
+ * 2. Too many answers in a day or an hour: nothing. Two mail robots could
  *    otherwise answer each other for ever.
- * 5. The model, without tools. With crisis guidance the answer carries 988.
+ * 3. Within 14 days of a crisis: the fixed warm reply, never a model's words.
+ * 4. The model, without tools. With crisis guidance the answer carries 988.
  *
  * Throws when something can't be read: the email is tried again later.
  *
@@ -19,7 +19,6 @@ import { SMS_CRISIS_REPLY } from '../sms-crisis-screen.js';
 import { defaultSmsReplyReads, type SmsReplyReads } from '../sms-reply/sms-reply-reads.js';
 import { SMS_AFTER_CRISIS_REPLY } from '../sms-reply/sms-reply-text.js';
 import { answerText, emailPrompt } from './answer-words.js';
-import { asksToStop, stopEmails } from './stop-emails.js';
 
 const MAX_ANSWERS_A_DAY = 5;
 const MODEL_MS = 30_000;
@@ -37,16 +36,9 @@ export interface EmailToAnswer {
   guidanceNote?: string;
 }
 
-export type Answer = { text: string } | { silent: 'opted_out' | 'too_many' | 'no_answer' };
+export type Answer = { text: string } | { silent: 'too_many' | 'no_answer' };
 
-export type AnswerReads = Omit<SmsReplyReads, 'refusal'> & {
-  stopEmails: (userId: string) => Promise<void>;
-};
-
-const defaultReads: AnswerReads = {
-  ...defaultSmsReplyReads,
-  stopEmails,
-};
+export type AnswerReads = Omit<SmsReplyReads, 'refusal'>;
 
 /** The crisis read of a text, on every reply: the crisis reply, or guidance for an answer. */
 export async function screenReply(
@@ -64,23 +56,19 @@ export async function screenReply(
 /** EMAIL_REPLY: what the persona answers a reply the crisis read let through. */
 export async function answerReply(
   email: EmailToAnswer,
-  reads: AnswerReads = defaultReads,
+  reads: AnswerReads = defaultSmsReplyReads,
   now: Date = new Date()
 ): Promise<Answer> {
   const { userId, text, held, earlier, guidanceNote } = email;
-  if (asksToStop(text)) {
-    await reads.stopEmails(userId);
-    return { silent: 'opted_out' };
-  }
   const lifeline = guidanceNote !== undefined;
-  const lastCrisisAt = await reads.lastCrisisAt(userId, now);
-  if (lastCrisisAt && now.getTime() - lastCrisisAt.getTime() < CRISIS_QUIET_MS) {
-    return { text: answerText(SMS_AFTER_CRISIS_REPLY, { lifeline: true, held }) ?? '' };
-  }
   // Never holds back an answer the crisis read asked for, as in a text
   if (!lifeline) {
     const full = email.answersToday >= MAX_ANSWERS_A_DAY || !(await reads.reserveReply(userId));
     if (full) return { silent: 'too_many' };
+  }
+  const lastCrisisAt = await reads.lastCrisisAt(userId, now);
+  if (lastCrisisAt && now.getTime() - lastCrisisAt.getTime() < CRISIS_QUIET_MS) {
+    return { text: answerText(SMS_AFTER_CRISIS_REPLY, { lifeline: true, held }) ?? '' };
   }
   const [identity, recalled] = await Promise.all([
     reads.identity(email.personaId),

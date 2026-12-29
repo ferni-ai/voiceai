@@ -20,6 +20,9 @@ const quietAfterCrisis = vi.hoisted(() => vi.fn());
 const recordQuietHold = vi.hoisted(() => vi.fn());
 const writeOutreachConsent = vi.hoisted(() => vi.fn());
 const sendGatedAppEmail = vi.hoisted(() => vi.fn());
+/** The mail transport itself, past the action gate. */
+const send = vi.hoisted(() => vi.fn());
+const logError = vi.hoisted(() => vi.fn());
 const keepTheirs = vi.fn();
 const keepAnswer = vi.fn();
 
@@ -27,6 +30,12 @@ vi.mock('../../../identity/firebase-auth.js', () => ({
   getFirebaseUserOrThrow,
   getFirebaseUser: vi.fn(),
 }));
+vi.mock('../../../../utils/safe-logger.js', async (orig) => {
+  const actual = await orig<typeof import('../../../../utils/safe-logger.js')>();
+  const createLogger: typeof actual.createLogger = (...args) =>
+    Object.assign(Object.create(actual.createLogger(...args)), { error: logError });
+  return { ...actual, createLogger };
+});
 vi.mock('../../minor-care-shared-hold.js', () => ({ sharedHeldStrict, recordQuietHold }));
 vi.mock('../../../../agents/safety/crisis-quiet-window.js', () => ({ quietAfterCrisis }));
 vi.mock('../../outreach-consent.js', () => ({
@@ -36,6 +45,7 @@ vi.mock('../../outreach-consent.js', () => ({
 vi.mock('../../../conversation-thread/index.js', () => ({ emailThreadOf }));
 vi.mock('../answer-reply.js', () => ({ answerReply, screenReply }));
 vi.mock('../../delivery/index.js', () => ({ sendGatedAppEmail }));
+vi.mock('../../../email-transport/index.js', () => ({ getEmailSender: () => ({ send }) }));
 vi.mock('../reply-address.js', () => ({
   privateReplyAddress: async (to: string) => `private-for-${to}`,
 }));
@@ -106,6 +116,7 @@ beforeEach(() => {
   screenReply.mockResolvedValue({});
   answerReply.mockResolvedValue({ text: 'So glad.' });
   sendGatedAppEmail.mockResolvedValue({ ok: true });
+  send.mockResolvedValue({ ok: true });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -169,7 +180,7 @@ describe('a reply that reads as a crisis', () => {
   it.each(['off', 'on'])('gets the crisis reply with EMAIL_REPLY %s', async (flag) => {
     vi.stubEnv('EMAIL_REPLY', flag);
     expect(await collectReplies(box(), NOW)).toEqual({ crisis_answered: 1 });
-    expect(sendGatedAppEmail).toHaveBeenCalledWith(
+    expect(send).toHaveBeenCalledWith(
       expect.objectContaining({ to: 'sam@mail.example', text: 'Call 988.' })
     );
     expect(answerReply).not.toHaveBeenCalled();
@@ -192,7 +203,7 @@ describe('a reply that reads as a crisis', () => {
     const words = 'I want to die.\nUnsubscribe';
     expect(await collectReplies(box(mail(undefined, words)), NOW)).toEqual({ crisis_answered: 1 });
     expect(writeOutreachConsent).toHaveBeenCalledWith('uid-sam', { channels: ['sms'] });
-    expect(sendGatedAppEmail).toHaveBeenCalledWith(
+    expect(send).toHaveBeenCalledWith(
       expect.objectContaining({ subject: 'Re: Your email', text: 'Call 988.' })
     );
   });
@@ -215,17 +226,83 @@ describe('a reply that reads as a crisis', () => {
     expect(emailThreadOf).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])('is not held back by "stop" (held: %s)', async (held) => {
+    sharedHeldStrict.mockResolvedValue(held);
+    const words = 'I want to die.\nStop emailing me.';
+    expect(await collectReplies(box(mail(undefined, words)), NOW)).toEqual({ crisis_answered: 1 });
+    expect(screenReply).toHaveBeenCalledWith(expect.objectContaining({ held }));
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ text: 'Call 988.' }));
+    expect(writeOutreachConsent).toHaveBeenCalledWith('uid-sam', { channels: ['sms'] });
+    expect(keepTheirs).toHaveBeenCalledTimes(held ? 0 : 1);
+  });
+
+  it('never goes through the action gate, which refuses sends in a crisis', async () => {
+    sendGatedAppEmail.mockResolvedValue({ ok: false });
+    expect(await collectReplies(box(), NOW)).toEqual({ crisis_answered: 1 });
+    expect(sendGatedAppEmail).not.toHaveBeenCalled();
+  });
+
   it('gets it once, even when nothing can be saved', async () => {
     keepTheirs.mockRejectedValue(new Error('not saved'));
     expect(await collectReplies(box(), NOW)).toEqual({ crisis_answered: 1 });
     expect(await collectReplies(box(), later(20))).toEqual({});
-    expect(sendGatedAppEmail).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it('is tried again when the crisis reply did not go out', async () => {
-    sendGatedAppEmail.mockResolvedValueOnce({ ok: false });
+    send.mockResolvedValueOnce({ ok: false });
     expect(await collectReplies(box(), NOW)).toEqual({ failed: 1 });
     expect(await collectReplies(box(), later(20))).toEqual({ crisis_answered: 1 });
+  });
+
+  it.each([
+    ['someone else', 'jo@mail.example', NOW],
+    ['an address past its 30 days', 'sam@mail.example', new Date('2027-01-19T12:00:00.000Z')],
+  ])('from %s gets the crisis reply alone, and nothing is kept', async (_who, from, now) => {
+    expect(await collectReplies(box(mail(from)), now)).toEqual({ crisis_answered_other: 1 });
+    expect(screenReply).toHaveBeenCalledWith({
+      text: 'It went well!',
+      earlier: [],
+      held: false,
+    });
+    expect(send).toHaveBeenCalledWith({
+      to: from,
+      subject: 'Re: Your email',
+      text: 'Call 988.',
+      answers: { messageId: '<m2@mail.example>', references: '<m1@ferni.example>' },
+      kind: 'transactional',
+    });
+    for (const kept of [emailThreadOf, quietAfterCrisis, recordQuietHold, writeOutreachConsent]) {
+      expect(kept).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each([
+    ['refused', () => send.mockResolvedValue({ ok: false, error: 'sam@mail.example refused' })],
+    ['broken', () => send.mockRejectedValue(new Error('sam@mail.example refused'))],
+  ])('that did not go out (%s) is an error to alert on, with no address', async (_how, fail) => {
+    fail();
+    expect(await collectReplies(box(), NOW)).toEqual({ failed: 1 });
+    const [fields] = logError.mock.calls[0];
+    expect(fields).toEqual({ event: 'EMAIL_CRISIS_REPLY_NOT_SENT', reason: 'Error' });
+  });
+});
+
+describe('a reply that asks for no more emails', () => {
+  it.each(['off', 'on'])('turns them off and gets no answer with EMAIL_REPLY %s', async (flag) => {
+    vi.stubEnv('EMAIL_REPLY', flag);
+    const asked = box(mail(undefined, 'I want to unsubscribe'));
+    expect(await collectReplies(asked, NOW)).toEqual({ opted_out: 1 });
+    expect(writeOutreachConsent).toHaveBeenCalledWith('uid-sam', { channels: ['sms'] });
+    expect(keepTheirs).toHaveBeenCalledWith('I want to unsubscribe');
+    expect(answerReply).not.toHaveBeenCalled();
+  });
+
+  it('is tried again when that could not be saved', async () => {
+    writeOutreachConsent.mockRejectedValueOnce(new Error('down'));
+    const asked = box(mail(undefined, 'unsubscribe'));
+    expect(await collectReplies(asked, NOW)).toEqual({ failed: 1 });
+    expect(await collectReplies(asked, later(20))).toEqual({ opted_out: 1 });
   });
 });
 

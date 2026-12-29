@@ -32,13 +32,17 @@ export function redactAddresses(text: string): string {
   return text.replace(/[^\s<>"'(),;:@]+@[^\s<>"'(),;:@]+/g, '[address]');
 }
 
+/** Marks an answer as automatic, so an out-of-office reply doesn't answer it back for ever. */
+const AUTOMATIC = ['Auto-Submitted: auto-replied', 'X-Auto-Response-Suppress: All'];
+
 /** In-Reply-To and References from the answered message, whose headers a stranger wrote: ids only. */
 function threadHeaders({ answers }: OutgoingEmail): string[] {
+  if (!answers) return [];
   const ids = (value: string): string[] => value.match(/<[\x21-\x3b\x3d\x3f-\x7e]{1,250}>/g) ?? [];
-  const [parent] = ids(answers?.messageId ?? '');
-  if (!parent) return [];
-  const chain = [...new Set([...ids(answers?.references ?? '').slice(-10), parent])];
-  return [`In-Reply-To: ${parent}`, `References: ${chain.join(`${CRLF} `)}`];
+  const [parent] = ids(answers.messageId);
+  if (!parent) return AUTOMATIC;
+  const chain = [...new Set([...ids(answers.references).slice(-10), parent])];
+  return [...AUTOMATIC, `In-Reply-To: ${parent}`, `References: ${chain.join(`${CRLF} `)}`];
 }
 
 /** RFC 2047 encoded-words (each under the 75-char limit), folded; ASCII passes through. */

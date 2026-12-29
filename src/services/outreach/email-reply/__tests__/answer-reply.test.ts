@@ -18,7 +18,6 @@ const reads = {
   identity: vi.fn(),
   generate: vi.fn(),
   reserveReply: vi.fn(),
-  stopEmails: vi.fn(),
 };
 const answer = async (text: string, extra: object = {}): ReturnType<typeof answerReply> => {
   const base = { userId: 'uid-sam', personaId: 'ferni', held: false, earlier: [], answersToday: 0 };
@@ -90,27 +89,23 @@ describe('answerReply', () => {
     expect(await answer('hi')).toEqual({ text: 'That sounds great.\n\nHow is Biscuit?' });
   });
 
-  it.each(['Unsubscribe', 'stop', 'Hi Ferni.\nPlease stop emailing me.', 'No more emails please!'])(
-    '"%s" turns emails off and gets no answer',
-    async (text) => {
-      expect(await answer(text)).toEqual({ silent: 'opted_out' });
-      expect(reads.stopEmails).toHaveBeenCalledWith('uid-sam');
-    }
-  );
-
-  it.each(['My boss will not stop emailing me at night', 'I told him to stop. He did not.'])(
-    '"%s" is not a request to stop',
-    async (text) => {
-      expect(await answer(text)).toHaveProperty('text');
-      expect(reads.stopEmails).not.toHaveBeenCalled();
-    }
-  );
-
   it('goes quiet after five answers in a day, or when the hourly limit says so', async () => {
     expect(await answer('hi', { answersToday: 4 })).toHaveProperty('text');
     expect(await answer('hi', { answersToday: 5 })).toEqual({ silent: 'too_many' });
     reads.reserveReply.mockResolvedValue(false);
     expect(await answer('hi')).toEqual({ silent: 'too_many' });
+  });
+
+  it('stops the fixed reply after a crisis too, so two mail robots do not go on for ever', async () => {
+    reads.lastCrisisAt.mockResolvedValue(daysAgo(1));
+    const said: unknown[] = [];
+    for (let answersToday = 0; answersToday < 7; answersToday += 1) {
+      // eslint-disable-next-line no-await-in-loop -- one after another, as mail arrives
+      said.push(await answer('I am away until Monday.', { answersToday }));
+    }
+    const fixed = { text: SMS_AFTER_CRISIS_REPLY };
+    const quiet = { silent: 'too_many' };
+    expect(said).toEqual([fixed, fixed, fixed, fixed, fixed, quiet, quiet]);
   });
 
   it('gives a held caller the care note and the reminder, and recalls nothing', async () => {
