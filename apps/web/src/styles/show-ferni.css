@@ -1,0 +1,188 @@
+/* Show Ferni (ui/show-ferni): the picture has the stage and Ferni looks at it with you */
+.show-ferni-stage {
+  /* Room for the avatar above and the call buttons below */
+  --stage-height: max(12rem, calc(100dvh - 16.5rem));
+  position: relative;
+  flex: none;
+  width: min(100% - var(--space-6), 52rem, calc(var(--stage-height) * var(--picture-shape, 0.75)));
+  aspect-ratio: var(--picture-shape, 0.75);
+  overflow: hidden;
+  border-radius: var(--radius-2xl);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-xl);
+  animation: show-ferni-in var(--duration-moderate) var(--ease-out-expo);
+}
+
+.show-ferni-stage video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.show-ferni-stage video.show-ferni-mirror {
+  transform: scaleX(-1);
+}
+
+/* On the picture itself, so readable over any picture, light or dark */
+.show-ferni-glass,
+.show-ferni-caption {
+  position: absolute;
+  margin: 0;
+  border: 0;
+  background: color-mix(in srgb, var(--color-bg-primary) 78%, transparent);
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
+  color: var(--color-text-primary);
+}
+
+.show-ferni-glass {
+  display: grid;
+  place-items: center;
+  width: var(--space-11);
+  height: var(--space-11);
+  padding: 0;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  inset-inline-end: var(--space-3);
+}
+
+.show-ferni-glass .btn-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.show-ferni-stop {
+  top: var(--space-3);
+}
+
+.show-ferni-flip {
+  bottom: var(--space-3);
+}
+
+.show-ferni-caption {
+  inset-inline-start: var(--space-3);
+  bottom: var(--space-3);
+  white-space: nowrap;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
+  line-height: 1.25;
+}
+
+.show-ferni-glass:focus-visible,
+.show-ferni-choice:focus-visible {
+  outline: 2px solid var(--persona-primary, var(--color-accent-primary));
+  outline-offset: 2px;
+}
+
+/* Ferni leans over the top of the picture: same avatar, half size, name and team out of the way */
+#coach {
+  transition: scale var(--duration-moderate) var(--ease-out-expo);
+}
+
+body.sharing-with-ferni .header {
+  flex: none;
+  display: block;
+  margin-top: env(safe-area-inset-top, 0px);
+  height: 4.5rem; /* shorter than the avatar, so it overlaps the picture */
+  z-index: var(--z-floating);
+  pointer-events: none;
+}
+
+body.sharing-with-ferni #coach {
+  scale: 0.5;
+  transform-origin: top center;
+}
+
+body.sharing-with-ferni #coach > :not(.avatar-container) {
+  visibility: hidden;
+  opacity: 0;
+}
+
+body.sharing-with-ferni #teamRoster {
+  display: none;
+}
+
+body.sharing-with-ferni .main {
+  flex: 1;
+  justify-content: flex-start;
+}
+
+body.sharing-with-ferni .controls-row {
+  margin-block: auto;
+}
+
+@media (min-width: 769px) {
+  body.sharing-with-ferni #coach {
+    scale: 0.7;
+  }
+}
+
+/* Camera or screen, on a computer: a small menu over the camera button */
+.controls:has(.show-ferni-chooser) {
+  position: relative;
+}
+
+.show-ferni-chooser {
+  position: absolute;
+  bottom: calc(100% + var(--space-3));
+  inset-inline-end: 0;
+  display: grid;
+  gap: var(--space-1);
+  min-width: 12rem;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xl);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-xl);
+  animation: show-ferni-in var(--duration-normal) var(--ease-out-expo);
+}
+
+.show-ferni-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--space-11);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.show-ferni-choice .btn-icon {
+  width: 20px;
+  height: 20px;
+  color: var(--persona-primary, var(--color-accent-primary));
+}
+
+.show-ferni-choice:hover {
+  background: var(--color-bg-secondary);
+}
+
+.btn-show-ferni[aria-pressed='true'] {
+  color: var(--persona-primary, var(--color-accent-primary));
+  border-color: var(--persona-primary, var(--color-accent-primary));
+}
+
+@keyframes show-ferni-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .show-ferni-stage,
+  .show-ferni-chooser {
+    animation: none;
+  }
+
+  #coach {
+    transition: none;
+  }
+}

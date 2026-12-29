@@ -48,3 +48,21 @@ export function scriptBillingLabels(env = process.env, entry = process.argv[1]) 
 export function withBillingLabels(body, labels = scriptBillingLabels()) {
   return { ...body, labels: { ...labels, ...body?.labels } };
 }
+
+/**
+ * Label every generateContent / generateContentStream call of a Vertex
+ * @google/genai client (the SDK puts `config.labels` in the request body), for
+ * scripts that build their own client. Labels a call already sets win. Returns
+ * the client. Not for an API-key client: the Gemini API rejects labels.
+ */
+export function labelGenAIClient(client, labels = scriptBillingLabels()) {
+  const models = client?.models;
+  for (const name of ['generateContent', 'generateContentStream']) {
+    const original = models?.[name];
+    if (typeof original !== 'function') continue;
+    const bound = original.bind(models);
+    models[name] = (req) =>
+      bound({ ...req, config: { ...req?.config, labels: { ...labels, ...req?.config?.labels } } });
+  }
+  return client;
+}
