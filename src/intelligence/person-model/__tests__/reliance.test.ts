@@ -93,6 +93,15 @@ describe('healthy reliance (RELIANCE_GUARD)', () => {
   it('turns toward their world and never asks them to call less', () => {
     expect(RELIANCE_LINE).toMatch(/people, places and plans beyond these calls/);
     expect(RELIANCE_LINE).toMatch(/Never suggest they call you less/);
+  });
+
+  it('sets itself aside on a hard, heavy or crisis moment', () => {
+    expect(RELIANCE_LINE).toMatch(/only when the moment is light/);
+    expect(RELIANCE_LINE).toMatch(/Never on a hard, heavy or crisis moment: then stay with them/);
+  });
+
+  it('never tells them they rely on Ferni', () => {
+    expect(RELIANCE_LINE).toMatch(/never say they rely on you or talk to you too much/);
     expect(RELIANCE_LINE).not.toMatch(/—|…|\.\.\./);
   });
 });

@@ -48,5 +48,7 @@ export function leansOnFerni(model: PersonModel, now: Date): boolean {
 /** The call-sheet Tone line: interest in their world, never "call less". */
 export const RELIANCE_LINE =
   '- They have talked with you most days this month and named few people in their life lately. ' +
-  'Once this call, lightly, show real interest in the people, places and plans beyond these calls. ' +
-  'Never suggest they call you less, and never say you are worried about how often they call.';
+  'Once this call, only when the moment is light, show real interest in the people, places and plans beyond these calls. ' +
+  'Never on a hard, heavy or crisis moment: then stay with them. ' +
+  'Never suggest they call you less, never say they rely on you or talk to you too much, ' +
+  'and never say you are worried about how often they call.';
