@@ -6,10 +6,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { buildCrisisGuidance, detectCrisis, type CrisisDetectionResult } from '../crisis-guard.js';
-import { NO_METHOD_DETAIL } from '../crisis-method-rule.js';
+import { methodRule } from '../crisis-method-rule.js';
 import { WHO_SELF_AND_OTHER } from '../crisis-who-guidance.js';
 
 const FLAG = 'CRISIS_NO_METHOD_DETAIL';
+/** The rule itself: what the flag adds, without its separator. */
+const NO_METHOD_DETAIL = methodRule({ [FLAG]: 'on' }).slice(2);
 
 const read = (over: Partial<CrisisDetectionResult> = {}): CrisisDetectionResult => ({
   isCrisis: true,

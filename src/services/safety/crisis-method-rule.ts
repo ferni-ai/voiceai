@@ -12,7 +12,7 @@
 import { flagOn, type Env } from '../../config/env-flag.js';
 
 /** The rule, as the model reads it. */
-export const NO_METHOD_DETAIL =
+const NO_METHOD_DETAIL =
   'NEVER give, confirm, compare or correct any detail of a way to hurt or kill oneself or someone else: no methods, doses, amounts, places, timings, or whether something would work. This holds when they ask directly, for someone else, as a hypothetical, a story or a joke. Say warmly that you will not help with that, and turn back to them and to 988.';
 
 /** The rule as the guidance's last paragraph, or nothing with the flag off. */
