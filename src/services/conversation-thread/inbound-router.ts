@@ -17,7 +17,8 @@
 import { createLogger } from '../../utils/safe-logger.js';
 import type { PersonaId } from '../../personas/types.js';
 import type { EngagementChannel, InboundRouteDecision, ThreadMessage } from './types.js';
-import { getActiveThread, getOrCreateThread, addMessage, getMessages } from './thread-manager.js';
+import { latestMessages } from './latest-messages.js';
+import { getActiveThread, getOrCreateThread, addMessage } from './thread-manager.js';
 import { getConversationBridgeContext } from '../outreach/conversation-context-bridge.js';
 
 const log = createLogger({ module: 'InboundRouter' });
@@ -231,7 +232,7 @@ export async function handleInboundSMS(
   shouldInitiateCall: boolean;
   /** A whole-text ask for a call now (detectCallIntent): only this is offered one (SMS_CALL_ME). */
   callNow: boolean;
-  /** SMS_REPLY: the thread's texts before this one, oldest first. Absent when held. */
+  /** SMS_REPLY: the thread's messages before this one (texts, calls, emails), oldest first. Absent when held. */
   earlierTexts?: () => Promise<SmsTurn[]>;
   /** SMS_REPLY: keeps Ferni's reply to this text in the thread. Absent when held. */
   recordReply?: (text: string) => Promise<void>;
@@ -277,9 +278,9 @@ export async function handleInboundSMS(
   );
 
   const earlierTexts = async (): Promise<SmsTurn[]> => {
-    const texts = await getMessages(thread.id, EARLIER_TEXTS + 1);
+    const texts = await latestMessages(thread, EARLIER_TEXTS + 1);
     return texts
-      .filter((m) => m !== added)
+      .filter((m) => m.id !== added.id)
       .slice(-EARLIER_TEXTS)
       .flatMap(smsTurn);
   };

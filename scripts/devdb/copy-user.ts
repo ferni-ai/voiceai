@@ -43,7 +43,7 @@ import {
 import { DATA_MAPS, KEPT_FIELDS } from '../../src/services/platform/user-records-export.js';
 import { isSyntheticUserId, namesNoAccount } from '../../src/utils/synthetic-user.js';
 import {
-  ACCOUNT_FIELDS,
+  COPIED_FIELDS,
   COPIED_ROOT_STORES,
   COPIED_SUBCOLLECTION_REASONS,
 } from './dev-copy-allowlist.js';
@@ -265,15 +265,30 @@ export const COPIED_STORES: readonly OwnedStore[] = ERASED_STORES.filter(
     !Object.hasOwn(EXCLUDED_STORES, storeLabel(s))
 );
 
-/** The account record with only the fields dev needs; any other document as it is */
-export function accountFieldsOnly(
+/** A flag map with only flag names set to 'on' or 'off' */
+function flagStatesOnly(flags: unknown): Record<string, string> {
+  if (typeof flags !== 'object' || flags === null) return {};
+  return Object.fromEntries(
+    Object.entries(flags).filter(([, v]) => v === 'on' || v === 'off')
+  ) as Record<string, string>;
+}
+
+/**
+ * A copied root document with only its COPIED_FIELDS (the account record, a flag
+ * override); a document under it as it is, since only allowlisted names get that far.
+ */
+export function copiedFieldsOnly(
   path: string,
   uid: string,
   data: Record<string, unknown>
 ): Record<string, unknown> {
   const [root, id, ...rest] = path.split('/');
-  if (rest.length > 0 || id !== uid || !USER_RECORDS.has(root ?? '')) return data;
-  return Object.fromEntries(Object.entries(data).filter(([k]) => ACCOUNT_FIELDS.has(k)));
+  const fields: ReadonlySet<string> | undefined = COPIED_FIELDS[root ?? ''];
+  if (rest.length > 0 || id !== uid || fields === undefined) return data;
+  const kept = Object.entries(data).filter(([k]) => fields.has(k));
+  return Object.fromEntries(
+    root === 'feature_flag_overrides' ? kept.map(([k, v]) => [k, flagStatesOnly(v)]) : kept
+  );
 }
 
 /** Why this uid must not be copied, or null. One real Firebase uid only. */
@@ -396,7 +411,7 @@ export async function copyUser(opts: {
         }
         count.copied += 1;
         if (!apply) continue;
-        const kept = accountFieldsOnly(snap.ref.path, uid, snap.data() ?? {});
+        const kept = copiedFieldsOnly(snap.ref.path, uid, snap.data() ?? {});
         const data = forDev(kept, dest, fieldNamesFor(snap.ref.path, uid));
         batch.set(dest.doc(snap.ref.path), data as Record<string, unknown>);
         if (++pending >= BATCH_LIMIT) await flush();

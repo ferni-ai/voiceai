@@ -36,6 +36,9 @@ jobs:
     name: Lighthouse budgets
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # ferni.ai's hero voice orb (#5367): measure the site as it ships.
+      HERO_VOICE_ORB: ${{ vars.HERO_VOICE_ORB == 'on' && 'on' || 'off' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7

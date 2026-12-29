@@ -11,20 +11,22 @@ export const FIXTURE_ENCODING = 's16le';
 export const FIXTURE_FRAME_MS = 20;
 export const MAX_FIXTURE_BYTES = 150 * 1024;
 
-export const FIXTURE_SPECS = [
+// Speech the agent must answer can't be synthesized here: a vowel buzz has no words, so
+// the STT hears nothing and the agent never replies (dev, 2026-12-28: TURN1_TIMEOUT).
+// Turn 1 is one spoken line rendered once with scripts/voice-eval/caller-tts.mjs
+// (voice c894559e-d529-4d70-a6fb-3330ecf7ef6b, 60 ms lead-in and the tail trimmed to fit
+// MAX_FIXTURE_BYTES, 20 ms fade-out) and committed; this script keeps it and its manifest entry.
+export const RECORDED_FIXTURES = [
   {
     file: 'turn1-ping.pcm',
     role: 'turn1',
-    durationMs: 1200,
-    baseFreqHz: 155,
-    targetRms: 0.16,
-    syllables: [
-      { startMs: 40, endMs: 260, f1: 520, f2: 1480, pitchMul: 1.05 },
-      { startMs: 300, endMs: 560, f1: 680, f2: 1220, pitchMul: 1.12 },
-      { startMs: 620, endMs: 880, f1: 440, f2: 1860, pitchMul: 0.96 },
-      { startMs: 920, endMs: 1140, f1: 610, f2: 1340, pitchMul: 1.08 },
-    ],
+    durationMs: 1600,
+    text: 'Hi Ferni, can you hear me?',
   },
+];
+
+// Barge-in only needs voice activity, so a procedural utterance is enough.
+export const FIXTURE_SPECS = [
   {
     file: 'barge-in-interrupt.pcm',
     role: 'barge_in',
@@ -122,6 +124,16 @@ function writeFixturesToDir(fixturesDir) {
       sha256: sha256Hex(buf),
     };
   });
+  for (const rec of RECORDED_FIXTURES) {
+    const buf = readFileSync(join(fixturesDir, rec.file));
+    fixtures.unshift({
+      file: rec.file,
+      role: rec.role,
+      durationMs: rec.durationMs,
+      bytes: buf.length,
+      sha256: sha256Hex(buf),
+    });
+  }
   const manifest = {
     version: 1,
     sampleRate: FIXTURE_SAMPLE_RATE,

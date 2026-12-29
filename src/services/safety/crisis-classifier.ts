@@ -40,7 +40,7 @@ import {
 import { watchBlocked } from './crisis-classifier-blocked.js';
 import { COMPANION_READ_CHARS, inputForRead } from './crisis-companion-own-line.js';
 import { createGeminiCrisisGenerate } from './crisis-classifier-gemini.js';
-import { markReader, readerKey } from './crisis-one-reader.js';
+import { looseText, markReader, readerKey } from './crisis-one-reader.js';
 import { secondReadRun } from './crisis-classifier-v3.js';
 import { withTaskPlaceRule } from './crisis-task-place.js';
 import { resetSecondReadTurns, type SecondReadPath } from './crisis-second-read-turn.js';
@@ -297,13 +297,6 @@ const looseReads = new Map<
   string,
   Array<{ at: number; text: string; verdict: Promise<CrisisVerdict | null> }>
 >();
-
-const looseText = (latest: string): string =>
-  latest
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
 
 function rememberLoose(
   scope: string,

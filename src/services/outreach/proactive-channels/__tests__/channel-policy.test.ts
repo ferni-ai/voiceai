@@ -77,6 +77,70 @@ describe('chooseChannel: calls', () => {
     expect(chooseChannel(input({ recent: [call(80, 'no_answer')] })).channel).toBe('voice_call');
   });
 
+  it('a care call rings again the next day after a miss; every other call keeps the 3-day pause', () => {
+    const care = {
+      weight: 'meaningful' as const,
+      timely: true,
+      promisedCall: true,
+      kind: 'care_call' as const,
+    };
+    expect(chooseChannel(input({ trigger: care, recent: [call(25, 'no_answer')] })).channel).toBe(
+      'voice_call'
+    );
+    expect(
+      chooseChannel(input({ trigger: care, recent: [call(10, 'no_answer')] })).channel
+    ).toBeNull();
+    for (const kind of [
+      'promise',
+      'follow_up',
+      'planned_checkin',
+      'hard_news',
+      'world_due',
+      'reminder',
+    ] as const) {
+      const other = { ...care, kind };
+      expect(
+        chooseChannel(input({ trigger: other, recent: [call(30, 'no_answer')] })).channel
+      ).toBe('sms');
+      expect(chooseChannel(input({ trigger: other, recent: [call(70, 'declined')] })).channel).toBe(
+        'sms'
+      );
+    }
+  });
+
+  it('a care call where no call can go sends nothing: not a text, not a note', () => {
+    const trigger = {
+      weight: 'meaningful' as const,
+      timely: true,
+      promisedCall: true,
+      kind: 'care_call' as const,
+    };
+    for (const over of [
+      { prefs: { channels: ['sms'] } },
+      { optedOut: { sms: false, call: true } },
+      { canCall: false },
+      { verifiedPhone: undefined },
+      { timezone: undefined },
+    ]) {
+      const r = chooseChannel(input({ trigger, ...over }));
+      expect(r.channel, JSON.stringify(over)).toBeNull();
+      expect(r.stop, JSON.stringify(over)).toBe(true);
+    }
+  });
+
+  it('a care call is only ever a call: held, never a text, when a call is blocked', () => {
+    const care = {
+      weight: 'meaningful' as const,
+      timely: true,
+      promisedCall: true,
+      kind: 'care_call' as const,
+    };
+    expect(chooseChannel(input({ trigger: care, recent: [call(5, 'answered')] }))).toEqual({
+      channel: null,
+      why: 'already called today',
+    });
+  });
+
   it('a promised call outside call hours waits instead of becoming a text', () => {
     // 20:45 in New York: after the 20:30 call window, before quiet hours.
     const late = new Date('2026-10-13T00:45:00Z');

@@ -59,7 +59,12 @@ describe('endSession → after-call registry → theory of mind', () => {
     expect(writer.calls[0]?.sessionId).toBe(services.sessionId);
     expect(writer.calls[0]?.turns.length).toBeGreaterThanOrEqual(3);
     // The register (L4) hands in the Firestore adapter; theory of mind (L3) never imports it.
-    expect(writer.deps[0]).toEqual({ store: firestoreMindStore, forgotten: expect.any(Function) });
+    expect(writer.deps[0]).toEqual({
+      store: firestoreMindStore,
+      forgotten: expect.any(Function),
+      env: expect.any(Object), // this caller's flags, read with envForCaller
+      evalArmed: false,
+    });
 
     // Still pending, so a per-call job process would wait for it before exiting.
     const pending = pendingAfterCallTasks();

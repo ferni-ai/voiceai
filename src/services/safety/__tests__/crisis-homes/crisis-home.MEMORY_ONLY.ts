@@ -28,6 +28,16 @@ export const MEMORY_ONLY: Readonly<Record<string, MemoryOnlyRow>> = {
       "what it keeps holds none of the caller's words, on a guided turn and a held turn",
     ],
   },
+  // A text or email that got the crisis reply keeps the call's own wordless crisis record (#6563),
+  // so the next call's crisis check-in and the texts' quiet period know of it. A held texter: only
+  // a quiet time. It runs once the reply is decided, so the text's reply is the same off and on.
+  CRISIS_TYPED_RECORD: {
+    file: 'src/api/__tests__/outreach-sms-crisis-record.test.ts',
+    rows: [
+      'on a crisis-guided turn and a held turn, Ferni says what it says with the flag off',
+      "what it keeps holds none of the caller's words, on a guided turn and a held turn",
+    ],
+  },
   // Each crisis script adds one to a monthly tally per surface and line (crisis_referral_counts,
   // #6495): counters and a time only, no words, no user or session id. Held callers count too.
   CRISIS_REFERRAL_COUNT: {

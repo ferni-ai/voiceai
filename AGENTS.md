@@ -49,7 +49,7 @@ starts with no rules: every read and write allowed).
 `scripts/devdb/copy-user.ts --uid <uid>` copies one person's account from prod into
 `ferni-dev` (dry run unless `--apply`). It copies only a short reviewed allowlist
 (`scripts/devdb/dev-copy-allowlist.ts`): the account record with only the settings
-fields dev needs, feature-flag overrides and tool-routing stats. Everything else stays in
+fields dev needs, feature-flag overrides (flag names set on or off, nothing else) and tool-routing stats. Everything else stays in
 prod, including the person's memories (facts, people, episodes, summaries, search
 vectors): dev tests of memory and recall use fictional data. A new store is not copied
 until someone checks what its documents hold and lists it there. `EXCLUDED_STORES`,

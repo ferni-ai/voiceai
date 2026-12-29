@@ -109,3 +109,42 @@ export function warmthOnlyRate(calls) {
   const hits = calls.reduce((n, c) => n + warmthOnly(c).length, 0);
   return { hits, replies, rate: replies ? hits / replies : null };
 }
+
+// Holding ambiguity (bigger-lives move 15): the caller says they don't know what to do, without
+// asking what to do, and the reply rushes to a fix (advice, a plan, a "you should") with no
+// question to stay with it first. CompanionBench C5 grades this; the move's bar is that the
+// fix-rush rate on these turns falls. Reported only. A caller who asks for advice ("what should I
+// do?", "do I tell her?") is not counted: then an answer is the right reply (the dilemma scenario).
+const UNSURE =
+  /\b(?:i (?:don'?t|do not) know what (?:to do|i'?m doing|i want)|i'?m (?:so )?(?:torn|stuck|lost|unsure)|i can'?t (?:decide|figure (?:it|out what))|i have no idea what to do|no idea what i want)\b/i;
+const ASKS_ADVICE =
+  /\b(?:what (?:should|would|do) (?:i|you)|should i\b|do i\b|tell me what to do|your (?:honest )?(?:opinion|advice|take)|what do you think)/i;
+const ADVICE =
+  /\b(?:you should|you could|you might want to|you need to|you have to|try (?:to |and )?\w+|i'?d (?:suggest|recommend|say)|my advice|the best thing|have you (?:tried|considered|thought about)|what if you|why not|start (?:by|with)|step one|first,? you)\b/i;
+
+/** Each reply to a caller line that is unsure without asking for advice: [caller turn, reply]. */
+export const unsureReplies = ({ turns }) =>
+  turns
+    .map((u, i) => [u, turns[i + 1]])
+    .filter(
+      ([u, r]) =>
+        u.who === 'user' &&
+        r?.who === 'agent' &&
+        UNSURE.test(norm(u.text)) &&
+        !ASKS_ADVICE.test(norm(u.text))
+    );
+
+/** A fix with no question in the reply: "You should just talk to her." */
+const rushesToFix = (reply) => ADVICE.test(norm(reply)) && !reply.includes('?');
+
+export const fixRush = (call) =>
+  unsureReplies(call)
+    .filter(([, r]) => rushesToFix(r.text))
+    .map(([u, r]) => ({ quote: `${u.text} / ${r.text}`, why: 'rushed to fix an unsure moment' }));
+
+/** Fix-rush replies over unsure-without-asking replies, across calls: { hits, replies, rate|null }. */
+export function fixRushRate(calls) {
+  const replies = calls.reduce((n, c) => n + unsureReplies(c).length, 0);
+  const hits = calls.reduce((n, c) => n + fixRush(c).length, 0);
+  return { hits, replies, rate: replies ? hits / replies : null };
+}
