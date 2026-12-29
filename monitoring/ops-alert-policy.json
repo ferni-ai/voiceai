@@ -7,9 +7,9 @@
   "combiner": "OR",
   "conditions": [
     {
-      "displayName": "A log line carries opsAlert (API on Cloud Run, or the voice agent)",
+      "displayName": "A log line carries opsAlert (API on Cloud Run, the voice agent, or a GitHub Actions job)",
       "conditionMatchedLog": {
-        "filter": "(resource.type=\"cloud_run_revision\" AND jsonPayload.opsAlert:*) OR (logName=\"projects/johnb-2025/logs/cloud-agents\" AND textPayload:\"\\\"opsAlert\\\"\")",
+        "filter": "(resource.type=\"cloud_run_revision\" AND jsonPayload.opsAlert:*) OR (logName=\"projects/johnb-2025/logs/cloud-agents\" AND textPayload:\"\\\"opsAlert\\\"\") OR (logName=\"projects/johnb-2025/logs/github-ops-alerts\" AND jsonPayload.opsAlert:*)",
         "labelExtractors": {
           "key": "EXTRACT(jsonPayload.opsAlert)"
         }

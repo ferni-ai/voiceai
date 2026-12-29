@@ -27,9 +27,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      contents: read
       id-token: write
 
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
@@ -74,58 +80,54 @@ jobs:
 
           echo "has_access=true" >> $GITHUB_OUTPUT
           echo "daily_cost=$COST" >> $GITHUB_OUTPUT
-          echo "Spend on $YESTERDAY: \$$COST"
+          # The amount stays out of the run log: this repo is public.
+          echo "Spend on $YESTERDAY measured"
 
       - name: Check thresholds
         id: check
         if: steps.costs.outputs.has_access == 'true'
+        # Through env, not ${{ }} in the script: GitHub prints the expanded script in the log.
+        env:
+          COST: ${{ steps.costs.outputs.daily_cost }}
         run: |
-          COST=${{ steps.costs.outputs.daily_cost }}
-          ALERT=${{ env.ALERT_THRESHOLD }}
-          CRITICAL=${{ env.CRITICAL_THRESHOLD }}
+          ALERT="$ALERT_THRESHOLD"
+          CRITICAL="$CRITICAL_THRESHOLD"
 
           # COST has cents, which bash's -gt can't compare.
           if awk -v c="$COST" -v t="$CRITICAL" 'BEGIN { exit !(c > t) }'; then
             echo "level=critical" >> $GITHUB_OUTPUT
-            echo "🚨 CRITICAL: Daily cost ($${COST}) exceeds $${CRITICAL}!"
+            echo "🚨 CRITICAL: daily cost is over the critical threshold"
           elif awk -v c="$COST" -v t="$ALERT" 'BEGIN { exit !(c > t) }'; then
             echo "level=warning" >> $GITHUB_OUTPUT
-            echo "⚠️ WARNING: Daily cost ($${COST}) exceeds $${ALERT}"
+            echo "⚠️ WARNING: daily cost is over the alert threshold"
           else
             echo "level=ok" >> $GITHUB_OUTPUT
-            echo "✅ Costs normal: $${COST}/day"
+            echo "✅ Daily cost is under the alert threshold"
           fi
 
+      # Emails the operator through the "Ferni ops alert" policy (Slack was removed). The
+      # repo is public, so the amount goes only into the private log entry.
       - name: Alert on high costs
         if: steps.check.outputs.level == 'critical' || steps.check.outputs.level == 'warning'
+        env:
+          LEVEL: ${{ steps.check.outputs.level }}
+          COST: ${{ steps.costs.outputs.daily_cost }}
         run: |
-          LEVEL="${{ steps.check.outputs.level }}"
-          COST="${{ steps.costs.outputs.daily_cost }}"
-
-          if [ "$LEVEL" == "critical" ]; then
-            EMOJI="🚨"
-            TEXT="CRITICAL COST ALERT"
-          else
-            EMOJI="⚠️"
-            TEXT="Cost Warning"
-          fi
-
-          curl -X POST "${{ secrets.SLACK_WEBHOOK_URL }}" \
-            -H 'Content-type: application/json' \
-            --data "{
-              \"text\": \"$EMOJI *$TEXT*\n\nDaily cloud spend: \$${COST}\nThreshold: \${{ env.ALERT_THRESHOLD }}\n\n<https://console.cloud.google.com/billing|View Billing>\"
-            }"
+          scripts/ci/ops-alert.sh "cost:$LEVEL" "Daily Google Cloud spend over the $LEVEL threshold" \
+            "$(jq -cn --arg cost "$COST" --arg alert "$ALERT_THRESHOLD" --arg critical "$CRITICAL_THRESHOLD" \
+              '{dailyCost: $cost, alertThreshold: $alert, criticalThreshold: $critical}')"
 
       - name: Summary
         env:
           COST: ${{ steps.costs.outputs.daily_cost }}
+          LEVEL: ${{ steps.check.outputs.level }}
         run: |
           echo "## 💰 Daily Cost Report" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "| Metric | Value |" >> $GITHUB_STEP_SUMMARY
           echo "|--------|-------|" >> $GITHUB_STEP_SUMMARY
           SPEND="not measured"
-          [ -n "$COST" ] && SPEND="\$$COST"
+          [ -n "$COST" ] && SPEND="measured, ${LEVEL:-ok} (an alert emails the amount)"
           echo "| Yesterday's spend | $SPEND |" >> $GITHUB_STEP_SUMMARY
           echo "| Alert threshold | \$${{ env.ALERT_THRESHOLD }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Critical threshold | \$${{ env.CRITICAL_THRESHOLD }} |" >> $GITHUB_STEP_SUMMARY

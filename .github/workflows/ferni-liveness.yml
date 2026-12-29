@@ -31,13 +31,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
       WINDOW_MINUTES: ${{ inputs.minutes || '60' }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          sparse-checkout: scripts/ops
+          sparse-checkout: |
+            scripts/ops
+            scripts/ci
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           credentials_json: ${{ secrets.FERNI_LIVENESS_SA_KEY }}
@@ -54,12 +55,11 @@ jobs:
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"
           exit "$code"
-      - name: Alert Slack
-        if: failure() && env.SLACK_WEBHOOK_URL != ''
+      # Emails the operator through the "Ferni ops alert" policy (Slack was removed).
+      - name: Alert the operator
+        if: failure()
         env:
           REPORT: ${{ steps.check.outputs.report }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          jq -n --arg text "Ferni liveness failed: ${REPORT:-could not read logs}
-          ${RUN_URL}" '{text: $text}' |
-            curl -sS -X POST -H 'Content-type: application/json' --data @- "$SLACK_WEBHOOK_URL"
+          scripts/ci/ops-alert.sh liveness:failed "Ferni liveness check failed" \
+            "$(jq -cn --arg report "${REPORT:-could not read logs}" '{report: $report}')"

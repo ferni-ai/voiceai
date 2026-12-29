@@ -1,7 +1,7 @@
 name: Error Rate Monitor
 
 # Every 15 minutes: counts voice-agent errors (LiveKit Cloud) and UI server
-# errors (Cloud Run), and posts to Slack when either passes the threshold.
+# errors (Cloud Run), and emails the operator (scripts/ci/ops-alert.sh) when either passes the threshold.
 #
 # The voice agent runs on LiveKit Cloud (prod CA_GeFvEpsNXLSF, dev
 # CA_siTDMHEba4Fg). Its logs reach Cloud Logging as
@@ -36,9 +36,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      contents: read
       id-token: write
 
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
@@ -134,23 +140,16 @@ jobs:
               (group_by([.agent, .module])[] | "  \(length) \(.[0].agent) \(.[0].module)")' \
             "$RUNNER_TEMP/voice-errors.json"
 
+      # Emails the operator through the "Ferni ops alert" policy (Slack was removed).
+      # The counts go only into the private log entry: this repo is public.
       - name: Alert on error spike
         if: steps.spike.outputs.has_spike == 'true'
+        env:
+          ALERTS: ${{ steps.spike.outputs.alerts }}
         run: |
-          curl -X POST "${{ secrets.SLACK_WEBHOOK_URL }}" \
-            -H 'Content-type: application/json' \
-            --data '{
-              "text": "⚠️ *Error Rate Spike Detected*",
-              "blocks": [
-                {
-                  "type": "section",
-                  "text": {
-                    "type": "mrkdwn",
-                    "text": "⚠️ *Error Rate Spike*\n\nServices with high errors (last 15m):\n`${{ steps.spike.outputs.alerts }}`\n\nThreshold: ${{ env.ERROR_THRESHOLD }} errors/15min\n\n<https://console.cloud.google.com/logs?project=${{ env.GCP_PROJECT_ID }}|View Logs> | <https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}|View Run>"
-                  }
-                }
-              ]
-            }'
+          scripts/ci/ops-alert.sh errors:spike "Error spike over the 15-minute threshold" \
+            "$(jq -cn --arg services "$ALERTS" --arg threshold "$ERROR_THRESHOLD" \
+              '{services: $services, thresholdPer15m: $threshold}')"
 
       - name: Summary
         run: |
