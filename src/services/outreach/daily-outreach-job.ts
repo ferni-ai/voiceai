@@ -27,11 +27,10 @@ import { getOutreachOrchestrator } from './outreach-orchestrator.js';
 import {
   checkStreaksAtRisk,
   checkMilestonesToCelebrate,
-  checkSetbackRecoveryNeeded,
   publishStreakProtectionAlert,
   publishMilestoneCelebration,
-  publishSetbackRecoveryTrigger,
 } from './maya-habit-outreach.js';
+import { sendSetbackOrRescue } from './missed-day-rescue.js';
 import { getPendingCheckIns, recordCheckInSent } from './onboarding-checkin-arc.js';
 import {
   updateReengagementState,
@@ -401,23 +400,11 @@ async function evaluateMayaHabitOutreach(userId: string): Promise<MayaHabitOutre
       }
     }
 
-    // 3. SETBACK RECOVERY (Afternoon check - 2pm to 5pm optimal)
-    if (hour >= 14 && hour <= 17) {
-      const setbacks = await checkSetbackRecoveryNeeded(userId);
-      for (const setback of setbacks.slice(0, 1)) {
-        // Max 1 setback outreach per day
-        const sent = await publishSetbackRecoveryTrigger(
-          userId,
-          setback.habitId,
-          setback.habitName,
-          setback.daysMissed,
-          setback.previousStreak
-        );
-        if (sent) {
-          result.sent++;
-          result.byType['setback_recovery'] = (result.byType['setback_recovery'] || 0) + 1;
-        }
-      }
+    // 3. SETBACK RECOVERY, or a come-back note after one missed day (MISSED_DAY_RESCUE)
+    const setbackType = await sendSetbackOrRescue(userId, hour);
+    if (setbackType) {
+      result.sent++;
+      result.byType[setbackType] = (result.byType[setbackType] || 0) + 1;
     }
   } catch (error) {
     log.debug({ userId, error: String(error) }, 'Maya habit outreach evaluation failed');

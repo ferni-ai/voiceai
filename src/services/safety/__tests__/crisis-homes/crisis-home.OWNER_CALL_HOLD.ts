@@ -48,6 +48,13 @@ export const OWNER_CALL_HOLD: Readonly<Record<string, readonly MemoryOnlyRow[]>>
       ],
     },
     {
+      file: 'src/services/outreach/__tests__/decision-engine-crisis-quiet.test.ts',
+      rows: [
+        'on: the 3-day re-engagement trigger is held inside the quiet window',
+        'on: goes out when no crisis is in the window',
+      ],
+    },
+    {
       file: 'src/workers/__tests__/outreach-worker-crisis-quiet.test.ts',
       rows: [
         'on: a trigger queued before a crisis is held at send time',
@@ -64,6 +71,17 @@ export const OWNER_CALL_HOLD: Readonly<Record<string, readonly MemoryOnlyRow[]>>
       rows: [
         'off: the 7-day check decides, as before',
         'on: a crisis 10 days old (inside the 14-day window) holds the ring',
+      ],
+    },
+  ],
+  // The daily care call (outreach/proactive-channels/care-call-triggers.ts reads the window
+  // through crisisQuietNow before it makes the day's trigger).
+  DAILY_CARE_CALL: [
+    {
+      file: 'src/services/outreach/proactive-channels/__tests__/care-call-path.test.ts',
+      rows: [
+        'on: a care call inside the quiet window is not dialled; the same call with no crisis is',
+        'on: what the run logs for a held care call holds no crisis word, level or session',
       ],
     },
   ],

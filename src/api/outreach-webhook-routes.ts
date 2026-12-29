@@ -34,6 +34,7 @@ import {
   withHeldMinorAiReminder,
 } from '../services/outreach/sms-ai-reminder.js';
 import { smsUnverifiedReply } from '../services/outreach/sms-reply/sms-unverified.js';
+import { recordTextCrisis } from '../services/outreach/typed-crisis-record.js';
 import type { IncomingMessage, ServerResponse } from 'http';
 import { isSignedByTwilio, twilioSignedUrl } from './twilio-callback-signature.js';
 
@@ -118,7 +119,7 @@ async function afterScreen<T>(
 }
 
 /**
- * The four records a signed inbound text writes, each caught on its own (afterScreen).
+ * The records a signed inbound text writes, each caught on its own (afterScreen).
  * MESSAGING_PIPELINE: STOP/START from any text lands in the one consent record. A crisis
  * text never grants consent (no START, resume or YES to the last ask); a STOP in it lands.
  * True when a check-in, contact YES or holder code record used the text (or a step threw).
@@ -141,6 +142,8 @@ async function recordSignedInbound(
     ? null
     : await afterScreen('contactYes', false, () => recordContactYes(From, Body, MessageSid));
   const code = await afterScreen('holderCode', crisisRead, () => recordHolderCode(From, Body));
+  // CRISIS_TYPED_RECORD: the crisis record a call keeps, once the reply is decided (bounded).
+  if (crisisRead) await recordTextCrisis(String(From ?? ''));
   return checkin !== null || yes !== null || code !== false;
 }
 

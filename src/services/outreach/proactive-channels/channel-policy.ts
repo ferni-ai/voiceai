@@ -40,6 +40,8 @@ import type { ProactiveChannel, ProactiveTrigger } from './types.js';
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** A missed or declined call: no more calls for this long. */
 const CALL_BACKOFF_MS = 3 * DAY_MS;
+/** The daily care call (care-call-triggers.ts) only: after a miss, ring again the next day. */
+const CARE_CALL_BACKOFF_MS = 20 * 60 * 60 * 1000;
 /** Texts in a row without a conversation since, before texts stop. */
 const MAX_UNANSWERED_TEXTS = 2;
 const QUIET_FLOOR: QuietWindow = { startMin: 21 * 60, endMin: 8 * 60 };
@@ -102,7 +104,8 @@ export function inQuietHours(prefs: unknown, timezone: string, now: Date): boole
 const isText = (e: OutreachLogEntry): boolean => e.channel === 'sms' || e.fallbackChannel === 'sms';
 
 export interface PolicyInput {
-  trigger: Pick<ProactiveTrigger, 'weight' | 'timely' | 'promisedCall'>;
+  trigger: Pick<ProactiveTrigger, 'weight' | 'timely' | 'promisedCall'> &
+    Partial<Pick<ProactiveTrigger, 'kind'>>;
   now: Date;
   /** The user's stored outreachPreferences. */
   prefs: unknown;
@@ -136,9 +139,10 @@ function callBlocked(
   const now = input.now.getTime();
   const callsToday = sentToday.filter((e) => e.channel === 'voice_call').length;
   if (callsToday >= maxCalls) return 'already called today';
+  const backoff = input.trigger.kind === 'care_call' ? CARE_CALL_BACKOFF_MS : CALL_BACKOFF_MS;
   const missed = input.recent
     .filter((e) => e.channel === 'voice_call' && CALL_MISSED.has(e.outcome))
-    .find((e) => now - Date.parse(e.outcomeAt ?? e.at) < CALL_BACKOFF_MS);
+    .find((e) => now - Date.parse(e.outcomeAt ?? e.at) < backoff);
   if (missed) return `backing off calls after a ${missed.outcome.replace('_', ' ')}`;
   if (nextCallableTime(input.now, [tz], quietWindows(input.prefs)).getTime() !== now)
     return 'outside call hours';
@@ -184,7 +188,9 @@ function tryCall(
       why: input.trigger.promisedCall ? 'promised a call' : 'meaningful',
     };
   }
-  // A promised call waits for the window rather than turning into a text.
+  // A promised call waits for the window rather than turning into a text, and a care call
+  // is only ever a call: held for now, whatever stopped it.
+  if (input.trigger.kind === 'care_call') return { channel: null, why: blocked };
   if (blocked === 'outside call hours' && input.trigger.promisedCall) {
     return { channel: null, why: blocked };
   }
@@ -206,6 +212,16 @@ function textOrNote(input: PolicyInput, sentToday: OutreachLogEntry[], caps: Cap
 }
 
 export function chooseChannel(input: PolicyInput): ChannelChoice {
+  const choice = choose(input);
+  // A care call is only ever a call: where no call can go (calls off or opted out, no phone),
+  // nothing goes, not a text or a note in its place.
+  if (input.trigger.kind === 'care_call' && choice.channel !== 'voice_call' && choice.channel) {
+    return { channel: null, why: `care call needs a call: ${choice.why}`, stop: true };
+  }
+  return choice;
+}
+
+function choose(input: PolicyInput): ChannelChoice {
   const sentToday = input.recent.filter((e) => input.now.getTime() - Date.parse(e.at) < DAY_MS);
   const caps = gate(input, sentToday);
   if ('why' in caps) return caps;

@@ -22,10 +22,19 @@ export function detectEnvironment(): Environment {
   if (process.env.NODE_ENV === 'test' || process.env.VITEST) {
     return 'test';
   }
-  if (process.env.NODE_ENV === 'production' || process.env.K_SERVICE) {
+  if (isDeployedService()) {
     return 'production';
   }
   return 'development';
+}
+
+/**
+ * A deployed service keeps data in its real stores: production, or any Cloud Run service (Cloud
+ * Run sets K_SERVICE), such as the dev UI host that runs with NODE_ENV=staging. Unlike
+ * detectEnvironment() this ignores the test runner, so tests can set it up.
+ */
+export function isDeployedService(): boolean {
+  return process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE);
 }
 
 export function isGoogleCloud(): boolean {

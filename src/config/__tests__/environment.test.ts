@@ -15,6 +15,7 @@ import {
   getConfig,
   getFirestoreDatabase,
   getGCPProjectId,
+  isDeployedService,
   isGoogleCloud,
   isMusicEnabled,
   loadConfig,
@@ -77,6 +78,20 @@ describe('Environment Configuration', () => {
     it('should detect test environment in Vitest', () => {
       // VITEST is automatically set by vitest, so this always returns 'test'
       expect(detectEnvironment()).toBe('test');
+    });
+  });
+
+  describe('isDeployedService', () => {
+    it('counts a Cloud Run service in staging, like the dev UI host', () => {
+      vi.stubEnv('NODE_ENV', 'staging');
+      expect(isDeployedService()).toBe(false);
+      vi.stubEnv('K_SERVICE', 'ferni-ui-dev');
+      expect(isDeployedService()).toBe(true);
+    });
+
+    it('counts production without Cloud Run', () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      expect(isDeployedService()).toBe(true);
     });
   });
 

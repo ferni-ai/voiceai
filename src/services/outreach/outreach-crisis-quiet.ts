@@ -1,8 +1,10 @@
 /**
  * CRISIS_QUIET_HOLDS_OUTREACH (#6544, off by default): an outreach trigger waits out the quiet
  * time after a crisis. The safety owner reads the window (crisisQuietNow); this module applies it
- * to the shared trigger publisher (trigger-publisher.ts), so habit, commitment, pattern, trust and
- * session outreach all hold, not only the senders that read it themselves. A record that can't be
+ * to the shared trigger publisher (trigger-publisher.ts) and to the in-app decision engine
+ * (decision-engine.ts processTrigger, the 3-day re-engagement trigger among its triggers), so
+ * habit, commitment, pattern, trust, session and re-engagement outreach all hold, not only the
+ * senders that read it themselves. A record that can't be
  * read holds the trigger, as owner calls do (owner-call-quiet.ts). No crisis reply is published
  * as a trigger, so this never holds one back.
  *
