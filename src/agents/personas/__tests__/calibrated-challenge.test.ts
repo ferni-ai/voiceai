@@ -80,7 +80,9 @@ describe('calibrated challenge', () => {
     const tracked = trackCrisisRead(
       CALL,
       trap,
-      new Promise<{ risk: string } | null>((r) => (finish = r))
+      new Promise<{ risk: string } | null>((r) => {
+        finish = r;
+      })
     );
     expect(depthOrChallengeNote(CALM, chat([trap, CALM]), OPTS, ON)).toBe('');
     finish({ risk: 'none' });
