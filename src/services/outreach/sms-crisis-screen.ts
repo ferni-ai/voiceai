@@ -37,6 +37,7 @@ import {
   normalizeSms,
 } from '../messaging/sms-keywords.js';
 import { detectCrisis } from '../safety/crisis-guard.js';
+import { countTextReferral } from '../safety/crisis-referral-count.js';
 import { holdsCheckinWords, SAFETY_QUESTION } from '../safety/index.js';
 import { escapeXml } from './twilio-ssml.js';
 
@@ -136,7 +137,10 @@ export async function smsCrisisReply(
   }
   const outcome = await screenSms(text, read);
   logScreen(mode, text, outcome, 'classifier', randomUUID());
-  if (outcome.crisis) return SMS_CRISIS_REPLY;
+  if (outcome.crisis) {
+    void countTextReferral(); // CRISIS_REFERRAL_COUNT (off); never throws
+    return SMS_CRISIS_REPLY;
+  }
   return smsCheckin(text, outcome) ? SMS_CHECKIN_REPLY : null;
 }
 
