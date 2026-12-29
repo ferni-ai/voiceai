@@ -37,6 +37,7 @@ const ENV = [
   'MORNING_BRIEF=on',
   'NODE_ENV=production',
   'ON_BEHALF_DNC_CHECK=on',
+  'PERSON_MODEL=on',
   'PONDERING=on',
   'PROACTIVE_CHANNELS=on',
   'PROMISES_PANEL=on',
