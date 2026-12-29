@@ -6,13 +6,16 @@
  */
 import { getCanonicalPersonaId } from '../../personas/identity/index.js';
 import { writeHeld } from '../../utils/minor-care.js';
-import { addMessage, getMessages, getOrCreateThread } from './thread-manager.js';
+import { latestMessages } from './latest-messages.js';
+import { addMessage, getOrCreateThread } from './thread-manager.js';
 import { saveMessage } from './thread-persistence.js';
 import type { ThreadMessage } from './types.js';
 
 const DAY_MS = 24 * 3600_000;
 /** The messages before this one that an answer sees, on any channel. */
 const EARLIER = 6;
+/** Enough to count a day's answers. */
+const LOOK_BACK = 50;
 
 export interface EmailThread {
   /** What was said before, oldest first. */
@@ -36,7 +39,7 @@ export async function emailThreadOf(email: {
     triggerType: 'reply_to_outreach',
     outreachId,
   });
-  const before = await getMessages(thread.id);
+  const before = await latestMessages(thread, LOOK_BACK);
   const keep = async (
     from: Pick<ThreadMessage, 'role' | 'agentId' | 'direction'>,
     content: string

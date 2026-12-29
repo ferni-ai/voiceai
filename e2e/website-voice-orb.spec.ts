@@ -4,7 +4,8 @@
  * follows his voice, and nothing on the page moves.
  *
  * The flag is switched on here the way a visitor can try it, with
- * localStorage "ferni:hero-voice-orb" = "on"; the build sets data-voice-orb.
+ * localStorage "ferni:hero-voice-orb" = "on"; the build sets data-voice-orb
+ * when HERO_VOICE_ORB=on, and "off" in localStorage beats the build.
  *
  * Needs a built site: cd apps/website/ferni-website && npm run build
  */
@@ -99,8 +100,18 @@ test.describe('ferni.ai voice orb', () => {
     await context.close();
   });
 
-  test('off by default: the hello still asks the TTS route', async ({ context, page }) => {
+  test('the build marks the hello for the orb only when HERO_VOICE_ORB is on', async ({ context, page }) => {
+    // The site is built and tested with the same HERO_VOICE_ORB (repo variable in CI).
     await keepOffProdApi(context);
+    await page.goto(`${SITE}/`, { waitUntil: 'load' });
+    await expect(page.locator('[data-hero-hello][data-voice-orb]')).toHaveCount(
+      process.env.HERO_VOICE_ORB === 'on' ? 1 : 0,
+    );
+  });
+
+  test('turned off in this browser: the hello asks the TTS route', async ({ context, page }) => {
+    await keepOffProdApi(context);
+    await context.addInitScript(() => localStorage.setItem('ferni:hero-voice-orb', 'off'));
     const tts: string[] = [];
     await context.route('**/api/landing/tts', async (route) => {
       tts.push(route.request().url());
@@ -110,6 +121,7 @@ test.describe('ferni.ai voice orb', () => {
     await page.locator('[data-hero-hello]').click();
 
     await expect.poll(() => tts.length).toBe(1);
-    await expect(page.locator('[data-hero-caption]')).toHaveCount(0);
+    // The build may leave the empty caption slot; nothing is written into it.
+    await expect(page.locator('[data-hero-caption]:not(:empty)')).toHaveCount(0);
   });
 });

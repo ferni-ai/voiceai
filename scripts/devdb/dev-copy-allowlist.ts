@@ -39,6 +39,16 @@ export const ACCOUNT_FIELDS: ReadonlySet<string> = new Set([
   'tier',
 ]);
 
+/**
+ * The fields copied from each root document that is copied, by its collection. Every
+ * other field stays in prod. A flag override is kept as flag names to 'on' or 'off' only.
+ */
+export const COPIED_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
+  bogle_users: ACCOUNT_FIELDS,
+  users: ACCOUNT_FIELDS,
+  feature_flag_overrides: new Set(['flags']),
+};
+
 /** Subcollections copied from under the account record, with what their documents hold */
 export const COPIED_SUBCOLLECTION_REASONS: Readonly<Record<string, string>> = {
   routing_preferences: 'tool-routing bandit stats: tool ids, weights and a time',

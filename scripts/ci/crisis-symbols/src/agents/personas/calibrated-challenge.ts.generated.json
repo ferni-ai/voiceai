@@ -1,0 +1,5 @@
+{
+  "exported": ["depthOrChallengeNote"],
+  "screened": ["depthOrChallengeNote"],
+  "previouslyScreened": ["depthOrChallengeNote"]
+}

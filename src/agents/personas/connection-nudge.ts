@@ -22,7 +22,8 @@
  * gets a plain goodbye: a missed nudge costs little, and "reach your mom soon"
  * to someone whose mom died costs a lot. Exes ("my ex wife"), former and late
  * people are never matched, and a person named in any hard sentence on the call
- * is never suggested. The person is named the caller's way, turned to "your".
+ * is never suggested, nor anyone memory ties to a loss (remembered-losses.ts:
+ * no loaded recall, no nudge). The person is named the caller's way, turned to "your".
  * No question, no task, no follow-up is kept: the next call doesn't check up
  * on it.
  *
@@ -62,7 +63,7 @@ const WARM =
   /\b(?:laugh(?:ed|ing|s)?|funn(?:y|ier|iest)|hilarious|coffee|lunch|dinner|brunch|video|photos?|hike|hiked|game|movie|fun|great time|good time)\b/i;
 /** Missing, loss, worry or trouble that toneOf can't see: never warm. */
 const NOT_WARM =
-  /\b(?:miss(?:ed|es|ing)?|cemetery|grave|candle|ashes|anniversary|drinking|drunk|confused|dementia|fight|fought|argu(?:e|ed|ing|ment)|angry|mad|upset|ignor(?:e|es|ed|ing)|blocked|estranged|divorc(?:e|ed|ing)|sad|alone|lonely|not|never|no longer|remember(?:ed|ing|s)?|memor(?:y|ies)|old (?:photos?|pictures?|videos?)|used to|would have|recipe|back then|without|gone|wish|last|wake|cried|crying|tears|favou?rite|thinking (?:of|about)|would|would've|could|was always|always|once|growing up|as a kid|when (?:I|we) (?:was|were)|every|years ago|back when|childhood|loved|used)\b|n['’]t\b|\b(?:19|20)\d{2}\b|\bat (?:age )?\d{2}\b/i;
+  /\b(?:miss(?:ed|es|ing)?|cemetery|grave|graves|gravestone|headstone|tombstone|urn|candle|ashes|relapsed?|rehab|anniversary|drinking|drunk|confused|dementia|fight|fought|argu(?:e|ed|ing|ment)|angry|mad|upset|ignor(?:e|es|ed|ing)|blocked|estranged|divorc(?:e|ed|ing)|sad|alone|lonely|not|never|no longer|remember(?:ed|ing|s)?|memor(?:y|ies)|old (?:photos?|pictures?|videos?)|used to|would have|recipe|back then|without|gone|wish|last|wake|cried|crying|tears|favou?rite|thinking (?:of|about)|would|would've|could|was always|always|once|growing up|as a kid|when (?:I|we) (?:was|were)|every|years ago|back when|childhood|loved|used)\b|n['’]t\b|\b(?:19|20)\d{2}\b|\bat (?:age )?\d{2}\b/i;
 
 /**
  * They were there, now: "with my sister", "my sister and I", "my sister sent me".
@@ -111,6 +112,11 @@ interface NudgeInput {
   callerTurns: readonly string[];
   /** Calls before this one (personal-beats.ts priorCallsOf); unknown never nudges. */
   priorCalls?: number;
+  /**
+   * People memory ties to a loss (remembered-losses.ts), lower-case. Never
+   * suggested; undefined (no recall loaded on this call) never nudges.
+   */
+  losses?: ReadonlySet<string>;
 }
 
 /** True on the calls a nudge may ride: a known caller, one call in CALLS_PER_NUDGE. */
@@ -124,9 +130,9 @@ function nudgeCall(priorCalls: number | undefined): boolean {
 
 /** The goodbye line, or '' (flag off, not this call, or nobody named warmly). Heavy calls never reach here. */
 export function connectionNudgeLine(input: NudgeInput, env: Env = process.env): string {
-  if (!connectionNudgeOn(env) || !nudgeCall(input.priorCalls)) return '';
+  if (!connectionNudgeOn(env) || !nudgeCall(input.priorCalls) || !input.losses) return '';
   const who = warmlyMentioned(input.callerTurns);
-  if (!who) return '';
+  if (!who || input.losses.has(who.replace(/^my /, ''))) return '';
   const yours = who.replace(/^my\b/, 'your');
   return (
     `They mentioned ${yours} on this call. As you let them go, you may suggest, in a few warm words, one small way to reach ${yours} soon, like a quick text or call. ` +

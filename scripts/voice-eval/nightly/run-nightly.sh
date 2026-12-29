@@ -294,6 +294,22 @@ do_scorecard() {
   [ $RC = 2 ] && STATUS=harness-error REASON="scorecard exit 2 (see scorecard.log)"
 }
 
+# Each release gate must FAIL a planted bad night and pass a clean one (gate-canaries.mjs). A gate
+# that can't go red would let tonight's PASS through unproven, so the night counts as failed.
+do_canaries() {
+  local rc m
+  node "$HERE/gate-canaries.mjs" > "$OUT/canaries.log" 2>&1
+  rc=$?
+  [ $rc = 0 ] && return 0
+  [ "$RC" = 0 ] && RC=1 REASON="a release gate passed its canary (gate-canaries exit $rc)"
+  for m in REPORT.md COMMENT.md; do
+    [ -f "$OUT/$m" ] || continue
+    printf '\n**Night not trusted: a release gate did not go red on its canary (gate-canaries.mjs exit %s).**\n\n```\n%s\n```\n' \
+      "$rc" "$(cat "$OUT/canaries.log")" >> "$OUT/$m"
+  done
+  return 0
+}
+
 # Erases the generated voice-eval users older than the min age in dev's database (ferni-dev
 # since the 2026-10-23 cutover). If dev resolves to '(default)', the prod database (e.g.
 # EVAL_DEV_DATABASE='(default)' as a rollback), it only does the dry run and reports the count.
@@ -407,6 +423,7 @@ step logs "gcloud logging read cloud-agents for agent $DEV_AGENT over the lanes'
   || log "log capture failed; summary will be missing"
 step analyze "analyze.py -> $OUT/summary.json" do_analyze || log "analyze failed"
 step scorecard "scorecard.mjs $OUT -> scorecard.json, REPORT.md, COMMENT.md (exit 0/1/2)" do_scorecard
+step canaries "gate-canaries.mjs: every release gate FAILs its planted night (else the night fails)" do_canaries
 # A skipped recall eval reads as "no data" in the scorecard; say why at the top of the comment
 # (2026-12-26 to 12-28: three nights of recall-ledger and invented-call "no data", cause unseen).
 [ "${RECALL_SKIPPED:-0}" = 1 ] && [ "$DRY" != 1 ] && for m in REPORT.md COMMENT.md; do

@@ -11,6 +11,7 @@
 import { flagOn } from '../../config/env-flag.js';
 import { withTimeout } from '../../utils/async.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { syntheticOwnerPrefix } from '../../utils/synthetic-user.js';
 import { type CallSummaryView, type CallTurn, parseReading, readingPrompt } from './extract.js';
 import type { MindStore } from './store.js';
 import {
@@ -57,6 +58,12 @@ export interface AfterCallDeps {
   forgotten?: () => Promise<IsForgotten | null>;
   /** Prompt in, raw reply out. Defaults to the background LLM used for summaries. */
   llm?: (prompt: string) => Promise<string>;
+  /**
+   * Whether this eval caller's own override turned THEORY_OF_MIND on (the nightly
+   * arm). An eval caller (voice-eval- uid) is read only then, so everyday eval
+   * calls on dev don't pay for the reading.
+   */
+  evalArmed?: boolean;
   now?: () => Date;
   env?: Record<string, string | undefined>;
 }
@@ -107,6 +114,7 @@ export async function updateTheoryOfMindAfterCall(
   if (!theoryOfMindMode(deps.env)) return null;
   const callerTurns = input.turns.filter((t) => t.role === 'user').length;
   if (!input.userId || callerTurns < MIN_CALLER_TURNS) return null;
+  if (syntheticOwnerPrefix(input.userId) === 'voice-eval-' && deps.evalArmed !== true) return null;
   try {
     return await withTimeout(update(input, deps), AFTER_CALL_TIMEOUT_MS, 'theory-of-mind');
   } catch (error) {

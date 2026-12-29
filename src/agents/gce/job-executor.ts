@@ -28,6 +28,8 @@ import '../after-call-register.js';
 import '../journal-store-register.js';
 // After a call, the verified owner's reminders and commitments become follow-ups (FOLLOW_THROUGH_IMPORT).
 import '../voice-agent-entry/follow-through-import-register.js';
+// A win the owner told Ferni comes back as a follow-up a week later (GOOD_NEWS_CALLBACK).
+import '../voice-agent-entry/good-news-callback-register.js';
 // Letters to future you are kept for the account's owner (futureSelfLetter).
 import '../voice-agent-entry/future-letter-register.js';
 // An unverified phone caller's first name and a one-line summary, by hashed number (RETURNING_CALLER).

@@ -128,6 +128,7 @@ export const COHORT_FLAGS = [
   // Read after the call, through envForCaller, never process.env as applied.
   'DATES_THAT_MATTER',
   'PROACTIVE_CHANNELS',
+  'DAILY_CARE_CALL', // read by the proactive run (care-call-triggers.ts usersWithFlag), capped at 5
   'WEEKLY_PREDICTION',
   'WELLBEING_AFTER_CALL',
   // Read each time callUser or forgetMemory runs mid-call, per person (telephony/index.ts, recall/forget.ts).

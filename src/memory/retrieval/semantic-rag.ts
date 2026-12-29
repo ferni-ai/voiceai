@@ -13,6 +13,7 @@
  * Supports both ephemeral VectorStore and persistent FirestoreVectorStore.
  */
 
+import { isDeployedService } from '../../config/environment.js';
 import { ownedBy } from './vector-ownership.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { embedCached } from '../embedding-cache.js';
@@ -46,9 +47,8 @@ export function getActiveStore(): AnyVectorStore {
 
   // Fallback: try to detect which store to use
   const storeType = process.env.MEMORY_STORE_TYPE;
-  const isProduction = process.env.NODE_ENV === 'production';
 
-  if (storeType === 'firestore' || (isProduction && process.env.GOOGLE_CLOUD_PROJECT)) {
+  if (storeType === 'firestore' || (isDeployedService() && process.env.GOOGLE_CLOUD_PROJECT)) {
     return getFirestoreVectorStore();
   }
 

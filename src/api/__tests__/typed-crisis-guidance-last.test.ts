@@ -217,6 +217,7 @@ describe('SMS reply (SMS_REPLY on)', () => {
         refusal: async () => null,
         lastCrisisAt: async () => undefined,
         recall: async () => ({ note: null, count: 0 }),
+        remembered: async (_u: string, before: readonly unknown[]) => [...before],
         identity: async () => 'You are Ferni.',
         generate,
       };
@@ -241,6 +242,7 @@ describe('SMS reply (SMS_REPLY on)', () => {
         refusal: async () => null,
         lastCrisisAt: async () => undefined,
         recall: async () => ({ note: null, count: 0 }),
+        remembered: async (_u: string, before: readonly unknown[]) => [...before],
         identity: async () => 'You are Ferni.',
         generate,
       };
@@ -266,6 +268,7 @@ describe('email reply (EMAIL_REPLY on)', () => {
     const reads = {
       lastCrisisAt: async () => undefined,
       recall: async () => ({ note: null, count: 0 }),
+      remembered: async (_u: string, before: readonly unknown[]) => [...before],
       identity: async () => 'You are Ferni.',
       reserveReply: async () => true,
       generate,

@@ -5,13 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import {
-  calibrate,
-  parseLabels,
-  renderCalibration,
-  sampleRows,
-  TRUST,
-} from '../judge-calibration.mjs';
+import { calibrate, parseLabels, renderCalibration, TRUST } from '../judge-calibration.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), '..', 'judge-calibration.mjs');
 const MODEL = 'gemini-flash-lite';
