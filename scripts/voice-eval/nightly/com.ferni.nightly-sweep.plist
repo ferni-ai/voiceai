@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Weekly capability sweep, Sundays at 07:00 UTC (it was nightly until 2026-12-27: the
-  ~60 dev calls and their judge cost more than a daily read was worth). A template,
+  Capability sweep, Tuesdays and Fridays at 07:00 UTC (nightly until 2026-12-27, then Sundays
+  only; twice a week from 2026-12-29 so a flag turned on in dev after one sweep is read at the
+  next within four days, under the Google Cloud cap). A template,
   installed by the lead after merge:
     cp scripts/voice-eval/nightly/com.ferni.nightly-sweep.plist ~/Library/LaunchAgents/
     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ferni.nightly-sweep.plist
-  launchd uses local time: it fires Sundays at 02:00 and 03:00 and runs only in the hour that
+  launchd uses local time: it fires Tuesdays and Fridays at 02:00 and 03:00 and runs only in the hour that
   is 07 UTC. Release sweeps are separate and run by hand, right before a prod deploy
   (run-nightly.sh NIGHTLY_RELEASE_BASE, README "Checking a release").
   launch.sh skips (with a board line) while ferni-prod is claimed or the checkout has changes,
@@ -31,8 +32,10 @@
   </dict>
   <key>StartCalendarInterval</key>
   <array>
-    <dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>2</integer><key>Minute</key><integer>0</integer></dict>
-    <dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>3</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>2</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>3</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>2</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>3</integer><key>Minute</key><integer>0</integer></dict>
   </array>
   <key>RunAtLoad</key>
   <false/>

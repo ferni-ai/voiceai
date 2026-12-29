@@ -52,7 +52,7 @@ Use `--out`, not `| tee`: the file ends with the result and the exit code, and a
 the exit code and drop errors.
 
 **Release sweeps run only right before a prod deploy**, by hand, never on a schedule (the weekly
-capability sweep is separate: `nightly/com.ferni.nightly-sweep.plist`, Sundays). Deploy the
+capability sweep is separate: `nightly/com.ferni.nightly-sweep.plist`, Tuesdays and Fridays). Deploy the
 candidate to dev, then:
 
 ```bash
