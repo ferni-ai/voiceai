@@ -15,7 +15,7 @@
  *
  * @module agents/multi-agent/call-journal-tools
  */
-import { CALL_JOURNAL_TOOLS } from '../../config/tool-config.js';
+import { CALL_JOURNAL_TOOLS } from '../../config/flagged-essential-tools.js';
 import { toolRegistry } from '../../tools/registry/index.js';
 import { loadToolDomainsLazy } from '../../tools/registry/loader.js';
 import type { ToolContext } from '../../tools/index.js';

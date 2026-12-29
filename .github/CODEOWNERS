@@ -144,6 +144,7 @@
 /src/services/outreach/email-reply/crisis-reply-email.ts @sethdford
 /src/services/outreach/email-reply/answer-words.ts @sethdford
 /src/services/outreach/owner-call-quiet.ts @sethdford
+/src/services/outreach/missed-day-rescue.ts @sethdford
 /src/services/principal-alignment/human-referral.ts @sethdford
 /src/services/voice/conversational-call-service.ts @sethdford
 /src/services/voice/persona-call-refusal.ts @sethdford

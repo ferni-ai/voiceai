@@ -1,0 +1,5 @@
+{
+  "exported": ["recordEmailCrisis", "recordTextCrisis"],
+  "screened": ["recordEmailCrisis", "recordTextCrisis"],
+  "previouslyScreened": ["TypedChannel", "recordEmailCrisis", "recordTextCrisis"]
+}

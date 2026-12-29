@@ -53,6 +53,8 @@ const SERVER_FLAGS = [
   'CALL_PROACTIVE_LIVE_AGENT=on',
   // A "call me" text is asked "Want me to call you now?" and a YES rings (Seth, 2026-12-28).
   'SMS_CALL_ME=on',
+  // A text from a number with no account gets one fixed reply a day (Seth, 2026-12-29).
+  'SMS_REPLY_UNVERIFIED=on',
 ];
 
 /** Proactive check-ins go to the uids in this secret; the repo is public, so never inline. */

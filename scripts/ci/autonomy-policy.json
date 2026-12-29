@@ -100,6 +100,7 @@
         "src/services/outreach/email-reply/crisis-reply-email.ts",
         "src/services/outreach/email-reply/answer-words.ts",
         "src/services/outreach/owner-call-quiet.ts",
+        "src/services/outreach/missed-day-rescue.ts",
         "src/services/principal-alignment/human-referral.ts",
         "src/services/voice/conversational-call-service.ts",
         "src/services/voice/persona-call-refusal.ts",
