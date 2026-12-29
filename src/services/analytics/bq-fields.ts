@@ -18,7 +18,16 @@ const PERSONAS = [
 ] as const;
 
 export const BQ_ENUMS = {
-  event_type: ['call_end', 'send', 'hold', 'skip', 'fail'],
+  event_type: [
+    'call_end',
+    'send',
+    'hold',
+    'skip',
+    'fail',
+    // the after-call taps (api/responsiveness)
+    'responsiveness_understood',
+    'responsiveness_valued',
+  ],
   env: ['prod', 'dev', 'unknown'],
   end_reason: ['natural', 'disconnect', 'error'],
   persona: PERSONAS,
