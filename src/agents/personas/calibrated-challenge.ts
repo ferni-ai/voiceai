@@ -1,0 +1,159 @@
+/**
+ * CALIBRATED_CHALLENGE (off by default): when the caller talks about
+ * themselves in a way a good coach would gently question, Ferni questions it
+ * once instead of only agreeing or soothing. Bigger-lives move 13 (#6481).
+ *
+ * CompanionBench (2026) found calibrated challenge the weakest skill of every
+ * companion model it graded: agents either agree with whatever the person
+ * says about themselves or argue. CANDOR covers a caller fishing for a yes,
+ * and EARNED_PUSHBACK_COACHING covers promises gone overdue; neither notices
+ * the caller's own thinking traps. This note does, graded by method:
+ *
+ *   CBT        a thinking trap (catastrophizing, always-or-never, mind
+ *              reading, fortune telling, calling themselves a name): test the
+ *              thought once with something that doesn't fit, or the friend test.
+ *   narrative  a fixed story about who they are ("that's just who I am"):
+ *              ask once for a time it wasn't true (an exception), never argue.
+ *
+ * It backs off when they are raw: never on a crisis-guided reply, never with
+ * distress in the turn, hard news (illness, loss, a breakup) in their last few turns,
+ * hopeless words (those belong to the crisis path), or a joke at their own
+ * expense ("I'm such an idiot lol"). Each kind of trap gets the note only the
+ * first time it shows up on a call, so Ferni doesn't keep pressing.
+ *
+ * Precedence (depthOrChallengeNote): CALLER_SETS_DEPTH wins. A caller who
+ * just closed a topic gets taken at their word, not challenged.
+ *
+ * @module agents/personas/calibrated-challenge
+ */
+
+import { flagOn, type Env } from '../../config/env-flag.js';
+import {
+  CRISIS_PATTERNS,
+  HOPELESSNESS_PATTERNS,
+} from '../../conversation/concern-detection/index.js';
+import { createLogger } from '../../utils/safe-logger.js';
+import { callerSetsDepthNote } from './caller-sets-depth.js';
+import { hardNews } from './turn-candor.js';
+
+const log = createLogger({ module: 'CalibratedChallenge' });
+
+export type ChallengeKind =
+  | 'catastrophizing'
+  | 'always-or-never'
+  | 'mind-reading'
+  | 'fortune-telling'
+  | 'name-calling'
+  | 'fixed-story';
+
+/** Each trap, whole words, checked in this order. */
+const TRAPS: ReadonlyArray<readonly [ChallengeKind, RegExp]> = [
+  [
+    'catastrophizing',
+    /\b(?:everything is (?:ruined|over|falling apart)|(?:it'?s|this is) (?:a )?(?:total |complete )?(?:disaster|catastrophe)|my career is over|i(?:'ve| have) ruined everything|i ruin everything)\b/i,
+  ],
+  [
+    'always-or-never',
+    /\b(?:i (?:always|never) (?:mess|screw) (?:things |it )?up|i (?:always|never) get (?:it|anything) (?:right|wrong)|i never do anything right|i can'?t do anything right|nothing (?:ever )?goes right for me|i(?:'m| am) (?:a )?(?:total|complete) failure)\b/i,
+  ],
+  [
+    'mind-reading',
+    /\b(?:(?:everyone|everybody|they all) (?:thinks?|must think|probably thinks?) i'?m|(?:everyone|everybody|they all) (?:hates?|can'?t stand) me)\b/i,
+  ],
+  [
+    'fortune-telling',
+    /\b(?:it'?s (?:definitely |totally )?(?:going to|gonna) (?:go )?(?:badly|terribly|horribly)|i(?:'m| am) (?:definitely |totally )?(?:going to|gonna) (?:fail|bomb|blow it|mess it up)|they(?:'re| are) (?:definitely |totally )?(?:going to|gonna) (?:say no|reject me|turn me down))\b/i,
+  ],
+  [
+    'name-calling',
+    /\bi(?:'m| am) (?:so |such an? |a |an |just an? )?(?:idiot|stupid|moron|loser|joke)\b/i,
+  ],
+  [
+    'fixed-story',
+    /\b(?:that'?s just (?:who|how) i am|i(?:'ve| have) always been (?:bad|terrible|hopeless|awful|useless) at|i(?:'m| am) (?:just )?not (?:a |the )?(?:people person|math person|kind of person who|type of person who|type who)|i(?:'m| am) just not (?:good|built) (?:at|for))\b/i,
+  ],
+];
+
+/**
+ * Raw: distress in the turn itself. Not the director's mood reading (callerHeavyLately): it
+ * counts "idiot" or "terrible" as heavy, which is every turn this note is for. Whole words.
+ */
+const DISTRESS =
+  /\b(?:scared|afraid|terrified|crying|cried|tears|can'?t (?:sleep|cope|breathe|stop)|falling apart|panic\w*|numb|hurting|broken|heartbroken|devastated|not okay|struggling|can'?t take (?:it|this|any more|anymore))\b/i;
+
+/** Hopeless or self-harm words go to the crisis path, never to a challenge (shared patterns). */
+const hopeless = (said: string): boolean =>
+  [...HOPELESSNESS_PATTERNS, ...CRISIS_PATTERNS].some((re) => re.test(said));
+
+/** A joke at their own expense: laughing, or saying they're kidding. */
+const JOKING = /\b(?:lol|lmao|haha\w*|hehe|jk|just kidding|kidding)\b/i;
+
+/** Turns of the caller's that heavy or hard news may sit in, this one included. */
+const RAW_LOOKBACK = 3;
+
+const CBT_NOTE =
+  "Test that thought once, gently: name one thing you know that doesn't fit it, or ask what they'd say to a friend who said it about themselves. " +
+  'The shape, never the words. One line, curious not correcting, no lecture, and if they push back or it lands wrong, drop it and stay with them.';
+
+const NOTES: Record<ChallengeKind, string> = {
+  catastrophizing: `They just made one setback into everything ruined. ${CBT_NOTE}`,
+  'always-or-never': `They just described themselves in always-or-never terms. ${CBT_NOTE}`,
+  'mind-reading': `They just said they know what everyone thinks of them. ${CBT_NOTE}`,
+  'fortune-telling': `They just called a bad outcome certain before it happened. ${CBT_NOTE}`,
+  'name-calling': `They just called themselves a name. Don't agree and don't just soothe it. ${CBT_NOTE}`,
+  'fixed-story':
+    "They just told a fixed story about who they are. Don't argue with it. " +
+    'Ask once about a time it was not true, a moment they did the thing they say they cannot, the shape never the words, and let them tell it.',
+};
+
+export function calibratedChallengeOn(env: Env = process.env): boolean {
+  return flagOn('CALIBRATED_CHALLENGE', env);
+}
+
+/** The first thinking trap in a turn, or undefined. */
+export function trapIn(said: string): ChallengeKind | undefined {
+  return TRAPS.find(([, re]) => re.test(said))?.[0];
+}
+
+/** Whether the caller is raw now: distress or hopelessness in the turn, or hard news lately. */
+function raw(said: string, recent: readonly string[]): boolean {
+  return DISTRESS.test(said) || hopeless(said) || recent.some((t) => hardNews(t));
+}
+
+/**
+ * The note for this reply, or ''. `callerTurns` are the caller's turns on
+ * this call, oldest first, ending with the one this reply answers.
+ */
+export function calibratedChallengeNote(
+  said: string,
+  callerTurns: readonly string[],
+  opts: { crisis: boolean },
+  env: Env = process.env
+): string {
+  if (opts.crisis || !said || !calibratedChallengeOn(env)) return '';
+  const kind = trapIn(said);
+  if (!kind || JOKING.test(said)) return '';
+  if (raw(said, callerTurns.slice(-RAW_LOOKBACK))) {
+    log.info({ behaviour: 'calibrated_challenge', kind, skipped: 'raw' }, 'Challenge held back');
+    return '';
+  }
+  if (callerTurns.slice(0, -1).some((t) => trapIn(t) === kind)) return '';
+  log.info(
+    { behaviour: 'calibrated_challenge', kind },
+    'Challenge note added to the turn reminder'
+  );
+  return NOTES[kind];
+}
+
+/** CALLER_SETS_DEPTH's note when it has one (they closed the topic), else the challenge note. */
+export function depthOrChallengeNote(
+  said: string,
+  callerTurns: readonly string[],
+  opts: { crisis: boolean },
+  env: Env = process.env
+): string {
+  return (
+    callerSetsDepthNote(said, callerTurns, opts, env) ||
+    calibratedChallengeNote(said, callerTurns, opts, env)
+  );
+}
