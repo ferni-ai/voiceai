@@ -65,6 +65,34 @@ describe('connection nudge (CONNECTION_NUDGE)', () => {
     expect(line(['Grabbing coffee with my old roommate.'])).toMatch(/reach your roommate soon/);
   });
 
+  // Verifier FAIL on 249f33e1: each of these got "reach your X soon".
+  it.each([
+    'I miss my mom so much.',
+    'I was thinking about my dad today, made his soup recipe.',
+    'Visited my mom at the cemetery.',
+    'Lit a candle for my brother.',
+    "My dad won't return my calls.",
+    'My brother has been drinking again.',
+    'My grandma has been really confused lately.',
+    'My ex wife called about the kids.',
+  ])('never nudges after grief, estrangement, worry or an ex: %s', (said) => {
+    expect(line([said])).toBe('');
+    expect(happyExitFor(input([said, 'Okay, talk to you later, bye.']), ON).fired).toBe('simple');
+  });
+
+  it('needs a plainly warm sentence: a neutral mention is not enough', () => {
+    expect(line(['My mom called today.'])).toBe('');
+    expect(line(['My late husband loved this song, we laughed so much.'])).toBe('');
+    expect(line(['My former boss and I had lunch.'])).toBe('');
+  });
+
+  it('never suggests someone named in a hard sentence earlier on the call', () => {
+    expect(line(['My mom has surgery next week.', 'My mom and I laughed about it.'])).toBe('');
+    expect(line(['My dad is sick.', 'My sister sent me the funniest video.'])).toMatch(
+      /reach your sister soon/
+    );
+  });
+
   it('adds nothing when no one in their life came up', () => {
     const plain = ['Hey. Just wanted to say hi.', 'Okay, talk to you later, bye.'];
     expect(connectionNudgeLine({ callerTurns: plain, priorCalls: NUDGE_CALLS }, ON)).toBe('');
