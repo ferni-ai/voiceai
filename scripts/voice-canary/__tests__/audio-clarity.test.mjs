@@ -9,6 +9,7 @@ import { analyzePcmClarity, evaluateAudioClarity, isVoicedFrame } from '../audio
 import {
   FIXTURE_SAMPLE_RATE,
   FIXTURE_SPECS,
+  RECORDED_FIXTURES,
   MAX_FIXTURE_BYTES,
   sha256Hex,
   synthesizeUtterance,
@@ -51,6 +52,18 @@ describe('voice-canary fixtures & manifest', () => {
       const regenerated = synthesizeUtterance(spec);
       expect(loaded.buffer.equals(regenerated)).toBe(true);
     }
+  });
+
+  it('turn 1 is a recorded spoken line, not a procedural buzz the STT cannot transcribe', () => {
+    const verified = verifyFixtureManifest(FIXTURES_DIR);
+    const recorded = RECORDED_FIXTURES.find((r) => r.role === 'turn1');
+    expect(recorded?.text).toMatch(/\w+ \w+/);
+    expect(FIXTURE_SPECS.some((spec) => spec.role === 'turn1')).toBe(false);
+    // The vowel buzz committed until 2026-12-29, which dev's agent never answered.
+    expect(verified.fixtures.turn1.sha256).not.toBe(
+      '7aa37e686bb6bce2ded2b6a374a4af79972e72152d085c09f28fdad75d9923bd'
+    );
+    expect(verified.fixtures.turn1.bytes).toBeLessThanOrEqual(MAX_FIXTURE_BYTES);
   });
 
   it('produces fixtures that pass all objective audio-clarity thresholds', () => {
