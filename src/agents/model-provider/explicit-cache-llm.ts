@@ -33,6 +33,12 @@ import {
   getSharedExplicitCacheRegistry,
 } from './explicit-cache-registry.js';
 import {
+  dropHistoryCheckpoints,
+  historyCheckpointOn,
+  historyCheckpoints,
+  type CheckpointBase,
+} from './history-checkpoint.js';
+import {
   canonicalizeDeclarations,
   computePrefixFingerprint,
   splitStablePrefixAndVolatileSuffix,
@@ -149,6 +155,8 @@ function attachEvictor(
   if (!hasErrorListener(llmInstance)) return;
   llmInstance.on('error', (ev: unknown) => {
     if (!isCacheNotFoundError(ev)) return;
+    // LLM_HISTORY_CHECKPOINT: a missing checkpoint sends later turns back to the prefix cache.
+    if (historyCheckpointOn()) void dropHistoryCheckpoints();
     for (const entry of target.registry.evictByErrorText(extractErrorText(ev), state.lastKey)) {
       log.warn(
         { model: target.model, resourceName: entry.resourceName },
@@ -216,7 +224,7 @@ function resolveCachedChatOptions(
       });
     }
     recordOutcome(
-      rawChatCtx,
+      opts.chatCtx,
       { outcome: inCooldown ? 'error' : 'miss_creating', prefixHashPrefix, resourceAgeMs: null },
       options.onOutcome
     );
@@ -238,11 +246,43 @@ function resolveCachedChatOptions(
     },
     'Vertex explicit context cache hit'
   );
+  return cachedRequest(opts, {
+    leadingCount,
+    volatileSuffix,
+    prefixCache: existing.resourceName,
+    base: { ...target, staticPrefix, canonicalTools, prefixKey: cacheKey },
+    env: options.env,
+  });
+}
+
+/**
+ * A hit's request: the cache attached, the leading system prompt and tools left to it. With
+ * LLM_HISTORY_CHECKPOINT on a long call, the call's history checkpoint is attached instead and
+ * only the turns after it are sent (history-checkpoint.ts).
+ */
+function cachedRequest(
+  opts: CacheChatOptions,
+  hit: {
+    leadingCount: number;
+    volatileSuffix: string;
+    prefixCache: string;
+    base: CheckpointBase;
+    env: Record<string, string | undefined> | undefined;
+  }
+): CacheChatOptions {
+  const { leadingCount, volatileSuffix } = hit;
+  const checkpoint = historyCheckpointOn(hit.env)
+    ? historyCheckpoints().pick(opts.chatCtx, leadingCount, hit.base)
+    : null;
   return {
     ...opts,
-    chatCtx: buildCachedChatContext(rawChatCtx, leadingCount, volatileSuffix),
+    chatCtx: buildCachedChatContext(
+      opts.chatCtx,
+      checkpoint?.tailFrom ?? leadingCount,
+      volatileSuffix
+    ),
     toolCtx: undefined,
     geminiTools: undefined,
-    extraKwargs: { ...opts.extraKwargs, cachedContent: existing.resourceName },
+    extraKwargs: { ...opts.extraKwargs, cachedContent: checkpoint?.name ?? hit.prefixCache },
   };
 }

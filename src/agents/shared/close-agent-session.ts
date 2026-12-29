@@ -7,6 +7,7 @@
  * session drains, hence the bound.
  */
 import { getLogger } from '../../utils/safe-logger.js';
+import { dropHistoryCheckpoints } from '../model-provider/history-checkpoint.js';
 
 const log = getLogger();
 
@@ -17,6 +18,10 @@ export async function closeAgentSession(
   context: Record<string, unknown>,
   timeoutMs = SESSION_CLOSE_TIMEOUT_MS
 ): Promise<void> {
+  // LLM_HISTORY_CHECKPOINT: the call's history caches end with it (none with the flag off).
+  void dropHistoryCheckpoints().catch((error: unknown) =>
+    log.warn({ ...context, error: String(error) }, 'History checkpoints not dropped')
+  );
   if (!session) return;
   log.info(context, '🧹 [CLEANUP] Calling session.close()...');
   const closeStart = Date.now();
