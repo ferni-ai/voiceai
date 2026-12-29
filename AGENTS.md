@@ -48,7 +48,8 @@ starts with no rules: every read and write allowed).
 
 `scripts/devdb/copy-user.ts --uid <uid>` copies one person's records from prod into
 `ferni-dev` (dry run unless `--apply`). Under `bogle_users/{uid}` and `users/{uid}`
-it copies only the subcollections in its `COPIED_SUBCOLLECTIONS` allowlist, and every
+it copies only the subcollections in its `COPIED_SUBCOLLECTIONS` allowlist (under any other
+store, `NESTED_COPIED_SUBCOLLECTIONS` in `scripts/devdb/nested-copied.ts`), and every
 copied document goes through the export's secret filter (token fields, sealed token
 records and credential-looking values are dropped at any depth). Credentials and
 queues stay in prod, and so do the known stores of other people's data: contacts,

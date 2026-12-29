@@ -24,6 +24,8 @@ export const SENSITIVE_STORES: Readonly<Record<string, string>> = {
   'voice_memories/{uid}': VOICE,
   'user_listening_baselines/{uid}': VOICE,
   'voice_conversations[userId]': VOICE,
+  'ant_patterns/{uid}': FEELINGS, // automatic negative thoughts
+  'ant_entries/{uid}': FEELINGS,
   'minor_care_holds/{uid}': MINOR,
 };
 
@@ -42,6 +44,15 @@ export const SENSITIVE_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   wellbeing: FEELINGS,
   wellbeing_profile: FEELINGS,
   wellbeing_snapshots: FEELINGS,
+  weather_history: FEELINGS, // daily emotional weather, under engagement_profiles
+  recovery_events: FEELINGS, // how long they take to recover after hard conversations
+  vulnerability_tracking: FEELINGS, // when they first shared something hard
+  vulnerability_deposits: FEELINGS,
+  burnout_patterns: FEELINGS,
+  energy_readings: FEELINGS,
+  human_signals: FEELINGS, // fears, stress triggers, avoidances (beside dreams and dates)
+  unspoken_needs: FEELINGS,
+  unsaid_topics: FEELINGS,
   journal: JOURNAL,
   ceo_journal: JOURNAL,
   voice_memos: VOICE,

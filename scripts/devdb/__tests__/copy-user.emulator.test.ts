@@ -72,14 +72,14 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('copy-user on the emulator
       [`bogle_users/${ME}/plaid_tokens/data`, { encrypted: 'e' }],
       [`bogle_users/${ME}/a_store_nobody_reviewed/x`, { v: 1 }],
       [`users/${ME}/calendar_providers/outlook`, { refreshToken: 'r' }],
-      [`users/${ME}/journal/j1`, { entry: 'mine' }],
+      [`users/${ME}/notes/j1`, { note: 'mine' }],
       [`entity_store/${ME}/entities/e1`, { name: 'mine' }],
       ['entities/mine1', { userId: ME, at: AT }],
       ['entities/theirs1', { userId: OTHER }],
       ['phone_mappings/+15550000003', { userId: ME }],
       [`bogle_users/${OTHER}`, { name: 'other' }],
       [`bogle_users/${OTHER}/memories/m1`, { text: 'theirs' }],
-      [`users/${OTHER}/journal/j1`, { entry: 'theirs' }],
+      [`users/${OTHER}/notes/j1`, { note: 'theirs' }],
     ];
     for (const [path, data] of seed) await source.doc(path).set(data);
   });
@@ -101,7 +101,7 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('copy-user on the emulator
         'context_injection_outcomes/mine',
         `entity_store/${ME}/entities/e1`,
         'entities/mine1',
-        `users/${ME}/journal/j1`,
+        `users/${ME}/notes/j1`,
       ].sort()
     );
     const profile = (await dest.doc(`bogle_users/${ME}`).get()).data();

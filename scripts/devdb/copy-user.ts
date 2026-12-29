@@ -14,8 +14,9 @@
  * stores in EXCLUDED_STORES and EXCLUDED_SUBCOLLECTIONS below, each with its reason.
  * A store added to that catalog later is copied too; copy-user.test.ts pins the list,
  * so the addition shows up in review. Under the person's two records, bogle_users/{uid}
- * and users/{uid}, only the subcollections in COPIED_SUBCOLLECTIONS are copied: a
- * store nobody has reviewed (a new credential) stays behind. Every copied document goes
+ * and users/{uid}, only the subcollections in COPIED_SUBCOLLECTIONS are copied, and under
+ * any other store only those in NESTED_COPIED_SUBCOLLECTIONS: a store nobody has reviewed
+ * (a new credential) stays behind. Every copied document goes
  * through the export's secret filter (export-redaction.ts) at every depth: token fields
  * (linkedInTokens, fcmTokens, pushToken, a workflow's secretKey, ...), sealed token
  * records and credential-looking values are dropped.
@@ -42,6 +43,7 @@ import {
 } from '../../src/services/platform/export-redaction.js';
 import { DATA_MAPS, KEPT_FIELDS } from '../../src/services/platform/user-records-export.js';
 import { isSyntheticUserId, namesNoAccount } from '../../src/utils/synthetic-user.js';
+import { NESTED_COPIED_SUBCOLLECTIONS } from './nested-copied.js';
 import { SENSITIVE_STORES, SENSITIVE_SUBCOLLECTIONS } from './sensitive-records.js';
 
 export const SOURCE_DATABASE = '(default)';
@@ -228,6 +230,7 @@ export const NOT_COPIED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   fact_vectors: 'search vectors made from facts: dev makes its own on the next call',
   said_index: 'search vectors made from calls: dev makes its own on the next call',
   becoming_letters: 'monthly Who You Are Becoming letters: personal prod reflections kept in prod',
+  sentient_calibration: 'nightly calibration snapshots: dev makes its own',
 };
 
 /**
@@ -260,10 +263,10 @@ export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
   action_trust active_context active_predictions ai_notices alarms ambient analytics
   anomalies anticipatory_planning apology_records associative_memory audit_log
   behavioral_intelligence behavioral_patterns behavioral_triggers blind_spots blockers
-  booking_prefs briefings bth_feedback bth_signals burnout_patterns calendar calendar_data
-  capacity career_data causal_timeseries celebration_balance celebration_momentum
-  celebrations ceo_blockers ceo_decisions ceo_energy ceo_focus_sessions ceo_gratitude
-  ceo_ideas ceo_priorities ceo_reflections ceo_weekly_reviews ceo_wins coach_media_picks
+  booking_prefs briefings bth_feedback bth_signals calendar calendar_data capacity
+  career_data causal_timeseries celebration_balance celebration_momentum celebrations
+  ceo_blockers ceo_decisions ceo_energy ceo_focus_sessions ceo_gratitude ceo_ideas
+  ceo_priorities ceo_reflections ceo_weekly_reviews ceo_wins coach_media_picks
   coaching_intelligence cognitive_learning commitment_checkins commitment_devices commitments
   common_ground communication_debts communication_events communication_profiles
   decision_journal communication_style conflict_history consolidated_memories
@@ -273,57 +276,56 @@ export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
   cyclical_patterns decision_points decision_scores decisions deep_understanding
   detected_milestones detected_patterns dismissed_insights dream_runs dreams dynamic_entities
   dynamic_facts dynamic_relationships embedding_intelligence energy energy_data
-  energy_interactions energy_readings engagement_events enough_statements entities
-  event_history event_meanings event_pattern_memory event_patterns event_stories
-  experimentation experiments external_data extracted_facts extraction_history facts
-  favorite_places feedback ferni_commitments focus_sessions follow_through follow_up_actions
-  follow_ups friction_points future_letters future_self_letters gift_history goal_progress
-  goals gratitude greeting_state growth_activities growth_markers growth_milestones
-  habit_autopsies habit_completions habit_dna habits handoff_preferences human_memory
-  human_signals humanization humor_history ideas identity_statements
-  implementation_intentions implicit_preferences important_dates info_preferences
-  inside_jokes insight_tasks insights insights_cache intentionDays intents items key_moments
-  keystone_observations knowledge_graph knowledge_state learned_expressions learnings
-  legacy_statements life_automation life_chapters life_coaching life_coaching_analytics
-  life_events life_simulations life_synthesis life_theses life_trajectories
-  lifestyle_preferences linguistic_profiles lists marketplace_installs maya_gamification
-  maya_notifications memories memory_capsules memory_graph_edges memory_highlights
-  memory_links memory_protection memory_state memory_systems meta milestone_detector
-  milestones mind_model moments monetization_fund_contributions monetization_journey
-  monetization_tips monetization_value_capture motivational_interviewing move_outcomes
-  music_learning narrative network notes notifications nudge_engine onboarding_arc
-  ontology_concepts ontology_edges ontology_entities ontology_hyperedges ontology_predictions
-  ontology_snapshots ontology_topics open_loops paradoxes pattern_mirror pattern_occurrences
-  pattern_predictions patterns persona_affinities persona_bonds persona_interactions
-  persona_life_updates persona_told person_model personal_dates personality_profiles
-  personality_resonance pets planning_coordination post_event_learning practice_sessions
-  practices pre_briefings predicted_handoffs predictions predictive predictive_insights
-  predictive_intelligence predictive_ml predictive_signals preferences priorities
-  proactive_insights profile promoted_entities protective_boundaries quality_metrics
-  quant_insights question_history reading_between_lines reading_list recovery_events
-  reinforcement_messages relational_graph relational_nodes relationship_arc
-  relationship_connections relationship_milestones relationship_network relationship_nodes
-  relationship_temperatures relationships research_synthesis response_quality
-  revelation_profile rides risk_events routing_preferences sabotage_patterns sanctuary_stats
-  saved_rituals seasonal_observations seasonal_planning self_awareness self_perception_gaps
-  semantic_correlations semantic_threads session_quality session_state session_summaries
-  sessions setback_patterns settings shared_memories shared_moments silence_patterns
-  silence_records social_events social_graph spontaneous_sharing style_profile summaries
-  superhuman superhuman_alerts superhuman_cache superhuman_predictive superhuman_profiles
-  surfaced_content surfacing_events system tasks team team_engagement team_insights
-  temporal_snapshots tendency_signals timers timing_intelligence topic_patterns
+  energy_interactions engagement_events enough_statements entities event_history
+  event_meanings event_pattern_memory event_patterns event_stories experimentation
+  experiments external_data extracted_facts extraction_history facts favorite_places feedback
+  ferni_commitments focus_sessions follow_through follow_up_actions follow_ups
+  friction_points future_letters future_self_letters gift_history goal_progress goals
+  gratitude greeting_state growth_activities growth_markers growth_milestones habit_autopsies
+  habit_completions habit_dna habits handoff_preferences human_memory humanization
+  humor_history ideas identity_statements implementation_intentions implicit_preferences
+  important_dates info_preferences inside_jokes insight_tasks insights insights_cache
+  intentionDays intents items key_moments keystone_observations knowledge_graph
+  knowledge_state learned_expressions learnings legacy_statements life_automation
+  life_chapters life_coaching life_coaching_analytics life_events life_simulations
+  life_synthesis life_theses life_trajectories lifestyle_preferences linguistic_profiles
+  lists marketplace_installs maya_gamification maya_notifications memories memory_capsules
+  memory_graph_edges memory_highlights memory_links memory_protection memory_state
+  memory_systems meta milestone_detector milestones mind_model moments
+  monetization_fund_contributions monetization_journey monetization_tips
+  monetization_value_capture motivational_interviewing move_outcomes music_learning narrative
+  network notes notifications nudge_engine onboarding_arc ontology_concepts ontology_edges
+  ontology_entities ontology_hyperedges ontology_predictions ontology_snapshots
+  ontology_topics open_loops paradoxes pattern_mirror pattern_occurrences pattern_predictions
+  patterns persona_affinities persona_bonds persona_interactions persona_life_updates
+  persona_told person_model personal_dates personality_profiles personality_resonance pets
+  planning_coordination post_event_learning practice_sessions practices pre_briefings
+  predicted_handoffs predictions predictive predictive_insights predictive_intelligence
+  predictive_ml predictive_signals preferences priorities proactive_insights profile
+  promoted_entities protective_boundaries quality_metrics quant_insights question_history
+  reading_between_lines reading_list reinforcement_messages relational_graph relational_nodes
+  relationship_arc relationship_connections relationship_milestones relationship_network
+  relationship_nodes relationship_temperatures relationships research_synthesis
+  response_quality revelation_profile rides risk_events routing_preferences sabotage_patterns
+  sanctuary_stats saved_rituals seasonal_observations seasonal_planning self_awareness
+  self_perception_gaps semantic_correlations semantic_threads session_quality session_state
+  session_summaries sessions setback_patterns settings shared_memories shared_moments
+  silence_patterns silence_records social_events social_graph spontaneous_sharing
+  style_profile summaries superhuman superhuman_alerts superhuman_cache superhuman_predictive
+  superhuman_profiles surfaced_content surfacing_events system tasks team team_engagement
+  team_insights temporal_snapshots tendency_signals timers timing_intelligence topic_patterns
   transition_signals trust trust_moments trust_profiles trust_signals turns unified_memories
-  unsaid_topics unspoken_needs utility_preferences value_conflicts values voice_contexts
-  vulnerability_deposits vulnerability_tracking wins wisdom_incubation wisdom_patterns
-  world_facts
+  utility_preferences value_conflicts values voice_contexts wins wisdom_incubation
+  wisdom_patterns world_facts
 `
     .trim()
     .split(/\s+/)
 );
 
-/** Whether a subcollection is copied: never if excluded, and under a user record only if listed */
+/** Whether a subcollection is copied: never if excluded, otherwise only if allowlisted */
 export const copiedSubcollection = (name: string, underUserRecord: boolean): boolean =>
-  !excludedSubcollection(name) && (!underUserRecord || COPIED_SUBCOLLECTIONS.has(name));
+  !excludedSubcollection(name) &&
+  (underUserRecord ? COPIED_SUBCOLLECTIONS : NESTED_COPIED_SUBCOLLECTIONS).has(name);
 
 /**
  * What is copied: the erasure catalog minus EXCLUDED_STORES. The semantic index (vectors,

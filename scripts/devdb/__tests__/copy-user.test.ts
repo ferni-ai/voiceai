@@ -25,7 +25,8 @@ import {
   NOT_COPIED_SUBCOLLECTIONS,
   uidRefusal,
 } from '../copy-user.js';
-import { userRecordSubcollections } from './user-record-writers.js';
+import { recordSubcollections, userRecordSubcollections } from './user-record-writers.js';
+import { NESTED_COPIED_SUBCOLLECTIONS } from '../nested-copied.js';
 
 // The secret filter (export-redaction.ts) checks values against the real Firestore classes;
 // the shared unit setup fakes that module
@@ -102,6 +103,8 @@ describe('what is copied', () => {
       'emotional_history/{uid}',
       'emotional_data/{uid}',
       'emotional_patterns/{uid}',
+      'ant_patterns/{uid}',
+      'ant_entries/{uid}',
       'voice_memories/{uid}',
       'user_listening_baselines/{uid}',
       'voice_conversations[userId]',
@@ -115,6 +118,14 @@ describe('what is copied', () => {
       'ios_health_w7_summaries',
       'biometric_readings',
       'emotional_arcs',
+      'recovery_events',
+      'vulnerability_tracking',
+      'burnout_patterns',
+      'energy_readings',
+      'human_signals',
+      'unspoken_needs',
+      'unsaid_topics',
+      'weather_history',
       'moods',
       'mood_calendar',
       'wellbeing',
@@ -181,8 +192,6 @@ describe('what is copied', () => {
         "user_preferences/{uid}",
         "memory_intelligence_profiles/{uid}",
         "coaching_profiles/{uid}",
-        "ant_patterns/{uid}",
-        "ant_entries/{uid}",
         "creative_dna/{uid}",
         "topic_history/{uid}",
         "cameo_preferences/{uid}",
@@ -312,10 +321,27 @@ describe('subcollections under a user record: an allowlist', () => {
   it('copies an allowlisted name, and nothing unlisted, under a user record', () => {
     expect(copiedSubcollection('memories', true)).toBe(true);
     expect(copiedSubcollection('a_store_nobody_reviewed', true)).toBe(false);
-    // elsewhere (entity_store/{uid}/entities) only the exclusions apply
-    expect(copiedSubcollection('a_store_nobody_reviewed', false)).toBe(true);
+    // elsewhere (entity_store/{uid}/entities) the nested allowlist applies
+    expect(copiedSubcollection('a_store_nobody_reviewed', false)).toBe(false);
     expect(copiedSubcollection('history', false)).toBe(true); // cameo_engagements keeps one
+    expect(copiedSubcollection('entities', false)).toBe(true);
   });
+
+  it('every name the code writes under the other copied stores is classified', () => {
+    const roots = [...new Set(COPIED_STORES.map((s) => s.collection))].filter(
+      (c) => !['bogle_users', 'users'].includes(c)
+    );
+    const written = recordSubcollections(repo, roots);
+    // the reader is not vacuous: it finds entity_store's and knowledge_graph's stores
+    for (const name of ['entities', 'mentions', 'facts', 'weather_history']) {
+      expect(written.has(name), name).toBe(true);
+    }
+    const unclassified = [...written.keys()].filter(
+      (n) => !NESTED_COPIED_SUBCOLLECTIONS.has(n) && !excludedSubcollection(n)
+    );
+    // a new name: add it to NESTED_COPIED_SUBCOLLECTIONS, or exclude it with a reason
+    expect(unclassified.map((n) => `${n} (${written.get(n) ?? ''})`)).toEqual([]);
+  }, 60_000);
 });
 
 /** Just enough of Firestore for copyUser, kept in a Map of document paths */
@@ -536,14 +562,15 @@ describe('a store found by an owner field', () => {
   it('copies its documents and subcollections, but no credential-named subcollection', async () => {
     const docs = await copyInto({
       ['entities/mine1']: { userId: REAL, name: 'mine' },
-      ['entities/mine1/notes/n1']: { text: 'mine' },
+      ['entities/mine1/mentions/n1']: { text: 'mine' },
+      ['entities/mine1/notes/n2']: { text: 'unreviewed' },
       ['entities/mine1/plaid_tokens/data']: { encrypted: 'e' },
       ['entities/mine1/oauth_tokens/google']: { refresh: 'r' },
       ['entities/mine1/passkeys/p1']: { publicKey: 'pk' },
-      ['entities/mine1/notes/n1/api_keys/k']: { value: 'k' },
+      ['entities/mine1/mentions/n1/api_keys/k']: { value: 'k' },
       ['entities/theirs1']: { userId: 'Zy9xWv8uTs7rQp6oNm5lKj4iHg3f' },
     });
-    expect([...docs.keys()].sort()).toEqual(['entities/mine1', 'entities/mine1/notes/n1']);
+    expect([...docs.keys()].sort()).toEqual(['entities/mine1', 'entities/mine1/mentions/n1']);
   });
 });
 
