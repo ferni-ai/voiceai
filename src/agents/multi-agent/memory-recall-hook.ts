@@ -64,6 +64,7 @@ import {
   type LedgerStore,
 } from '../personas/life-ledger.js';
 import { quietLedger } from '../personas/quiet-ledger.js';
+import { noteRememberedLosses } from '../personas/remembered-losses.js';
 import { loadCanon, selfRecallEnabled, selfRecallNote } from '../personas/self-recall.js';
 import { datesRecallFor, type DatesRecall } from '../../intelligence/world-model/dates/recall.js';
 import {
@@ -257,6 +258,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
     const threads = followThrough.threads() ?? s.followUps;
     snapshot = { ...s, followUps: threads.slice(0, MAX_FOLLOW_UPS) };
     threadsLeft = snapshot.followUps;
+    noteRememberedLosses(deps.sessionId, snapshot); // CONNECTION_NUDGE skips them
     allTold = told;
     ledgerFacts = told
       .slice(0, RECALL_LIMIT)

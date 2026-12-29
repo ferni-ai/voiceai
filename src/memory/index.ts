@@ -139,7 +139,7 @@ export {
   toE164,
 } from './domain/contact-data.js';
 export { peopleOf } from './recall/people.js';
-export { toneOf } from './recall/person-valence.js';
+export { rememberedPeople, toneOf } from './recall/person-valence.js';
 export { isSharedWords, jokesForTurn, pickSafeLoreCallback } from './recall/inside-jokes-recall.js';
 export { oneStoreVectorsOn } from './recall/one-store-index.js';
 export { MATCH_LIMITS } from './recall/semantic-recall.js';
