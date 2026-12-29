@@ -1,0 +1,5 @@
+{
+  "exported": ["EmailThread", "emailThreadOf"],
+  "screened": ["emailThreadOf"],
+  "previouslyScreened": ["emailThreadOf", "keepInboundEmail"]
+}

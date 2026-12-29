@@ -55,6 +55,16 @@ export function getDeliveryJobs(uiServerUrl: string): DeliverySchedulerJob[] {
       timeout: '120s',
     },
     {
+      name: 'email-replies',
+      description: 'Read replies to Ferni emails (off unless EMAIL_INBOUND)',
+      schedule: '* * * * *',
+      timezone: 'Etc/UTC',
+      uri: `${uiServerUrl}/api/jobs/email-replies`,
+      httpMethod: 'POST',
+      retryCount: 0,
+      timeout: '120s',
+    },
+    {
       name: 'execute-scheduled-outreach',
       description: 'Send scheduled outreach that is due',
       schedule: '* * * * *',

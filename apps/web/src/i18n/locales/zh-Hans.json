@@ -9487,7 +9487,11 @@
     "pushAskDone": "好了。Ferni 的消息会发到这台设备。",
     "pushAskLater": "没关系。之后可以在设置里更改。",
     "pushAskHomeScreen": "要在这里收到 Ferni 的消息，请先把 Ferni 添加到主屏幕：轻点“分享”，再轻点“添加到主屏幕”。",
-    "pushAskGotIt": "知道了"
+    "pushAskGotIt": "知道了",
+    "phoneAskQuestion": "想让 Ferni 在你来电时认出是你吗？",
+    "phoneAskHint": "在联系方式设置里添加你的手机号。我们会发短信验证码，确认这是你的号码。",
+    "phoneAskYes": "添加我的号码",
+    "phoneAskNotNow": "以后再说"
   },
   "moments": {
     "teamUnlockTitle": "认识 {name}",

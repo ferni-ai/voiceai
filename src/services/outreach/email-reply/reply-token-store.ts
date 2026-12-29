@@ -41,3 +41,13 @@ export async function saveReplyToken(
       expireAt: new Date(now.getTime() + KEEP_MS),
     });
 }
+
+/** Who a reply to this address speaks for; undefined when it is unknown or past its 30 days. */
+export async function ownerOfToken(token: string, now: Date): Promise<ReplyTokenOwner | undefined> {
+  const db = getFirestoreDb();
+  if (!db) throw new Error('Firestore not available');
+  const saved = await db.collection(EMAIL_REPLY_TOKENS).doc(docIdOf(token)).get();
+  const data = saved.data() as (ReplyTokenOwner & { createdAt: string }) | undefined;
+  if (!data || now.getTime() >= Date.parse(data.createdAt) + KEEP_MS) return undefined;
+  return { userId: data.userId, personaId: data.personaId, outreachId: data.outreachId };
+}

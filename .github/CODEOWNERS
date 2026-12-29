@@ -82,6 +82,7 @@
 /src/agents/personas/action-claim-guard.ts @sethdford
 /src/agents/personas/action-claims.ts @sethdford
 /src/agents/personas/call-under-way.ts @sethdford
+/src/agents/personas/claim-keeps-help.ts @sethdford
 /src/agents/personas/emergency-claim.ts @sethdford
 /src/agents/personas/emergency-correction.ts @sethdford
 /src/agents/personas/ferni-agent.ts @sethdford
@@ -139,6 +140,9 @@
 /src/services/outreach/sms-reply/sms-reply.ts @sethdford
 /src/services/outreach/sms-reply/sms-reply-reads.ts @sethdford
 /src/services/outreach/sms-reply/sms-reply-text.ts @sethdford
+/src/services/outreach/email-reply/answer-reply.ts @sethdford
+/src/services/outreach/email-reply/crisis-reply-email.ts @sethdford
+/src/services/outreach/email-reply/answer-words.ts @sethdford
 /src/services/outreach/owner-call-quiet.ts @sethdford
 /src/services/principal-alignment/human-referral.ts @sethdford
 /src/services/voice/conversational-call-service.ts @sethdford
@@ -253,6 +257,7 @@
 /src/services/call-capture-consent.ts @sethdford
 /src/services/cognitive-intelligence/ant-tracker.ts @sethdford
 /src/services/conversation-thread/group-outreach.ts @sethdford
+/src/services/conversation-thread/inbound-email.ts @sethdford
 /src/services/conversation-thread/thread-manager.ts @sethdford
 /src/services/conversation-thread/thread-recorder.ts @sethdford
 /src/services/creative-you/conversation-integration.ts @sethdford

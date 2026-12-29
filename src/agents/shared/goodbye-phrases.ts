@@ -94,6 +94,10 @@ const WIDE_CLOSERS = new Set([
 ]);
 const closersFor = (env: Env): ReadonlySet<string> =>
   flagOn('GOODBYE_WORDS_WIDE', env) ? WIDE_CLOSERS : CLOSERS;
+/** How STT spells "Ferni" ("Bye, Fernie."): read as "ferni" with GOODBYE_WORDS_WIDE on. */
+const STT_FERNI = /\b(?:fernie|ferny|furny|fernee|fernnie)\b/giu;
+const sttNamed = (text: string, env: Env): string =>
+  flagOn('GOODBYE_WORDS_WIDE', env) ? text.replace(STT_FERNI, 'ferni') : text;
 
 /** Words that may trail a goodbye: "bye now", "talk soon, ferni". */
 const TAILS = new Set([
@@ -191,7 +195,7 @@ function endsWith(text: string, closers: ReadonlySet<string>): boolean {
 
 /** The caller is ending the call: their turn ends on a goodbye or a "hang up". */
 export function callerSaysGoodbye(text: string, env: Env = process.env): boolean {
-  return endsWith(text, closersFor(env));
+  return endsWith(sttNamed(text, env), closersFor(env));
 }
 
 /** Pleasantries that fit a goodbye on their own: "thanks", "you too", "love you", "night". */
@@ -222,7 +226,8 @@ const SIGN_OFFS = new Set([
  * be here tomorrow. Bye." ends on a goodbye, but it is not a sign-off. After
  * `conversation_end` only a sign-off leaves the call ending (wrap-up-window.ts).
  */
-export function callerSignsOff(text: string, env: Env = process.env): boolean {
+export function callerSignsOff(said: string, env: Env = process.env): boolean {
+  const text = sttNamed(said, env);
   if (text.length > MAX_CALLER_CHARS || text.trim().endsWith('?')) return false;
   const parts = clauseWords(text);
   const closers = closersFor(env);

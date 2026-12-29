@@ -10,6 +10,7 @@ import { consentBlocks } from '../../utils/consent-port.js';
 import { getCircuitBreaker } from '../../utils/circuit-breaker.js';
 import { bridgeConfirmedOutboundExecution, type ActionSafetyState } from '../actions/index.js';
 import type { Env } from '../../config/env-flag.js';
+import { smsReceiptCallbackUrl } from './twilio-callback-url.js';
 
 const log = getLogger().child({ module: 'TwilioSMS' });
 
@@ -100,10 +101,12 @@ export async function sendSMS(
       // Ensure phone number is in E.164 format
       const formattedTo = formatPhoneNumber(to);
 
+      const statusCallback = smsReceiptCallbackUrl(); // SMS_DELIVERY_RECEIPTS
       const message = await client.messages.create({
         body,
         to: formattedTo,
         from,
+        ...(statusCallback ? { statusCallback } : {}),
       });
 
       log.info(
@@ -223,6 +226,8 @@ async function postTwilioRestMessage(
   if (!accountSid || !authToken || !fromNumber) return { ok: false, notConfigured: true };
   const form = new URLSearchParams({ To: params.to, From: fromNumber, Body: params.body });
   if (params.mediaUrl) form.set('MediaUrl', params.mediaUrl);
+  const statusCallback = smsReceiptCallbackUrl(env); // SMS_DELIVERY_RECEIPTS
+  if (statusCallback) form.set('StatusCallback', statusCallback);
   const response = await fetch(
     `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
     {

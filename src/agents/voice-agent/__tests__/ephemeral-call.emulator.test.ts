@@ -115,4 +115,38 @@ describe.skipIf(!emulator)('a call that keeps nothing (EPHEMERAL_CALL)', () => {
     expect([...(await docsNaming(subject)).keys()]).toEqual([]);
     expect(await docsNaming(person)).toEqual(before);
   });
+
+  it("in safety mode, keeps the call's crisis records on the owner's account and erases the rest", async () => {
+    const owner = `owner${Date.now()}`.padEnd(28, '0').slice(0, 28);
+    const subject = `ephemeral:safety-${Date.now()}`;
+    for (const store of ERASED_STORES.map(storeLabel)) await seed(store, subject, 'call');
+    await db.doc(`bogle_users/${owner}`).set({ marker: 'owner' });
+    const event = await db.collection('crisis_events').add({
+      userId: subject,
+      crisisType: 'suicidal',
+      severity: 'high',
+      reader: 'patterns',
+      resourcesProvided: true,
+      createdAt: new Date(),
+    });
+    await db
+      .doc(`bogle_users/${subject}/crisis_signals/sig-1`)
+      .set({ userId: subject, level: 'crisis', timestamp: new Date().toISOString() });
+    const ownerBefore = await docsNaming(owner);
+
+    const left = await eraseEphemeralSubject(subject, { sleep: async () => undefined }, owner);
+
+    expect(left).toEqual([]);
+    expect([...(await docsNaming(subject)).keys()]).toEqual([]);
+    expect((await event.get()).data()?.userId).toBe(owner);
+    const signal = await db.doc(`bogle_users/${owner}/crisis_signals/sig-1`).get();
+    expect(signal.data()?.userId).toBe(owner);
+    expect(signal.data()?.level).toBe('crisis');
+    const ownerAfter = await docsNaming(owner);
+    for (const [path, data] of ownerBefore) expect(ownerAfter.get(path)).toEqual(data);
+    // Only crisis records were added to the owner (the seeded crisis_events store's too)
+    const added = [...ownerAfter.keys()].filter((path) => !ownerBefore.has(path));
+    expect(added.length).toBeGreaterThanOrEqual(2);
+    for (const path of added) expect(path).toMatch(/^crisis_events\/|\/crisis_signals\//);
+  });
 });

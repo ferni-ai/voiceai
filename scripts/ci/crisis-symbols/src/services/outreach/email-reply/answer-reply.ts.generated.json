@@ -1,0 +1,5 @@
+{
+  "exported": ["Answer", "AnswerReads", "EmailToAnswer", "answerReply", "screenReply"],
+  "screened": ["Answer", "AnswerReads", "EmailToAnswer", "answerReply", "screenReply"],
+  "previouslyScreened": ["Answer", "AnswerReads", "EmailToAnswer", "answerReply", "screenReply"]
+}

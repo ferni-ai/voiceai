@@ -25,3 +25,10 @@ export function hasToolCall(chunk: ReplyChunk): boolean {
   if (typeof chunk !== 'object' || chunk === null) return false;
   return ((chunk as { delta?: { toolCalls?: unknown[] } }).delta?.toolCalls?.length ?? 0) > 0;
 }
+
+/** The names of the tools a chunk calls; none for words and sentinels. */
+export function toolNamesOf(chunk: ReplyChunk): string[] {
+  if (typeof chunk !== 'object' || chunk === null) return [];
+  const calls = (chunk as { delta?: { toolCalls?: Array<{ name?: string }> } }).delta?.toolCalls;
+  return (calls ?? []).map((call) => call.name ?? '');
+}
