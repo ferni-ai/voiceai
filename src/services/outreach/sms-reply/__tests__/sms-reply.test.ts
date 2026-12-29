@@ -18,6 +18,15 @@ vi.mock('../../../../agents/personas/crisis-gate-text.js', () => ({
     return { message, ...gate.read };
   },
 }));
+const forget = vi.hoisted(() => ({ fails: false }));
+vi.mock('../../../../memory/index.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../../memory/index.js')>();
+  const forgottenPassageCheck: typeof real.forgottenPassageCheck = async (...args) => {
+    if (forget.fails) throw new Error('forget read down');
+    return real.forgottenPassageCheck(...args);
+  };
+  return { ...real, forgottenPassageCheck };
+});
 const logged = vi.hoisted(() => [] as unknown[]);
 vi.mock('../../../../utils/safe-logger.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../utils/safe-logger.js')>()),
@@ -35,7 +44,7 @@ import { GROUNDED_LIGHT_TOUCH } from '../../../safety/crisis-grounded-release.js
 import { buildCrisisGuidance } from '../../../safety/crisis-guard.js';
 import { SMS_CRISIS_REPLY } from '../../sms-crisis-screen.js';
 import { smsMemberReply, type RoutedText, type SmsReplyAsk } from '../sms-reply.js';
-import type { SmsReplyReads } from '../sms-reply-reads.js';
+import { defaultSmsReplyReads, type SmsReplyReads } from '../sms-reply-reads.js';
 import {
   SMS_AFTER_CRISIS_REPLY,
   SMS_AI_REMINDER,
@@ -207,6 +216,18 @@ describe('smsMemberReply', () => {
     const sent = await smsMemberReply(routed(), ask(), reads);
     expect(sent).toEqual({ reply: SMS_CRISIS_REPLY, crisis: true });
     for (const read of Object.values(reads)) expect(read).not.toHaveBeenCalled();
+  });
+
+  it("'guide', and the forgotten topics can't be read: 988 still goes, without the earlier texts", async () => {
+    gate.read = { action: 'guide', guidanceNote: 'stay with them' };
+    reads = fakeReads({ remembered: defaultSmsReplyReads.remembered });
+    const route = routed({
+      earlierTexts: async () => [{ from: 'person', text: 'the Denver job' }],
+    });
+    forget.fails = true;
+    const sent = await smsMemberReply(route, ask(), reads).finally(() => (forget.fails = false));
+    expect(sent?.reply).toContain('988');
+    expect(prompt()[1]).not.toContain('Denver');
   });
 
   it("'guide': the guidance ends the prompt and the sent text carries 988", async () => {

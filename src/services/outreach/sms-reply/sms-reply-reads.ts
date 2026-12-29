@@ -85,7 +85,11 @@ export const defaultSmsReplyReads: SmsReplyReads = {
   remembered: async (userId, earlier) =>
     memory.remembered(
       [...earlier],
-      await memory.forgottenPassageCheck(userId, 'sms-reply'),
+      // A failed read leaves the earlier messages out, never the reply (it may carry 988)
+      await memory.forgetCheckOrClosed(
+        memory.forgottenPassageCheck(userId, 'sms-reply'),
+        'sms-reply'
+      ),
       (t) => t.text
     ),
   identity: async (persona) => {
