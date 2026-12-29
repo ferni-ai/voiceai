@@ -9,6 +9,7 @@
  *
  * On when the build set data-voice-orb on the button (HERO_VOICE_ORB=on), or in
  * this browser with localStorage "ferni:hero-voice-orb" = "on" (for trying it).
+ * "off" in this browser turns it off even where the build turned it on.
  * hero-hello.js calls window.FerniVoiceOrb.
  *
  * @module hero-voice-orb
@@ -27,13 +28,17 @@
   let context = null;
   let warmed = null;
 
+  /** This browser's choice ("on" or "off") wins over the build's. */
   function enabled(button) {
-    if (button.hasAttribute('data-voice-orb')) return true;
+    let choice = null;
     try {
-      return localStorage.getItem('ferni:hero-voice-orb') === 'on';
+      choice = localStorage.getItem('ferni:hero-voice-orb');
     } catch (error) {
-      return false;
+      console.debug('[hero-voice-orb] could not read the try-out setting', error);
     }
+    if (choice === 'on') return true;
+    if (choice === 'off') return false;
+    return button.hasAttribute('data-voice-orb');
   }
 
   /** Starts downloading the greeting, so a tap plays it at once. */

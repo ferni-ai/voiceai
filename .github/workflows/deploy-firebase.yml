@@ -717,6 +717,10 @@ jobs:
       actions: read
       id-token: write
 
+    env:
+      # ferni.ai's hero voice orb (#5367): the site is built and tested with it.
+      HERO_VOICE_ORB: ${{ vars.HERO_VOICE_ORB == 'on' && 'on' || 'off' }}
+
     steps:
       - name: Checkout
         uses: actions/checkout@v7
