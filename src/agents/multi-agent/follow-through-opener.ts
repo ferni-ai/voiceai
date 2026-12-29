@@ -153,6 +153,8 @@ export interface FollowThroughOpener {
   threads(): string[] | null;
   /** The opener's ask went out with these threads: the picked follow-up is surfaced (opener). */
   raised(threads: readonly string[]): void;
+  /** The words for a thread as the note shows it this turn: its reason added when allowed. */
+  say?(thread: string): string;
 }
 
 const INERT: FollowThroughOpener = {
@@ -190,7 +192,7 @@ export function createFollowThroughOpener(deps: {
   /** Still not forgotten: a forget asked earlier in this call applies at once. */
   const offered = (): FollowUp | null =>
     picked && !isForgotten(picked.text, forgottenInProcess(deps.userId)) ? picked : null;
-  /** The thread the note carries: with FOLLOW_THROUGH_REASONS, their reason when still allowed. */
+  /** The thread as said this turn: with FOLLOW_THROUGH_REASONS, their reason when still allowed. */
   const threadOf = (f: FollowUp): string =>
     f.why &&
     flagOn('FOLLOW_THROUGH_REASONS') &&
@@ -203,11 +205,11 @@ export function createFollowThroughOpener(deps: {
     // so the recall hook's `?? summary threads` fallback can't bring unfiltered rows back.
     threads: () => {
       const f = offered();
-      return f ? [threadOf(f)] : [];
+      return f ? [f.text] : [];
     },
     raised(threads) {
       const f = offered();
-      if (!f || raisedOnce || !threads.includes(threadOf(f))) return;
+      if (!f || raisedOnce || !threads.includes(f.text)) return;
       raisedOnce = true;
       void save(deps.store, f, { type: 'surface', via: 'opener' }, now())
         .then((next) => {
@@ -220,6 +222,10 @@ export function createFollowThroughOpener(deps: {
             });
         })
         .catch((error: unknown) => log.warn({ error: String(error) }, 'Follow-up not surfaced'));
+    },
+    say(thread) {
+      const f = offered();
+      return f && thread === f.text ? threadOf(f) : thread;
     },
   };
 }

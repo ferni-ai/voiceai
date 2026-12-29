@@ -18,6 +18,8 @@ import type { FollowUp, FollowUpStore } from '../../../services/follow-through/i
 import { createFollowUpStore } from '../../../services/stores/follow-through-store.js';
 import { createMemoryRecall } from '../memory-recall-hook.js';
 import { clearRaisedFollowUps, createFollowThroughOpener } from '../follow-through-opener.js';
+import { createReasonHold } from '../reason-hold.js';
+import { withoutTheirReasons, withTheirReason } from '../../../services/follow-through/index.js';
 
 const NOW = new Date('2026-10-14T18:00:00.000Z');
 const WHY = 'so I can keep up with my grandkids';
@@ -64,11 +66,16 @@ const flush = async (): Promise<void> => {
   });
 };
 
-async function openerNote(): Promise<string> {
+async function openerNote(said = "Hey Ferni, it's me!", sessionId: string | null = 's1') {
   const ft = createFollowThroughOpener({ userId: 'u1', store, now: () => NOW });
-  const recall = createMemoryRecall({ userId: 'u1', store: recallStore, followThrough: ft });
+  const recall = createMemoryRecall({
+    userId: 'u1',
+    sessionId: sessionId ?? undefined,
+    store: recallStore,
+    followThrough: ft,
+  });
   await recall.ready;
-  const note = recall.noteFor("Hey Ferni, it's me!") ?? '';
+  const note = recall.noteFor(said) ?? '';
   await flush();
   return note;
 }
@@ -81,7 +88,10 @@ describe('the opener with the caller’s own reason', () => {
     expect(note).toContain(
       `walk every morning (their own reason for it, in their words: "${WHY}".`
     );
-    expect(note).toContain('If it stalled, give that reason back to them in one sentence');
+    expect(note).toContain(
+      'If it stalled, and only if they sound up for it, give that reason back'
+    );
+    expect(note).toContain('If they sound low or it went fine, leave it unsaid.');
     expect(docs.get(`bogle_users/u1/follow_through/${f.id}`)).toMatchObject({
       status: 'surfaced',
       surfaced: [{ via: 'opener' }],
@@ -106,11 +116,59 @@ describe('the opener with the caller’s own reason', () => {
     expect(note).not.toContain('grandkids');
   });
 
+  it.each([
+    ['hard news', 'My dad died on Saturday and I can barely think.'],
+    ['a crisis signal', "Honestly I don't want to be alive anymore."],
+  ])('%s on the call holds the reason back; the plan is still raised', async (_kind, said) => {
+    vi.stubEnv('FOLLOW_THROUGH_REASONS', 'on');
+    const f = await seed({ why: WHY });
+    const note = await openerNote(said);
+    expect(note).not.toContain('grandkids');
+    expect(note).not.toContain('their own reason');
+    if (note.includes('walk every morning'))
+      expect(docs.get(`bogle_users/u1/follow_through/${f.id}`)).toMatchObject({
+        status: 'surfaced',
+      });
+  });
+
+  it('no call id holds the reason back, as the self note does', async () => {
+    vi.stubEnv('FOLLOW_THROUGH_REASONS', 'on');
+    await seed({ why: WHY });
+    const note = await openerNote("Hey Ferni, it's me!", null);
+    expect(note).toContain('walk every morning');
+    expect(note).not.toContain('grandkids');
+  });
+
   it('a follow-up with no reason reads as on main with the flag on', async () => {
     vi.stubEnv('FOLLOW_THROUGH_REASONS', 'on');
     await seed();
     const note = await openerNote();
     expect(note).toContain('walk every morning');
     expect(note).not.toContain('their own reason');
+  });
+});
+
+describe('the reason hold', () => {
+  const line = withTheirReason('"walk every morning" (they said this yesterday)', WHY);
+
+  it('takes every reason back out of a note, check-in lines included, and nothing else', () => {
+    const note = `[THINGS THEY SAID THEY WOULD DO]\n- ${line}\n- "call mom"`;
+    expect(withoutTheirReasons(note)).toBe(
+      '[THINGS THEY SAID THEY WOULD DO]\n- "walk every morning" (they said this yesterday)\n- "call mom"'
+    );
+    expect(
+      withoutTheirReasons(withTheirReason('a', 'x') + ' and ' + withTheirReason('b', 'y'))
+    ).toBe('a and b');
+  });
+
+  it('holds from the first hard-news or crisis turn to the end of the call', () => {
+    const hold = createReasonHold('s1');
+    hold.heard('Long day at work, but fine.');
+    expect(hold.shown(line)).toBe(line);
+    hold.heard('They said it might be cancer.');
+    hold.heard('Anyway, how are you?');
+    expect(hold.held()).toBe(true);
+    expect(hold.shown(line)).toBe('"walk every morning" (they said this yesterday)');
+    expect(createReasonHold(undefined).held()).toBe(true);
   });
 });
