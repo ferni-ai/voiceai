@@ -34,6 +34,9 @@ export const EXPRESSION_COHORT_FLAGS = [
   // Read once per reply, and what it counts comes from the call's own history (lead-in-gate.ts
   // withLeadInGate, called by crisis-gate.ts gatedReply). It never edits a crisis-guided reply.
   'LEAD_IN_GATE',
+  // Read as each turn's style reminder is built (repeat-aware.ts repeatNoteFor, from
+  // turn-request-style.ts styleFor), from process.env, never at boot.
+  'REPEAT_AWARE',
   // Read as each turn's reminder is built (caller-self-repair.ts selfRepairNoteFor, through
   // correction-repair.ts correctionNotesFor), from process.env, never at boot.
   'CALLER_SELF_REPAIR',
