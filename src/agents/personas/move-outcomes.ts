@@ -12,6 +12,7 @@
 import type { AfterCallContext, AfterCallTask } from '../../services/session/after-call-tasks.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { moveOutcomesEnabled, takeMoveLog, type MoveLog, type ReplyLength } from './move-log.js';
+import { logReactions } from './reply-reactions.js';
 
 const log = createLogger({ module: 'move-outcomes' });
 
@@ -143,14 +144,19 @@ export const firestoreMoveOutcomeStore: MoveOutcomeStore = {
   },
 };
 
-/** The after-call task: saves the call's record when MOVE_OUTCOMES=on logged one. */
+/**
+ * The after-call task: saves the call's record when MOVE_OUTCOMES=on logged one, and logs the
+ * reaction counts when REACTION_SCORE=on (reply-reactions.ts), which saves nothing.
+ */
 export function moveOutcomesTask(
   store: MoveOutcomeStore = firestoreMoveOutcomeStore,
   now: () => number = Date.now
 ): AfterCallTask {
   return async (ctx: AfterCallContext) => {
     const moveLog = takeMoveLog(ctx.sessionId);
-    if (!moveLog || moveLog.entries.length === 0 || !moveOutcomesEnabled()) return;
+    if (!moveLog || moveLog.entries.length === 0) return;
+    logReactions(ctx.userId, moveLog);
+    if (!moveOutcomesEnabled()) return;
     const record = buildMoveOutcomeRecord(moveLog, ctx.startedAt.getTime(), now());
     await store.save(ctx.userId, ctx.sessionId, record);
     log.info(
