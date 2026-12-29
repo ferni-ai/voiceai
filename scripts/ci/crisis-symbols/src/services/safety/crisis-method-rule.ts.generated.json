@@ -1,0 +1,5 @@
+{
+  "exported": ["NO_METHOD_DETAIL", "methodRule"],
+  "screened": ["NO_METHOD_DETAIL", "methodRule"],
+  "previouslyScreened": ["NO_METHOD_DETAIL", "methodRule"]
+}
