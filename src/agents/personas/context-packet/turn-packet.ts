@@ -19,6 +19,7 @@ import {
   dropForgottenNotes,
   dropSelfNotes,
   callerMemoryNote,
+  generalNoteId,
   recallNoteId,
   SELF_NOTE_ID_PREFIX,
   type RecallNote,
@@ -156,7 +157,7 @@ export function sendRecall(
     const pick = contextPacketEnabled() ? recall.lastPick() : null;
     if (pick) rememberForPacket(session, pick);
     const general = pick ? pick.rest : note;
-    if (general) notes.push(callerMemoryNote(general));
+    if (general) notes.push(callerMemoryNote(general, generalNoteId())); // RECALL_NOTE_REPLACE
   }
   if (self.note && !forgotten?.(self.note)) {
     notes.push({ note: self.note, id: recallNoteId(SELF_NOTE_ID_PREFIX) });

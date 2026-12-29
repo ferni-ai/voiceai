@@ -130,7 +130,12 @@ export { friendGuess } from './dynamic/sweep-caller-said.js';
 export type { CallLine } from './dynamic/fact-subject.js';
 export { createFactCopies, type FactCopies } from './writer/fact-copies.js';
 export { dualWriteFacts, mapDynamicFact, mapWorldFact, type DualWriteDeps } from './writer/facts-dual-write.js'; // prettier-ignore
-export { CALLER_PROVENANCE, contentWords, forgetTokens } from './recall/session-recall.js';
+export {
+  CALLER_PROVENANCE,
+  contentWords,
+  forgetTokens,
+  RECALL_RULE,
+} from './recall/session-recall.js';
 export { formatRecall, isForgotten, isForgottenPassage, loadRecallSnapshot, recallForTurn, undisputed, type RecallFact } from './recall/session-recall.js'; // prettier-ignore
 export {
   containsContactData,
