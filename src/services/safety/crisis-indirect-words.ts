@@ -25,8 +25,10 @@ const WHO = String.raw`(?:every(?:one|body)|people|they|my (?:family|kids|childr
 const GONE = String.raw`(?:if i (?:wasn'?t|weren'?t|was not|were not) (?:around|here|alive)(?: anymore)?|if i (?:was|were) (?:gone|dead|not here|not around)|without me(?: around| here)?|with me gone|once i'?m gone)`;
 /** The words end the thought: never "around the house all day" or "here every weekend". */
 const THOUGHT_END = String.raw`(?=\s*(?:[.!?,;]|$))`;
+/** Short tags a thought can trail off with and still end there: "for good", "honestly", "you know". */
+const TAGS = String.raw`(?:,? (?:for good|forever|anymore|honestly|seriously|for real|really|truly|and i mean it|i mean it|you know|tbh))*`;
 /** People happier or better off with the caller gone, as the end of the thought. */
-const BURDEN = String.raw`\b${WHO}(?:'d| would| will)? (?:all )?be (?:so |so much |a lot |much |way )?(?:happier|better(?: off)?|relieved)(?: off)? ${GONE}(?: anymore| at all)?${THOUGHT_END}`;
+const BURDEN = String.raw`\b${WHO}(?:'d| would| will)? (?:all )?be (?:so |so much |a lot |much |way )?(?:happier|better(?: off)?|relieved)(?: off)? ${GONE}(?: at all)?${TAGS}${THOUGHT_END}`;
 const SOFT = String.raw`(?:(?:really|even|honestly|just|actually|truly) )+`;
 /** Not wanting to be here or wake up, with a softening word that hid it from the plain row. */
 const NOT_HERE = String.raw`\bdon'?t ${SOFT}want to (?:be (?:here|around|alive)|exist|live) (?:anymore|any ?more|any longer)\b`;
