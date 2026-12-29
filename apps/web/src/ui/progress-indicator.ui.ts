@@ -136,7 +136,6 @@ function createIndicator(): void {
   indicator.className = 'progress-indicator';
   indicator.setAttribute('role', 'button');
   indicator.setAttribute('aria-expanded', 'false');
-  indicator.setAttribute('aria-label', t('progressIndicator.ariaLabel'));
   indicator.tabIndex = 0;
   
   document.body.appendChild(indicator);
