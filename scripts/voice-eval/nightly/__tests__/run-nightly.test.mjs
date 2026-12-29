@@ -52,6 +52,7 @@ function sandbox(lanes, { claimErr = '', runSh = '', cleanupCount = 0 } = {}) {
     'recall-facts.mjs',
     'eval-database.mjs',
     'humanness.mjs',
+    'word-habits.mjs', // humanness.mjs imports it
     'sounds.mjs',
     'presence.mjs',
     'judge-stats.mjs', // arm-report.mjs and what it imports
