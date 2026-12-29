@@ -40,7 +40,7 @@ export function fakeFirestore(rows: Row[]) {
       return { docs, size: docs.length, empty: docs.length === 0 };
     },
   });
-  // bogle_users/{uid}/{collection}/{id}.set(): replaces the matching row's data.
+  // bogle_users/{uid}/{collection}/{id}.set(): replaces the matching row's data (merges with { merge: true }).
   const userDoc = (uid: string) => ({
     collection: (c: string) => ({
       where: (f: string, op: string, v: unknown) =>
@@ -54,9 +54,10 @@ export function fakeFirestore(rows: Row[]) {
           const row = rows.find((r) => r.collection === c && r.id === id && r.userId === uid);
           return { exists: !!row, data: () => row?.data };
         },
-        set: async (data: Record<string, unknown>) => {
+        set: async (data: Record<string, unknown>, options?: { merge?: boolean }) => {
           const existing = rows.find((r) => r.collection === c && r.id === id);
-          if (existing) existing.data = { ...data };
+          if (existing)
+            existing.data = options?.merge ? { ...existing.data, ...data } : { ...data };
           else rows.push({ id, userId: uid, collection: c, data: { ...data } });
         },
         // Like Firestore's update(): merges into an existing document, else NOT_FOUND.
