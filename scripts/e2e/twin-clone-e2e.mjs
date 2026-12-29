@@ -31,7 +31,12 @@ const argValue = (name, fallback) => {
   const i = args.indexOf(name);
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
 };
-const BASE = argValue('--base', 'https://ferni-ui-dev-1031920444452.us-central1.run.app');
+const DEV_HOST = 'https://ferni-ui-dev-1031920444452.us-central1.run.app';
+const BASE = argValue('--base', DEV_HOST);
+if (BASE !== DEV_HOST) {
+  console.error(`Runs only against the dev host (${DEV_HOST}): it makes a real clone`);
+  process.exit(2);
+}
 const PROJECT = argValue('--project', 'johnb-2025');
 const KEEP = args.includes('--keep');
 const API_KEY = process.env.FIREBASE_WEB_API_KEY;
@@ -176,11 +181,15 @@ try {
     consentId,
     userName: displayName,
   });
-  note('voice cloned', cloned.status === 200, {
+  // A simulated clone means the host has no Cartesia key: the run proved nothing about cloning
+  const realClone = cloned.status === 200 && cloned.json?.isSimulated === false;
+  note('voice cloned', realClone, {
     status: cloned.status,
     error: cloned.json?.error,
+    isSimulated: cloned.json?.isSimulated,
     hasVoiceId: Boolean(cloned.json?.voice?.voiceId ?? cloned.json?.voiceId),
   });
+  if (!realClone) throw new Error('clone failed or simulated');
 
   const status = await api('GET', `/api/custom-agents/${agentId}/voice/status`);
   note('voice status', status.status === 200, { status: status.status, body: status.json });
@@ -198,10 +207,14 @@ try {
     consentId,
     userName: displayName,
   });
-  note('spent consent refused on a second clone', reuse.status >= 400, {
-    status: reuse.status,
-    error: reuse.json?.error,
-  });
+  note(
+    'spent consent refused on a second clone',
+    reuse.status === 403 && reuse.json?.error === 'consent_used',
+    {
+      status: reuse.status,
+      error: reuse.json?.error,
+    }
+  );
 } catch (error) {
   note('run stopped', false, { error: String(error).slice(0, 300) });
 } finally {
@@ -210,11 +223,20 @@ try {
       const del = await api('DELETE', `/api/custom-agents/${agentId}`);
       note('agent deleted (clone + audio erased)', del.status < 300, { status: del.status });
     }
+    if (idToken) {
+      // Erases bogle_users/{uid} and its voice_consents (statement, transcript), then the sign-in
+      const erased = await api('DELETE', '/api/account', { confirmation: 'DELETE_MY_ACCOUNT' });
+      note('account records erased', erased.status < 300, {
+        status: erased.status,
+        error: erased.json?.error,
+      });
+    }
     try {
       await auth.deleteUser(uid);
       note('account deleted', true);
     } catch (error) {
-      note('account deleted', false, { error: String(error).slice(0, 200) });
+      const gone = error?.code === 'auth/user-not-found';
+      note('account deleted', gone, gone ? undefined : { error: String(error).slice(0, 200) });
     }
   }
   rmSync(work, { recursive: true, force: true });
