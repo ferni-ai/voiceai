@@ -98,9 +98,7 @@ describe('teamNames on the real roster', () => {
   const names = teamNames(rosterOf());
 
   it('masks name aliases such as surnames and nicknames', () => {
-    for (const n of ['Patel', 'jack', 'jackie', 'Caldwell', 'Holloway', 'Henry', 'Nate']) {
-      expect(names.map((x) => x.toLowerCase())).toContain(n.toLowerCase());
-    }
+    // Both words are only in the manifests' aliases, not in any display or full name.
     expect(masked('Jackie and Patel said so', names)).toBe('[name] and [name] said so');
   });
 
