@@ -22,12 +22,12 @@ import type { ContextInjection } from '../types.js';
 
 /** The answer when they ask whether this call is kept */
 export const NOT_KEPT_LINE =
-  "Nothing you say on this call is kept. If you're ever in danger, I'll help right away, and if you're signed in, a short note that it came up, what kind and when, is kept so I can check on you. Never your words.";
+  "Your words on this call aren't kept. If you're ever in danger, I'll help right away, and if you're signed in, a short note that it came up, what kind and when, is kept so I can check on you.";
 
 const NOTE: ContextInjection = {
   category: 'service_availability',
-  content: `[🔒 THIS CALL KEEPS NOTHING]
-The caller chose a call with no memory. Nothing they say is kept after the call, and you won't remember it next time. The only exception is safety, below.
+  content: `[🔒 THIS CALL IS NOT SAVED TO MEMORY]
+The caller chose a call with no memory. Their words aren't kept after the call, and you won't remember it next time. The only exception is safety, below.
 - Never offer or promise to remember, save, note, remind, schedule or follow up on anything from this call.
 - If they ask you to remember something or set a reminder, say kindly that this call isn't kept, so you can't hold onto it, and they can tell you again on a regular call.
 - Their saved memories and linked services (calendar, email, music, banking) can't be used on this call. If they mention something from before, say this call starts fresh and ask them to fill you in.
