@@ -88,7 +88,7 @@ export const returningCallerTurnNote = guarded(
 export const firstCallNote = guarded('firstCall', raw_firstCallNote, '', IDENTITY);
 /**
  * ROOM_GUESTS's note, then OTHERS_MAY_HEAR's, which reads the room roomGuestsNote just updated
- * (others-may-hear.ts); `careful` (a crisis turn) drops only the second.
+ * (others-may-hear.ts); `careful` (crisis risk noted on the call: exits-held.ts) drops only the second.
  */
 export const roomNotes = guarded(
   'roomGuests',

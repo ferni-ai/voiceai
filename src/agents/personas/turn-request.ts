@@ -229,8 +229,8 @@ function buildTurnReminder(
     safe.returningCallerTurnNote(sessionId, words, lastAgentLine(chatCtx), (w, a) =>
       statedName(w, undefined, a)
     ),
-    // ROOM_GUESTS=on: someone else on the mic; OTHERS_MAY_HEAR=on: private memories wait
-    safe.roomNotes(session, words, process.env, plain, crisis),
+    // ROOM_GUESTS=on: someone else on the mic; OTHERS_MAY_HEAR=on: private memories wait (not if held)
+    safe.roomNotes(session, words, process.env, plain, held),
     // NAME_CORRECTION=on: the name they gave for themselves wins over the account's
     safe.nameCorrectionNote(chatCtx, session, words, process.env, {
       verifiedOwner: sessionIsVerifiedOwner,

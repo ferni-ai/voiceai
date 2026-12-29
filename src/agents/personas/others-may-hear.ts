@@ -16,7 +16,8 @@
  *
  * While it holds, each reply gets one note: no health, money, relationship,
  * family trouble or hard times from memory unless the caller brings it up on
- * this call. Never on a crisis turn: the crisis guidance owns that reply.
+ * this call, and never limits safety (the note says so). Never once crisis risk is noted on the
+ * call (`careful` is exits-held.ts's `held`): crisis guidance owns those replies.
  * Only a note: memory recall itself is unchanged.
  *
  * Phrase matching is whole words (AGENTS.md: classifiers on user text).
@@ -39,7 +40,7 @@ const VOICE_WINDOW_MS = 10 * 60_000;
 
 /** The reply note. No em dashes or ellipses (speech-markup-notes.ts). */
 const OTHERS_MAY_HEAR_NOTE =
-  '[Someone else may be able to hear this call. From what you remember about them, bring up nothing private, like health, money, relationships, family trouble or hard times, unless they raise it themselves on this call. Keep anything you recall light and general, and never say why.]';
+  '[Someone else may be able to hear this call. From what you remember about them, bring up nothing private, like health, money, relationships, family trouble or hard times, unless they raise it themselves on this call. Keep anything you recall light and general, and never say why. This never limits safety: if they may be at risk, still check on them, and you can ask if they can talk privately.]';
 
 /** "You're on speaker", "I'm in the car with the kids", "my mom is listening". */
 const OTHERS_SAID = new RegExp(
@@ -140,7 +141,7 @@ function othersMayHear(
 }
 
 /**
- * This reply's note, or ''. Empty when the flag is off, on a crisis turn
+ * This reply's note, or ''. Empty when the flag is off, once crisis risk is noted on the call
  * (`careful`), or when no one else may hear.
  */
 export function othersMayHearNote(
