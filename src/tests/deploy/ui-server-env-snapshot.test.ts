@@ -19,6 +19,7 @@ const ENV = [
   'COHORT_FLAGS=on',
   'DEPLOY_ENV=production',
   'DONE_REPORTS=on',
+  'ERRANDS=on',
   'EMAIL_FROM=$EMAIL_FROM',
   'FAMILY_CHECKIN_STOP=on',
   'FOLLOW_THROUGH_JOB=on',
