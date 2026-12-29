@@ -102,12 +102,6 @@
     "sources": ["clock", "flag"]
   },
   {
-    "name": "depthOrChallengeNote",
-    "file": "src/agents/personas/calibrated-challenge.ts",
-    "kinds": ["world-facts"],
-    "sources": ["clock", "session", "flag"]
-  },
-  {
     "name": "callerMove",
     "file": "src/agents/personas/caller-move.ts",
     "kinds": ["world-facts"],

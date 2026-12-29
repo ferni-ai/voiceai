@@ -11,7 +11,6 @@
   "src/agents/multi-agent/teammate-relationship.ts#lastTalkedAbout",
   "src/agents/multi-agent/teammate-relationship.ts#teammateRelationship",
   "src/agents/multi-agent/turn-observers.ts#installDirectorNotes",
-  "src/agents/personas/calibrated-challenge.ts#depthOrChallengeNote",
   "src/agents/personas/caller-move.ts#callerMove",
   "src/agents/personas/commitment-invite.ts#commitmentInviteNote",
   "src/agents/personas/friend-tease.ts#friendNotes",
