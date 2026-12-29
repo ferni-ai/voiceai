@@ -19,6 +19,7 @@ import type { Firestore } from '@google-cloud/firestore';
 import type { SourceItem } from '../follow-through/index.js';
 import { hasSecret } from '../superhuman/commitment-span-guard.js';
 import { isForgotten } from '../../memory/recall/session-recall.js';
+import { screenedReason } from './follow-up-reason.js';
 
 const DECISIONS_SOURCE = 'decisions';
 const DECISIONS = 50;
@@ -34,7 +35,8 @@ export async function activeDecisions(
   db: Firestore,
   userId: string,
   forgotten: readonly string[],
-  now: Date
+  now: Date,
+  withReasons = false
 ): Promise<SourceItem[]> {
   const snap = await db
     .collection('bogle_users')
@@ -50,6 +52,7 @@ export async function activeDecisions(
     if (!decision || decision.length > MAX_DECISION_CHARS) return [];
     if (Number.isNaN(reviewAt) || reviewAt > now.getTime()) return [];
     if (isForgotten(decision, forgotten) || hasSecret(decision)) return [];
+    const why = withReasons ? screenedReason(e.rationale, forgotten) : undefined;
     return [
       {
         kind: 'thread' as const,
@@ -57,6 +60,7 @@ export async function activeDecisions(
         dueAt: null,
         repeat: null,
         source: { store: DECISIONS_SOURCE, ref: d.id },
+        ...(why && { why }),
       },
     ];
   });

@@ -37,6 +37,7 @@ import {
   closeFromReply,
   inBrief,
   withCheckInAnswer,
+  withTheirReason,
   type CheckInOutcome,
   type FollowUp,
   type FollowUpEvent,
@@ -189,17 +190,24 @@ export function createFollowThroughOpener(deps: {
   /** Still not forgotten: a forget asked earlier in this call applies at once. */
   const offered = (): FollowUp | null =>
     picked && !isForgotten(picked.text, forgottenInProcess(deps.userId)) ? picked : null;
+  /** The thread the note carries: with FOLLOW_THROUGH_REASONS, their reason when still allowed. */
+  const threadOf = (f: FollowUp): string =>
+    f.why &&
+    flagOn('FOLLOW_THROUGH_REASONS') &&
+    !isForgotten(f.why, forgottenInProcess(deps.userId))
+      ? withTheirReason(f.text, f.why)
+      : f.text;
   return {
     ready,
     // On means the store is the only source: a failed or fail-closed load is [], never null,
     // so the recall hook's `?? summary threads` fallback can't bring unfiltered rows back.
     threads: () => {
       const f = offered();
-      return f ? [f.text] : [];
+      return f ? [threadOf(f)] : [];
     },
     raised(threads) {
       const f = offered();
-      if (!f || raisedOnce || !threads.includes(f.text)) return;
+      if (!f || raisedOnce || !threads.includes(threadOf(f))) return;
       raisedOnce = true;
       void save(deps.store, f, { type: 'surface', via: 'opener' }, now())
         .then((next) => {
