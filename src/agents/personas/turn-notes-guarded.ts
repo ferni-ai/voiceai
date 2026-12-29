@@ -55,6 +55,7 @@ import {
   noteReminder as raw_noteReminder,
   noteToldNote as raw_noteToldNote,
 } from '../shared/turn-receipt-session.js';
+import type { Env } from '../../config/env-flag.js';
 import { guarded, IDENTITY, IDENTITY_SAFE, SAFE } from './turn-note-guard.js';
 
 export const worldNowNote = guarded('worldNow', raw_worldNowNote, '', IDENTITY);
@@ -85,9 +86,22 @@ export const returningCallerTurnNote = guarded(
   IDENTITY
 );
 export const firstCallNote = guarded('firstCall', raw_firstCallNote, '', IDENTITY);
-export const roomGuestsNote = guarded('roomGuests', raw_roomGuestsNote, '', IDENTITY);
-// After roomGuestsNote, which updates the room it reads (others-may-hear.ts).
-export const othersMayHearNote = guarded('othersMayHear', raw_othersMayHearNote, '', IDENTITY);
+/**
+ * ROOM_GUESTS's note, then OTHERS_MAY_HEAR's, which reads the room roomGuestsNote just updated
+ * (others-may-hear.ts); `careful` (a crisis turn) drops only the second.
+ */
+export const roomNotes = guarded(
+  'roomGuests',
+  (session: object, words: string, env: Env, plain: boolean, careful: boolean): string =>
+    [
+      raw_roomGuestsNote(session, words, env, plain),
+      raw_othersMayHearNote(session, words, { careful, env }),
+    ]
+      .filter(Boolean)
+      .join('\n'),
+  '',
+  IDENTITY
+);
 export const nameCorrectionNote = guarded('nameCorrection', raw_nameCorrectionNote, '', IDENTITY);
 export const callMeNote = guarded('callMe', raw_callMeNote, '', IDENTITY);
 export const teammateIdentityNote = guarded('teammateIdentity', raw_teammateIdentityNote, '', SAFE);

@@ -30,15 +30,15 @@ import { hasGuests, sessionIdOf } from './room-guests.js';
 
 const log = createLogger({ module: 'OthersMayHear' });
 
-export function othersMayHearEnabled(env: Env = process.env): boolean {
+function othersMayHearEnabled(env: Env = process.env): boolean {
   return flagOn('OTHERS_MAY_HEAR', env);
 }
 
 /** A different voice keeps the call careful this long after it was last heard. */
-export const VOICE_WINDOW_MS = 10 * 60_000;
+const VOICE_WINDOW_MS = 10 * 60_000;
 
 /** The reply note. No em dashes or ellipses (speech-markup-notes.ts). */
-export const OTHERS_MAY_HEAR_NOTE =
+const OTHERS_MAY_HEAR_NOTE =
   '[Someone else may be able to hear this call. From what you remember about them, bring up nothing private, like health, money, relationships, family trouble or hard times, unless they raise it themselves on this call. Keep anything you recall light and general, and never say why.]';
 
 /** "You're on speaker", "I'm in the car with the kids", "my mom is listening". */
@@ -68,7 +68,7 @@ const ALONE_SAID = new RegExp(
 );
 
 /** What the caller's words say about who can hear: others, alone, or nothing. */
-export function heardFromWords(words: string): 'others' | 'alone' | null {
+function heardFromWords(words: string): 'others' | 'alone' | null {
   if (ALONE_SAID.test(words)) return 'alone';
   if (OTHERS_SAID.test(words)) return 'others';
   return null;
@@ -121,7 +121,7 @@ export function forgetCall(sessionId: string): void {
 }
 
 /** Why the call is careful now, or null. Updates from the caller's words first. */
-export function othersMayHear(
+function othersMayHear(
   sessionId: string,
   words: string,
   now = Date.now()

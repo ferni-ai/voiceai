@@ -89,6 +89,7 @@ const nameOwner = (session: object, crisis: boolean): boolean => {
 
 // Moved to turn-request-tools.ts; re-exported for existing importers.
 export { spokenCaptions, tapSpokenText, tapToolCalls } from './turn-request-tools.js';
+
 const log = createLogger({ module: 'FerniAgent' });
 
 /** The agent session, as far as these helpers read it. */
@@ -228,9 +229,8 @@ function buildTurnReminder(
     safe.returningCallerTurnNote(sessionId, words, lastAgentLine(chatCtx), (w, a) =>
       statedName(w, undefined, a)
     ),
-    // ROOM_GUESTS=on: someone else on the mic; then OTHERS_MAY_HEAR=on: private memories wait
-    safe.roomGuestsNote(session, words, process.env, plain),
-    safe.othersMayHearNote(session, words, { careful: crisis }),
+    // ROOM_GUESTS=on: someone else on the mic; OTHERS_MAY_HEAR=on: private memories wait
+    safe.roomNotes(session, words, process.env, plain, crisis),
     // NAME_CORRECTION=on: the name they gave for themselves wins over the account's
     safe.nameCorrectionNote(chatCtx, session, words, process.env, {
       verifiedOwner: sessionIsVerifiedOwner,
