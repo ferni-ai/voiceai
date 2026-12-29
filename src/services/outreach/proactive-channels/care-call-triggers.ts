@@ -82,14 +82,20 @@ function careCallTrigger(
   };
 }
 
-/** Is a crisis quiet window holding them now? A failed read counts as yes. */
+/**
+ * Is the quiet window after a crisis holding them now? A failed read counts as yes. The log
+ * names only the outcome: never a crisis word, level, reason or session (OWNER_CALL_HOLD).
+ */
 async function quietAfterCrisis(userId: string, now: Date): Promise<boolean> {
+  let quiet: boolean;
   try {
-    return await crisisQuietNow(getFirestoreDb(), userId, now);
-  } catch (error) {
-    log.warn({ error: String(error), userId }, 'Crisis window not read; no care call');
+    quiet = await crisisQuietNow(getFirestoreDb(), userId, now);
+  } catch {
+    log.warn({ outcome: 'quiet_unreadable' }, 'Care call held');
     return true;
   }
+  if (quiet) log.info({ outcome: 'care_call_quiet' }, 'Care call held');
+  return quiet;
 }
 
 /** Today's care call for this person, or nothing: not in the pilot, before their hour, or quiet. */

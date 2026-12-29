@@ -34,6 +34,20 @@ function failingCrisis(db: object): object {
   return wrap(db);
 }
 
+const logged = vi.hoisted(() => [] as Array<{ level: string; fields: unknown; msg: string }>);
+vi.mock('../../../../utils/safe-logger.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../../utils/safe-logger.js')>();
+  const keep = (level: string) => (fields: unknown, msg: string) =>
+    void logged.push({ level, fields, msg });
+  return {
+    ...real,
+    createLogger: (ctx: { module?: string }) =>
+      ctx.module === 'CareCall'
+        ? { info: keep('info'), warn: keep('warn'), error: keep('error'), debug: keep('debug') }
+        : real.createLogger(ctx as never),
+  };
+});
+
 vi.mock('../../../superhuman/firestore-utils.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getFirestoreDb: () => pathFirestore(docs),
@@ -136,6 +150,7 @@ beforeEach(() => {
   docs.clear();
   texts.length = 0;
   dials.length = 0;
+  logged.length = 0;
   state.phoneDoes = 'answer';
   state.crisisDown = false;
   forgetFlagCache();
@@ -192,6 +207,15 @@ describe('the daily care call', () => {
     expect(dials).toHaveLength(1);
   });
 
+  it('with calls turned off, nothing goes: no text and no note in the app', async () => {
+    enroll(A, { channels: ['sms'] });
+    await runHandler();
+    expect(dials).toHaveLength(0);
+    expect(texts).toHaveLength(0);
+    expect(notes(A)).toHaveLength(0);
+    expect(careLogs(A)).toHaveLength(0);
+  });
+
   it('a missed care call is texted once and rung again the next day', async () => {
     state.phoneDoes = 480;
     enroll(A);
@@ -207,6 +231,35 @@ describe('the daily care call', () => {
     state.phoneDoes = 'answer';
     await at(NOW.getTime() + 24 * HOUR);
     expect(dials).toHaveLength(2);
+  });
+
+  it('on: a care call inside the quiet window is not dialled; the same call with no crisis is', async () => {
+    enroll(A);
+    docs.set(`minor_care_holds/${A}`, { quietUntil: NOW.getTime() + 2 * HOUR });
+    await runHandler();
+    expect(dials).toHaveLength(0);
+    await at(NOW.getTime() + 3 * HOUR);
+    expect(dials).toHaveLength(1);
+  });
+
+  it('on: what the run logs for a held care call holds no crisis word, level or session', async () => {
+    enroll(A);
+    docs.set(`minor_care_holds/${A}`, { quietUntil: NOW.getTime() + 24 * HOUR });
+    await runHandler();
+    state.crisisDown = true;
+    docs.delete(`minor_care_holds/${A}`);
+    await at(NOW.getTime() + HOUR);
+    expect(dials).toHaveLength(0);
+    const said = JSON.stringify([
+      logged,
+      [...docs.entries()].filter(([p]) => p.includes('outreach_log')),
+    ]);
+    expect(said).not.toMatch(/crisis|suicid|self.?harm|988|911|severity|session|immediate/i);
+    expect(logged.map((l) => l.fields)).toEqual([
+      { outcome: 'care_call_quiet' },
+      // An unreadable history reads as quiet (crisisQuietNow), and is logged the same way.
+      { outcome: 'care_call_quiet' },
+    ]);
   });
 
   it('nothing inside a crisis quiet window', async () => {

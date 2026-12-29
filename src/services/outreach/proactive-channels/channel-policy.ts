@@ -212,6 +212,16 @@ function textOrNote(input: PolicyInput, sentToday: OutreachLogEntry[], caps: Cap
 }
 
 export function chooseChannel(input: PolicyInput): ChannelChoice {
+  const choice = choose(input);
+  // A care call is only ever a call: where no call can go (calls off or opted out, no phone),
+  // nothing goes, not a text or a note in its place.
+  if (input.trigger.kind === 'care_call' && choice.channel !== 'voice_call' && choice.channel) {
+    return { channel: null, why: `care call needs a call: ${choice.why}`, stop: true };
+  }
+  return choice;
+}
+
+function choose(input: PolicyInput): ChannelChoice {
   const sentToday = input.recent.filter((e) => input.now.getTime() - Date.parse(e.at) < DAY_MS);
   const caps = gate(input, sentToday);
   if ('why' in caps) return caps;

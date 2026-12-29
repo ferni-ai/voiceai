@@ -226,6 +226,13 @@ async function deliver(
   return { channel: 'in_app', ok: await deps.sendInApp(userId, trigger) };
 }
 
+/** The policy as if no call could be placed, for the words of a call that was tried and missed. */
+const withoutCalls = (policy: PolicyInput): PolicyInput => ({
+  ...policy,
+  canCall: false,
+  trigger: { ...policy.trigger, kind: undefined },
+});
+
 /**
  * Ring them (the claim already logged it, so an overlapping run can't ring
  * again). A missed call leaves the words as a note in the app. A call that
@@ -244,14 +251,14 @@ async function call(
     ? await deps.placeCall(userId, phone, trigger).catch((): CallOutcome => 'failed')
     : 'failed';
   if (outcome === 'failed') {
-    const instead = chooseChannel({ ...policy, canCall: false }).channel;
+    const instead = chooseChannel(withoutCalls(policy)).channel;
     const sent = await deliver(userId, trigger, instead === 'sms' ? 'sms' : 'in_app', phone, deps);
     return { channel: 'voice_call', ok: sent.ok, outcome, fallbackChannel: sent.channel };
   }
   if (outcome !== 'answered') {
     // A missed care call: its words go once by text where texts are on, else to the app.
     const instead =
-      trigger.kind === 'care_call' ? chooseChannel({ ...policy, canCall: false }).channel : null;
+      trigger.kind === 'care_call' ? chooseChannel(withoutCalls(policy)).channel : null;
     const texted = instead === 'sms' && (await deliver(userId, trigger, 'sms', phone, deps));
     if (texted && texted.channel === 'sms') {
       return { channel: 'voice_call', ok: true, outcome, fallbackChannel: 'sms' };

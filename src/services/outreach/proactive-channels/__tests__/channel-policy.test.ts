@@ -108,6 +108,26 @@ describe('chooseChannel: calls', () => {
     }
   });
 
+  it('a care call where no call can go sends nothing: not a text, not a note', () => {
+    const trigger = {
+      weight: 'meaningful' as const,
+      timely: true,
+      promisedCall: true,
+      kind: 'care_call' as const,
+    };
+    for (const over of [
+      { prefs: { channels: ['sms'] } },
+      { optedOut: { sms: false, call: true } },
+      { canCall: false },
+      { verifiedPhone: undefined },
+      { timezone: undefined },
+    ]) {
+      const r = chooseChannel(input({ trigger, ...over }));
+      expect(r.channel, JSON.stringify(over)).toBeNull();
+      expect(r.stop, JSON.stringify(over)).toBe(true);
+    }
+  });
+
   it('a care call is only ever a call: held, never a text, when a call is blocked', () => {
     const care = {
       weight: 'meaningful' as const,
