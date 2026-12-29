@@ -64,6 +64,8 @@ const INVENTORY: Record<string, string> = {
     'READ + DELETE synthetic owners (its .add is a Set)',
   'scripts/data/orphaned-erasure-audit.ts': 'READ counts only (its .set/.add are a Map and a Set)',
   'scripts/gdpr/verify-erasure.ts': 'EMULATOR probe: seeds a fixed list without crisis_signals',
+  'src/services/platform/ephemeral-safety-records.ts':
+    "COPIER safety mode: a no-memory call's crisis_signals move to the owner, same ids and fields: adds no expireAt",
 };
 
 function inventoried(): string[] {

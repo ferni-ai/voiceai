@@ -17,19 +17,9 @@
  * @module api/verify-phone-routes
  */
 import type { IncomingMessage, ServerResponse } from 'http';
-import { attachVerifiedPhone } from '../services/identity/firebase-auth.js';
-import { linkPhoneToProfile } from '../services/identity/user-identification.js';
-import {
-  createVerificationCode,
-  getVerificationStatus,
-  verifyCode,
-} from '../services/trust-and-identity/verification-store.js';
 import { redactNumbers } from '../services/outreach/guarded-text.js';
-import {
-  reserveConfirmTry,
-  textVerificationCode,
-  type CodeOutcome,
-} from '../services/outreach/verification-text.js';
+import type { CodeOutcome } from '../services/outreach/verification-text.js';
+import { confirmPhoneCode, sendPhoneCode } from '../services/outreach/verify-phone-code.js';
 import { getClientIp } from '../utils/client-ip.js';
 import { getLogger } from '../utils/safe-logger.js';
 import { claimedUserFor } from './acting-user.js';
@@ -84,16 +74,8 @@ export async function handleVerifyPhone(
   if (route === '/verify-phone') {
     try {
       // Straight to the number being verified (it can't be a verified one yet); success only
-      // when the provider took it. It used to go through textUser(phone), which looked the
-      // phone up as a user id, sent nothing, and still answered "sent".
-      const makeCode = async (e164: string) => (await createVerificationCode(userId, e164)).code;
-      const outcome = await textVerificationCode(
-        userId,
-        phone,
-        makeCode,
-        undefined,
-        getClientIp(req)
-      );
+      // when the provider took it.
+      const outcome = await sendPhoneCode(userId, phone, getClientIp(req));
       if (outcome.sent || outcome.reason === 'quiet') {
         sendJsonResponse(res, 200, { success: true, message: SENT });
       } else {
@@ -109,43 +91,24 @@ export async function handleVerifyPhone(
   }
 
   try {
-    // Tries are capped per (user, number): the number their pending code went to.
-    const pendingFor = (await getVerificationStatus(userId))?.phone;
-    if (pendingFor && (await reserveConfirmTry(userId, pendingFor)) !== 'ok') {
-      log.warn({ phone: tail(pendingFor), reason: 'confirm-limit' }, 'Confirm refused');
-      sendJsonResponse(res, 400, CONFIRM_FAILED);
-      return;
-    }
-    const result = await verifyCode(userId, body.code ?? '');
-    if (!result.valid) {
-      log.info({ phone: tail(phone), reason: result.reason }, 'Confirm refused');
-      sendJsonResponse(res, 400, CONFIRM_FAILED);
-      return;
-    }
-    log.info({ phone: tail(phone) }, 'Phone verified');
-    // Only the signed-in user's own account, with the number the code went to.
-    const own = auth.authMethod === 'firebase' && userId === auth.userId && !!result.phone;
-    const linked = own ? await attachVerifiedPhone(userId, result.phone ?? '') : null;
-    if (linked && !linked.ok && linked.reason === 'in-use') {
+    // Only the signed-in user's own account gets the number the code went to.
+    const own = auth.authMethod === 'firebase' && userId === auth.userId;
+    const result = await confirmPhoneCode(userId, body.code ?? '', own);
+    if (!result.ok && result.reason === 'in-use') {
       sendJsonResponse(res, 409, {
         success: false,
         error: 'That number is already on another Ferni account.',
       });
       return;
     }
-    if (linked?.ok && result.phone) {
-      const verifiedPhone = result.phone;
-      void linkPhoneToProfile(userId, verifiedPhone).catch((err: unknown) => {
-        log.warn(
-          { error: redactNumbers(String(err)), phone: tail(verifiedPhone) },
-          'Best-effort phone-to-profile link failed'
-        );
-      });
+    if (!result.ok) {
+      sendJsonResponse(res, 400, CONFIRM_FAILED);
+      return;
     }
     sendJsonResponse(res, 200, {
       success: true,
       message: 'Phone verified',
-      phoneLinked: linked?.ok === true,
+      phoneLinked: result.linked,
     });
   } catch (error) {
     log.error({ error: redactNumbers(String(error)), phone: tail(phone) }, 'Verification error');

@@ -32,7 +32,7 @@ import { flagOn } from '../../../config/env-flag.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { forgetCheckOrClosed, forgottenCheck, type ForgottenCheck } from '../../../memory/index.js';
 import { getFirestoreDb } from '../../superhuman/firestore-utils.js';
-import { CRISIS_QUIET_DAYS, hadCrisisWithin } from '../../human-transfer/crisis-signals.js';
+import { holdsContentBack, readRecentCrisis } from '../../safety/index.js';
 import {
   commitmentTriggers,
   reminderTriggers,
@@ -173,7 +173,11 @@ async function promiseTriggers(
 ): Promise<ProactiveTrigger[]> {
   const db = getFirestoreDb();
   if (!db) return [];
-  if (await hadCrisisWithin(db, userId, CRISIS_QUIET_DAYS, ctx.now)) return [];
+  if (
+    holdsContentBack(await readRecentCrisis(db, userId, { mode: 'holdsContent', now: ctx.now }))
+  ) {
+    return [];
+  }
   const snap = await db
     .collection('bogle_users')
     .doc(userId)

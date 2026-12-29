@@ -27,6 +27,14 @@ export function newAnonymousId(): string {
   return `anon:${randomUUID()}`;
 }
 
+/**
+ * A fresh throwaway subject for a call that keeps nothing (EPHEMERAL_CALL). Every memory
+ * read and write of that call is keyed by it, and the call's end erases it.
+ */
+export function newEphemeralId(): string {
+  return `ephemeral:${randomUUID()}`;
+}
+
 /** The anonymous id for this session's dispatch metadata: minted on first use, then reused */
 export function anonymousIdFor(metadata: object): string {
   const existing = minted.get(metadata);

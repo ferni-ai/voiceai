@@ -1,0 +1,5 @@
+{
+  "exported": ["CRISIS_REFERRAL_COUNT"],
+  "screened": ["CRISIS_REFERRAL_COUNT"],
+  "previouslyScreened": ["CRISIS_REFERRAL_COUNT"]
+}

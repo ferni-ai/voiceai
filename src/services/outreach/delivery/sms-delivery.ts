@@ -15,6 +15,7 @@ import { getLogger } from '../../../utils/safe-logger.js';
 import { validateSmsContent } from '../../brand/index.js';
 import { MAX_RETRIES as RESILIENCE_MAX_RETRIES } from '../../../config/resilience-config.js';
 import { heldSender } from '../checkin-replies.js';
+import { smsReceiptCallbackUrl } from '../../external-apis/twilio-callback-url.js';
 
 const log = getLogger().child({ module: 'sms-delivery' });
 
@@ -256,10 +257,8 @@ export async function sendSMS(message: SMSMessage): Promise<SMSDeliveryResult> {
       messageOptions.mediaUrl = [message.mediaUrl];
     }
 
-    // Add status callback
-    if (config!.statusCallbackUrl) {
-      messageOptions.statusCallback = config!.statusCallbackUrl;
-    }
+    const statusCallback = smsReceiptCallbackUrl() ?? config!.statusCallbackUrl; // SMS_DELIVERY_RECEIPTS
+    if (statusCallback) messageOptions.statusCallback = statusCallback;
 
     // Add scheduled send time
     if (message.scheduleSend && message.scheduleSend > new Date()) {

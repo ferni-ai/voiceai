@@ -5,7 +5,8 @@
     "abuseHoldsOutreach",
     "noteAbuseRead",
     "resetAbuseOutreachHold",
-    "trackAbuseRead"
+    "trackAbuseRead",
+    "withAbuseOnCall"
   ],
   "screened": [
     "OutreachFor",
@@ -13,7 +14,8 @@
     "abuseHoldsOutreach",
     "noteAbuseRead",
     "resetAbuseOutreachHold",
-    "trackAbuseRead"
+    "trackAbuseRead",
+    "withAbuseOnCall"
   ],
   "previouslyScreened": [
     "OutreachFor",
@@ -21,6 +23,7 @@
     "abuseHoldsOutreach",
     "noteAbuseRead",
     "resetAbuseOutreachHold",
-    "trackAbuseRead"
+    "trackAbuseRead",
+    "withAbuseOnCall"
   ]
 }

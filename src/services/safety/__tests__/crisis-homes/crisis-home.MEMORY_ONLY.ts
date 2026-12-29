@@ -20,9 +20,18 @@ export const MEMORY_ONLY: Readonly<Record<string, MemoryOnlyRow>> = {
   // expireAt) on minor_care_holds. The crisis turn's reply, and the crisis note on later turns and
   // calls, are unchanged. What reads the record only holds back, for CRISIS_QUIET_DAYS: proactive
   // sends and, on later calls, the pondered opener, the greeting's date line, the call sheet's
-  // recentCrisis and the remembered-call card (hadCrisisWithin). Nothing adds crisis words.
+  // recentCrisis and the remembered-call card (readRecentCrisis, holdsContent). Nothing adds crisis words.
   CRISIS_QUIET_FROM_GATE: {
     file: 'src/services/outreach/proactive-channels/__tests__/crisis-gate-quiet-path.test.ts',
+    rows: [
+      'on a crisis-guided turn and a held turn, Ferni says what it says with the flag off',
+      "what it keeps holds none of the caller's words, on a guided turn and a held turn",
+    ],
+  },
+  // Each crisis script adds one to a monthly tally per surface and line (crisis_referral_counts,
+  // #6495): counters and a time only, no words, no user or session id. Held callers count too.
+  CRISIS_REFERRAL_COUNT: {
+    file: 'src/agents/safety/__tests__/crisis-referral-count-path.test.ts',
     rows: [
       'on a crisis-guided turn and a held turn, Ferni says what it says with the flag off',
       "what it keeps holds none of the caller's words, on a guided turn and a held turn",
@@ -125,6 +134,16 @@ export const MEMORY_ONLY: Readonly<Record<string, MemoryOnlyRow>> = {
     rows: [
       'on a crisis-guided turn and a held turn, the reply gate decides as with the flag off',
       "what the handler keeps holds none of the caller's words, on a guided turn and a held turn",
+    ],
+  },
+  // A run of the turn handler holding only part of its caller turn's words skips its writers; the
+  // run with the whole words writes, under the same crisis hold as with the flag off. It never
+  // reaches a reply, and it only ever keeps less.
+  TURN_WRITES_ONCE: {
+    file: 'src/agents/shared/__tests__/caller-turn-writes.test.ts',
+    rows: [
+      'on a crisis-guided turn and a held turn, the turn read is the same as with the flag off',
+      "on a crisis-guided turn and a held turn, no writer keeps the caller's words with the flag on",
     ],
   },
   // One spoken check-in before a quiet multi-agent call's idle end (phases/idle-checkin.ts). It

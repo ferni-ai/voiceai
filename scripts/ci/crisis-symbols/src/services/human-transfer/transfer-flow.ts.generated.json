@@ -3,14 +3,12 @@
     "evaluateTransferNeed",
     "generateConsentRequest",
     "getAvailableServices",
-    "initiateWarmTransfer",
     "transferFlow"
   ],
   "screened": [
     "evaluateTransferNeed",
     "generateConsentRequest",
     "getAvailableServices",
-    "initiateWarmTransfer",
     "transferFlow"
   ],
   "previouslyScreened": [

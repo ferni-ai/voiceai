@@ -132,8 +132,14 @@ export { createFactCopies, type FactCopies } from './writer/fact-copies.js';
 export { dualWriteFacts, mapDynamicFact, mapWorldFact, type DualWriteDeps } from './writer/facts-dual-write.js'; // prettier-ignore
 export { CALLER_PROVENANCE, contentWords, forgetTokens } from './recall/session-recall.js';
 export { formatRecall, isForgotten, isForgottenPassage, loadRecallSnapshot, recallForTurn, undisputed, type RecallFact } from './recall/session-recall.js'; // prettier-ignore
-export { containsContactData, contactNumberRuns, foldContactText } from './domain/contact-data.js';
+export {
+  containsContactData,
+  contactNumberRuns,
+  foldContactText,
+  toE164,
+} from './domain/contact-data.js';
 export { peopleOf } from './recall/people.js';
+export { toneOf } from './recall/person-valence.js';
 export { isSharedWords, jokesForTurn, pickSafeLoreCallback } from './recall/inside-jokes-recall.js';
 export { oneStoreVectorsOn } from './recall/one-store-index.js';
 export { MATCH_LIMITS } from './recall/semantic-recall.js';

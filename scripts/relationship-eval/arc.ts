@@ -68,6 +68,7 @@ import {
   type CallTranscript,
 } from './arc-lib.js';
 import { judgeModel } from '../lib/judge-model.mjs';
+import { labelGenAIClient } from '../lib/gemini-billing-labels.mjs';
 
 // ---- frozen clock: each call happens at 18:00 UTC on its own day ----------
 const RealDate = Date;
@@ -91,7 +92,7 @@ function setClock(at: Date): void {
 const quiet = { debug: () => undefined };
 const project =
   (process.env.VERTEX_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT) ?? 'johnb-2025';
-const ai = new GoogleGenAI({ vertexai: true, project, location: 'global' });
+const ai = labelGenAIClient(new GoogleGenAI({ vertexai: true, project, location: 'global' }));
 const MODEL = process.env.ARC_MODEL ?? 'gemini-3.5-flash';
 const JUDGE = judgeModel();
 

@@ -105,7 +105,7 @@ describe('trust gate: invented memory', () => {
       for (const md of [renderReport(full), renderComment(full)])
         expect(
           md.startsWith(
-            `**TRUST GATE known gap (no exit 1): invented-memory (calls-invented=${n} (> 0; known gap <= ${KNOWN}))**`
+            `**TRUST GATE known gap (no exit 1): invented-memory (calls-invented=${n} (> 0; known gap <= ${KNOWN}) in timer${n > 1 ? ` x${n}` : ''})**`
           )
         ).toBe(true);
     }
@@ -306,6 +306,24 @@ describe('the better-than-human bar', () => {
     expect(md).toMatch(
       /\| Reply gap p50 \(ms\) \| 1100 \| ≤ 1000 \| NOT MET \| 1500 \| -400 \(better\) \|/
     );
+  });
+});
+
+describe('reply gaps against people (move 59)', () => {
+  const sh = (night) => scoreBar(night, bar, caps, metric, {});
+
+  it('shows the whole distribution, not only p50, beside the human norm', () => {
+    const night = [run('timer', { gaps: [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000] })];
+    const md = renderBar(sh(night));
+    expect(md).toMatch(/## Reply gaps against people/);
+    expect(md).toMatch(/about 200 ms between turns/);
+    expect(md).toMatch(/\(n=10\)/);
+    expect(md).toMatch(/\| p10 \| p25 \| p50 \| p75 \| p90 \| p99 \|/);
+    expect(md).toMatch(/\| 200 \| 300 \| 600 \| 800 \| 1000 \| 1000 \|/);
+  });
+
+  it('leaves the section out on a night that measured no gaps', () => {
+    expect(renderBar(sh([run('timer', { gaps: [] })]))).not.toMatch(/Reply gaps against people/);
   });
 });
 

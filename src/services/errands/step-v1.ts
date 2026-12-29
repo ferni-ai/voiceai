@@ -47,6 +47,9 @@ const ACTIVE: ReadonlySet<Candidate['status']> = new Set(['lookup', 'calling', '
 
 const textReason = (c: Candidate): string => (c.lineType === 'mobile' ? MOBILE : UNSURE);
 
+/** On an offer the place said was already booked: the booking stands at the place until cancelled. */
+const STANDS = 'the place said it is booked';
+
 function fail(d: Draft, reason: string): void {
   close(d, 'failed', 'failed');
   set(d, { failedReason: reason });
@@ -146,7 +149,11 @@ function onConfirmed(d: Draft, s: Extract<Signal, { type: 'owner_confirmed' }>):
   const recorded = confirmedBy ? { ...action, confirmedBy } : action;
   set(d, { approvals: [...d.e.approvals, recorded], step: describeApproval(action) });
   const [placeId] = action.placeIds;
-  if (action.verb === 'call' || action.verb === 'book') {
+  const kept = action.verb === 'book' ? standingBooking(d, placeId) : undefined;
+  if (kept) {
+    const { reason: _stands, ...o } = d.e.outcome ?? { placeId };
+    booked(d, kept, { ...o, status: 'booked' });
+  } else if (action.verb === 'call' || action.verb === 'book') {
     for (const id of action.placeIds) dial(d, id, action);
   } else if (action.verb === 'text') {
     if (!outward(d, { kind: 'text', placeId, approval: action }, `text:${placeId}`)) return;
@@ -174,6 +181,10 @@ function onDeclined(d: Draft, questionId: string): string | void {
   const { verb, placeIds } = q.action;
   if (verb === 'schedule' || verb === 'release') return note(d, `owner said no to ${verb}`);
   if (verb === 'next') return handOver(d, placeIds[0], q.reason ?? 'the owner takes it from here');
+  const o = d.e.outcome;
+  if (verb === 'book' && o?.reason === STANDS && placeIds.includes(o.placeId)) {
+    bookingStands(d, o.placeId);
+  }
   for (const id of placeIds) setCandidate(d, id, { status: 'declined' });
   settle(d);
 }
@@ -197,6 +208,50 @@ function lateBooking(d: Draft, c: Candidate, o: Omit<Outcome, 'status'>): void {
   const notice = { kind: 'notify_owner', about: 'late_booking', placeId, phone } as const;
   emit(d, { ...notice, ...slot }, `notify:late_booking:${placeId}`);
   ask(d, approval('release', c.placeId), `${c.name} booked anyway: release it?`);
+}
+
+/** A place that booked on a call the owner OK'd only to ask: an offer the owner keeps or not. */
+function bookedOnAsk(d: Draft, c: Candidate, o: Omit<Outcome, 'status'>): void {
+  note(d, `${c.placeId} booked on an ask-only call: the owner decides`);
+  setCandidate(d, c.placeId, { status: 'offered' });
+  set(d, { outcome: { ...o, status: 'offered', reason: STANDS } });
+  const slot = {
+    ...(o.when ? { when: o.when } : {}),
+    ...(o.confirmation ? { confirmation: o.confirmation } : {}),
+  };
+  const { placeId, phone } = c;
+  const notice = { kind: 'notify_owner', about: 'late_booking', placeId, phone } as const;
+  emit(d, { ...notice, ...slot }, `notify:late_booking:${placeId}`);
+  ask(d, approval('book', placeId), `${c.name} booked it anyway: keep it, or cancel it yourself?`);
+}
+
+/** The place's own booking, kept as it stands: it has proof and fits the window, so no call back. */
+function standingBooking(d: Draft, placeId: string): Candidate | undefined {
+  const o = d.e.outcome;
+  if (o?.reason !== STANDS || o.placeId !== placeId) return undefined;
+  const proven = Boolean(o.confirmation) || o.readBack === true;
+  if (!proven || !inWindow(o.when, d.e.constraints.window)) return undefined;
+  return cand(d.e, placeId);
+}
+
+/**
+ * The owner won't keep a booking the place says it made. Nothing can cancel it
+ * yet (release_hold is refused), so the owner is told it stands, with the
+ * place's number and code, before the next place is even asked about.
+ */
+function bookingStands(d: Draft, placeId: string): void {
+  const c = cand(d.e, placeId);
+  const o = d.e.outcome;
+  const slot = {
+    ...(o?.when ? { when: o.when } : {}),
+    ...(o?.confirmation ? { confirmation: o.confirmation } : {}),
+  };
+  const notice = { kind: 'notify_owner', about: 'booking_stands', placeId } as const;
+  emit(
+    d,
+    { ...notice, ...slot, ...(c ? { phone: c.phone } : {}) },
+    `notify:booking_stands:${placeId}`
+  );
 }
 
 /** A call that ended without a booking: next place, or try again inside the caps. */
@@ -230,11 +285,13 @@ function onOutcome(d: Draft, s: CallOutcome): string | void {
     set(d, { outcome: { ...base, status: 'needs_owner', reason: CARD } });
     return ask(d, approval('next', s.placeId), CARD);
   }
+  if (real && c.approval?.verb !== 'book') return bookedOnAsk(d, c, base);
   if (real) return booked(d, c, { ...base, status: 'booked' });
   if (s.status === 'booked' || s.status === 'offered') {
     if (s.status === 'booked') note(d, 'booked without proof or outside the window: an offer');
     setCandidate(d, s.placeId, { status: 'offered' });
-    set(d, { outcome: { ...base, status: 'offered' } });
+    const stands = s.status === 'booked' ? { reason: STANDS } : {};
+    set(d, { outcome: { ...base, status: 'offered', ...stands } });
     return ask(d, approval('book', s.placeId));
   }
   set(d, { outcome: { ...base, status: s.status } });

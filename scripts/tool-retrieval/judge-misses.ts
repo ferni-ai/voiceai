@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import type { IntentManual } from '../../src/tools/retrieval/tool-retriever.js';
+import { labelGenAIClient } from '../lib/gemini-billing-labels.mjs';
 
 const [name, set, kArg, limitArg] = process.argv.slice(2);
 const k = Number(kArg);
@@ -73,11 +74,13 @@ const misses = rows
   .map((r) => ({ r, got: top(r.i) }))
   .filter(({ r, got }) => !got.includes(r.tool));
 const sample = misses.slice(0, Number(limitArg ?? misses.length));
-const ai = new GoogleGenAI({
-  vertexai: true,
-  project: process.env.VERTEX_PROJECT?.trim() || 'johnb-2025',
-  location: 'global',
-});
+const ai = labelGenAIClient(
+  new GoogleGenAI({
+    vertexai: true,
+    project: process.env.VERTEX_PROJECT?.trim() || 'johnb-2025',
+    location: 'global',
+  })
+);
 
 async function judge(query: string, gold: string, got: string[]): Promise<boolean> {
   const prompt = `A user said to a voice assistant: "${query}"
