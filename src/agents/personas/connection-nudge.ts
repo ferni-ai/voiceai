@@ -13,9 +13,10 @@
  * more, this is one call in CALLS_PER_NUDGE (by call count, so at most about
  * weekly for a daily caller), the call was not heavy (happy-exits.ts decides),
  * and the caller named someone in their life ("my sister", "my friend") in a
- * plainly warm sentence: good news by person-valence.ts toneOf, or a shared
- * moment (laughed, coffee, a video), with nothing of missing, grief, worry or
- * "not" in it. A sentence with no tone never counts: "I miss my mom" or "lit a
+ * plainly warm sentence: good news by person-valence.ts toneOf, or a happy moment
+ * they shared just now ("with my sister", "my sister and I", "my sister sent
+ * me": laughed, coffee, a video), with nothing of missing, grief, worry,
+ * remembering or "not" in it. A memory ("my mom's recipe") never counts. A sentence with no tone never counts: "I miss my mom" or "lit a
  * candle for my brother" may be about someone who died. Exes ("my ex wife"),
  * former and late people are never matched, and a person named in any hard
  * sentence on the call is never suggested. The person is named the caller's
@@ -58,24 +59,41 @@ const WARM =
   /\b(?:laugh(?:ed|ing|s)?|funn(?:y|ier|iest)|hilarious|coffee|lunch|dinner|brunch|video|photos?|hike|hiked|game|movie|fun|great time|good time)\b/i;
 /** Missing, loss, worry or trouble that toneOf can't see: never warm. */
 const NOT_WARM =
-  /\b(?:miss(?:ed|es|ing)?|cemetery|grave|candle|ashes|anniversary|drinking|drunk|confused|dementia|fight|fought|argu(?:e|ed|ing|ment)|angry|mad|upset|ignor(?:e|es|ed|ing)|blocked|estranged|divorc(?:e|ed|ing)|sad|alone|lonely|not|never|no longer)\b|n['’]t\b/i;
+  /\b(?:miss(?:ed|es|ing)?|cemetery|grave|candle|ashes|anniversary|drinking|drunk|confused|dementia|fight|fought|argu(?:e|ed|ing|ment)|angry|mad|upset|ignor(?:e|es|ed|ing)|blocked|estranged|divorc(?:e|ed|ing)|sad|alone|lonely|not|never|no longer|remember(?:ed|ing|s)?|memor(?:y|ies)|old (?:photos?|pictures?|videos?)|used to|would have|recipe|back then|without|gone|wish|last|wake|cried|crying|tears|favou?rite|thinking (?:of|about))\b|n['’]t\b/i;
 
 /**
- * The person to suggest, in the caller's words ("my sister"), from the latest
- * caller sentence that names one with nothing hard, uncertain or sad in it.
+ * They were there, now: "with my sister", "my sister and I", "my sister sent me".
+ * Without this, a neutral mention may be a memory ("my mom's favorite song").
+ */
+const WITH_BEFORE = /\bwith\s+$/i;
+const ACTS_AFTER =
+  /^\s+(?:and I|and me|sent|called|texted|messaged|visited|came over|stopped by|dropped by|took me|showed me|told me|surprised me|invited me|facetimed)\b/i;
+
+function present(sentence: string, m: RegExpMatchArray): boolean {
+  const at = m.index ?? 0;
+  return (
+    WITH_BEFORE.test(sentence.slice(0, at)) || ACTS_AFTER.test(sentence.slice(at + m[0].length))
+  );
+}
+
+/**
+ * The person to suggest, in the caller's words ("my sister"): the latest one
+ * named with good news, or there with them in a happy moment, in a sentence
+ * with nothing hard, sad or remembered in it, and never named in a hard one.
  */
 function warmlyMentioned(callerTurns: readonly string[]): string | undefined {
   let found: string | undefined;
   const hard = new Set<string>();
   for (const turn of callerTurns) {
     for (const sentence of turn.split(/[.!?]+/)) {
-      const people = [...sentence.matchAll(MY_PERSON)].map((m) => m[1].toLowerCase());
-      if (people.length === 0) continue;
+      const matches = [...sentence.matchAll(MY_PERSON)];
+      if (matches.length === 0) continue;
       const tone = toneOf(sentence);
-      const warm =
-        !NOT_WARM.test(sentence) && (tone === 'good' || (tone === null && WARM.test(sentence)));
-      for (const who of people) {
-        if (warm) found = who;
+      const okay = !NOT_WARM.test(sentence);
+      for (const m of matches) {
+        const who = m[1].toLowerCase();
+        const moment = tone === null && WARM.test(sentence) && present(sentence, m);
+        if (okay && (tone === 'good' || moment)) found = who;
         else hard.add(who);
       }
     }

@@ -75,9 +75,27 @@ describe('connection nudge (CONNECTION_NUDGE)', () => {
     'My brother has been drinking again.',
     'My grandma has been really confused lately.',
     'My ex wife called about the kids.',
+    // Second round: remembering can be about someone who died.
+    'Looked at old photos of my mom today.',
+    "I laughed remembering my grandpa's old jokes.",
+    "Made my mom's soup recipe for dinner.",
+    // Memories with no memory word: the person isn't there with them now.
+    "Wore my brother's jacket to the game.",
+    "Cooked my grandma's dish for dinner.",
+    "Went through my mom's things, found a funny photo.",
+    'Had dinner at the place my dad loved.',
+    'My grandpa taught me this game.',
+    "Played my grandma's favorite song at dinner.",
+    'Dinner felt quiet without my dad.',
+    'I wish my dad could see my new job.',
   ])('never nudges after grief, estrangement, worry or an ex: %s', (said) => {
     expect(line([said])).toBe('');
     expect(happyExitFor(input([said, 'Okay, talk to you later, bye.']), ON).fired).toBe('simple');
+  });
+
+  it('counts a happy moment only when the person was there with them', () => {
+    expect(line(['Had coffee with my best friend.'])).toMatch(/reach your best friend soon/);
+    expect(line(['My mom and I laughed all through lunch.'])).toMatch(/reach your mom soon/);
   });
 
   it('needs a plainly warm sentence: a neutral mention is not enough', () => {
