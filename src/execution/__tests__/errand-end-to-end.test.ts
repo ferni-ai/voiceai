@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The gate reads the owner's account through live-safety.ts; its sources are faked, its rules real.
 const owner = vi.hoisted(() => ({ crisis: false, users: new Set<string>(['user_1']) }));
-vi.mock('../../services/human-transfer/crisis-signals.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/human-transfer/crisis-signals.js')>()),
-  hadCrisisWithin: vi.fn(async () => owner.crisis),
+vi.mock('../../services/safety/recent-crisis.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/safety/recent-crisis.js')>()),
+  readRecentCrisis: vi.fn(async () =>
+    owner.crisis ? { state: 'crisis', crises: [] } : { state: 'none' }
+  ),
 }));
 vi.mock('../../utils/minor-care-background-hold.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../utils/minor-care-background-hold.js')>()),
