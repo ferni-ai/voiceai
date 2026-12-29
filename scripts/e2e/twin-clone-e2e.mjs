@@ -182,12 +182,20 @@ try {
     userName: displayName,
   });
   // A simulated clone means the host has no Cartesia key: the run proved nothing about cloning
-  const realClone = cloned.status === 200 && cloned.json?.isSimulated === false;
+  // Off production a Cartesia error answers 200 with a voice_fallback_ placeholder, and a
+  // missing key with voice_sim_: neither is a clone
+  const voiceId = String(cloned.json?.voice?.voiceId ?? cloned.json?.voiceId ?? '');
+  const realClone =
+    cloned.status === 200 &&
+    cloned.json?.isSimulated === false &&
+    voiceId !== '' &&
+    !/^voice_(fallback|sim)_/.test(voiceId);
   note('voice cloned', realClone, {
     status: cloned.status,
     error: cloned.json?.error,
     isSimulated: cloned.json?.isSimulated,
-    hasVoiceId: Boolean(cloned.json?.voice?.voiceId ?? cloned.json?.voiceId),
+    // Printed so a clone left behind by a failed erase can be removed at Cartesia by hand
+    voiceId,
   });
   if (!realClone) throw new Error('clone failed or simulated');
 
@@ -197,10 +205,16 @@ try {
   const preview = await api('POST', `/api/custom-agents/${agentId}/voice/preview`, {
     text: 'Hello, it is good to hear from you.',
   });
-  note('voice preview', preview.status === 200 && Boolean(preview.json?.audioUrl), {
-    status: preview.status,
-    error: preview.json?.error,
-  });
+  const audioUrl = String(preview.json?.audioUrl ?? '');
+  // preview:// is the fallback when Cartesia didn't speak
+  note(
+    'voice preview',
+    preview.status === 200 && audioUrl !== '' && !audioUrl.startsWith('preview://'),
+    {
+      status: preview.status,
+      error: preview.json?.error,
+    }
+  );
 
   const reuse = await api('POST', `/api/custom-agents/${agentId}/voice/clone`, {
     uploadId,
@@ -226,9 +240,11 @@ try {
     if (idToken) {
       // Erases bogle_users/{uid} and its voice_consents (statement, transcript), then the sign-in
       const erased = await api('DELETE', '/api/account', { confirmation: 'DELETE_MY_ACCOUNT' });
-      note('account records erased', erased.status < 300, {
+      const failures = erased.json?.details?.failures ?? [];
+      note('account records erased', erased.status < 300 && failures.length === 0, {
         status: erased.status,
         error: erased.json?.error,
+        failures,
       });
     }
     try {
