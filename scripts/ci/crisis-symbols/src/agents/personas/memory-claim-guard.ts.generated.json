@@ -1,0 +1,5 @@
+{
+  "exported": ["withMemoryClaimGuard"],
+  "screened": ["withMemoryClaimGuard"],
+  "previouslyScreened": ["withMemoryClaimGuard"]
+}

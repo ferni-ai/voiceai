@@ -29,8 +29,9 @@ export interface ActionFacts {
   /** retryMissedCall only (consent-action.ts isRetry): its read-back. Its own time ("tomorrow
    * around 10 AM"), errand and "try … again" never make Ferni's re-reading of it "another time". */
   own?: string;
-  /** CALL_READBACK_ERRAND_TIMES: the stored read-back, errand included. A time or number it
-   * says ("tell her I land at 2:40") is the call's own, not another one (prod 12-28, #6425). */
+  /** CALL_READBACK_ERRAND_TIMES: the stored read-back, errand included. A clock time it says
+   * ("tell her I land at 2:40") is the call's own when Ferni repeats it in a statement, never in
+   * the question and never a phone number or other digits (prod 12-28, #6425). */
   errand?: string;
 }
 /** CALL_READBACK_ERRAND_TIMES (#6425): the read-back's own digit runs never veto it (ActionFacts.errand). */
@@ -84,6 +85,23 @@ export function digitRuns(text: string): string[] {
 }
 
 const sentences = (text: string): string[] => text.split(/(?<=[.!?])\s+/);
+/** Clock times only ("2:40", "9.30", "3 pm"): a bare "240" or "extension 12" is not one. */
+const CLOCK = /\b\d{1,2}[:.]\d{2}\b|\b\d{1,2}\s*(?:a\.?m|p\.?m)\b\.?/gi;
+const clockRuns = (text: string): Set<string> =>
+  new Set((text.match(CLOCK) ?? []).flatMap(digitRuns));
+/** Ferni's turn without the errand's own clock times, where a statement repeats them; a
+ * question keeps them ("Should I call at 2:40?" asks to wait, so it still vetoes). */
+function withoutErrandClocks(text: string, errand: string | undefined): string {
+  const times = errand ? clockRuns(errand) : new Set<string>();
+  if (times.size === 0) return text;
+  return sentences(text)
+    .map((s) =>
+      s.trim().endsWith('?')
+        ? s
+        : s.replace(CLOCK, (t) => (digitRuns(t).every((r) => times.has(r)) ? ' ' : t))
+    )
+    .join(' ');
+}
 const questions = (text: string): string[] =>
   sentences(text).flatMap((s) => (s.trim().endsWith('?') ? [words(s).join(' ')] : []));
 /** "mom", "your mom's" ("moms") when the action reaches Dad. */
@@ -130,7 +148,7 @@ export function vetoed(text: string, facts: ActionFacts): boolean {
   const odd = (w: string): boolean =>
     !own.has(w) && (ELSEWHERE.has(w) || wrong.has(w) || someoneElse(w, facts.target));
   // A retry's "10 AM" is its own time, not a number: only digit runs its read-back said pass.
-  const ownRuns = [facts.own, facts.errand].flatMap((t) => (t ? digitRuns(t) : []));
+  const ownRuns = facts.own ? digitRuns(facts.own) : [];
   const asksGo = (q: string): boolean =>
     CHANNEL_WORDS[facts.channel].test(q) || TAG.test(q) || (!!facts.own && RETRY_WORDS.test(q));
   return (
@@ -138,7 +156,7 @@ export function vetoed(text: string, facts: ActionFacts): boolean {
     /\bhold off\b/.test(line) ||
     OTHER_NUMBER.test(line) ||
     OTHER_CHANNEL[facts.channel].test(line) ||
-    digitRuns(text).some(
+    digitRuns(withoutErrandClocks(text, facts.errand)).some(
       (r) => !ownRuns.includes(r) && (r.length < 4 || !facts.digits.endsWith(r))
     ) ||
     namesSomeoneElse(text, facts) ||

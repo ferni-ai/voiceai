@@ -270,7 +270,7 @@ describe('a crisis text survives every write after the screen', () => {
     screenRejects.on = true;
     const { status, sent } = await text('call me');
     expect(status).toBe(200);
-    expect(sent).toContain('Calling you now.');
+    expect(sent).toContain('Want me to call you now?');
     const failed = lines.filter((l) => String(l.message).includes('step failed'));
     expect(failed[0]?.fields).toEqual({ step: 'screen', crisis: false, errorClass: 'Error' });
   });
@@ -303,7 +303,7 @@ describe('SMS_REPLY never lowers a crisis text at the real route', () => {
     expect(on.sent).toContain('please call or text 988');
     expect(on.sent).toContain('call 911');
     expect(smsModel).not.toHaveBeenCalled();
-  });
+  }, 20_000); // the first SMS_REPLY text loads its reply path (about 4 s here, more on a busy runner)
 
   // The router's call answer comes before SMS_REPLY, so it never sees a "call me" text.
   it('SMS_REPLY off then on: a "call me" crisis text keeps its call and the same 988 answer, no model reply', async () => {
@@ -373,13 +373,17 @@ describe('SMS_CRISIS_TIMEOUT_CHECKIN never lowers a text at the real route (#422
     expect(on.sent).toContain('please call or text 988');
   });
 
-  it('the read failed, a "call me" with safety words: off, an ordinary call; on, a crisis call', async () => {
-    // call-hours-paths.test.ts: an ordinary call waits for calling hours, a crisis call rings now.
+  it('the read failed, a "call me" with safety words: off, asked first; on, a crisis call now', async () => {
+    // Off it is an ordinary "call me", which asks before it rings (sms-call-offer.ts, #6418). On,
+    // the failed read is a crisis: the call rings now, as a crisis call calling hours never hold.
     classifierFails.on = true;
-    await answer(`${PILLS}, call me`, 'off');
-    await answer(`${PILLS}, call me`, 'on');
-    const asked = adapter.call.mock.calls.map(([req]) => (req as { crisis?: boolean }).crisis);
-    expect(asked).toEqual([undefined, true]);
+    const off = await answer(`${PILLS}, call me`, 'off');
+    expect(adapter.call).not.toHaveBeenCalled();
+    expect(off.sent).toMatch(/call you/i);
+    const on = await answer(`${PILLS}, call me`, 'on');
+    expect(adapter.call).toHaveBeenCalledTimes(1);
+    expect(adapter.call.mock.calls[0]?.[0]).toMatchObject({ crisis: true });
+    expect(on.sent).toContain('please call or text 988');
   });
 });
 
@@ -404,6 +408,8 @@ describe('a "call me" crisis text keeps its call and says so in one text', () =>
 
   it('a non-crisis "call me" is an ordinary call, which calling hours still hold', async () => {
     await text('call me');
+    expect(adapter.call).not.toHaveBeenCalled(); // asked first (sms-call-offer.ts)
+    await text('yes');
     expect(adapter.call).toHaveBeenCalledTimes(1);
     expect(adapter.call.mock.calls[0]?.[0]).not.toHaveProperty('crisis');
   });
@@ -433,8 +439,9 @@ describe('a "call me" crisis text keeps its call and says so in one text', () =>
     expect(Object.keys(screen)).not.toContain('SMS_CRISIS_CALL_LATER_REPLY');
   });
 
-  it('a non-crisis "call me" text keeps the plain "Calling you now." reply', async () => {
-    const { sent } = await text('call me');
+  it('a YES to "Want me to call you now?" gets the plain "Calling you now." reply', async () => {
+    expect((await text('call me')).sent).toContain('Want me to call you now?');
+    const { sent } = await text('yes');
     expect(sent).toContain('Calling you now.');
     expect(sent).not.toContain('988');
   });

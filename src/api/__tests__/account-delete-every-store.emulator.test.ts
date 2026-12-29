@@ -102,6 +102,7 @@ const MUST_ERASE = [
   'oura_tokens/{uid}',
   'apple_calendar_tokens/{uid}',
   'developer_oauth_tokens[userId]',
+  'email_reply_tokens[userId]', // private reply addresses (outreach/email-reply)
   'feature_checkins[userId]',
   'daily_outreach_locks[userId]', // the daily run's send claims (daily-send-claim.ts)
   'context_injection_outcomes[injection.userId]',

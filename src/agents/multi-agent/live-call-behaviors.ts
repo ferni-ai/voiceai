@@ -57,7 +57,7 @@ import {
   installUnfinishedTurnHold,
   reportUnfinishedTurnHolds,
 } from './unfinished-turn.js';
-import { noteTurnTiming } from '../../speech/output-control/turn-timing.js';
+import { clipHeard } from './clip-heard.js';
 import { endpointingDelays } from '../shared/turn-patience.js';
 import {
   holdsStandDown,
@@ -414,11 +414,8 @@ export async function startTurnSounds(input: TurnSoundsInput) {
     cleanupFunctions.push(() => clearReplyActivity(sessionId));
     cleanupFunctions.push(() => forgetLaughs(sessionId));
     const earlyWaitMs = earlyOpeningWaitMs();
-    // A clip heard before the reply ("Mm"): the TURN_RECEIPT's firstAnyAudioMs counts it.
-    const heard = (played: boolean): boolean => {
-      if (played) noteTurnTiming(sessionId, 'openerAudio', clips.wireDelayMs());
-      return played;
-    };
+    // A clip heard before the reply ("Mm", "Sure."): the TURN_RECEIPT counts it (clip-heard.ts).
+    const heard = clipHeard(sessionId, () => clips.wireDelayMs());
     if (turnOpeningSoundEnabled()) {
       cleanupFunctions.push(
         attachTurnOpeningSound(
@@ -468,7 +465,10 @@ export async function startTurnSounds(input: TurnSoundsInput) {
     // TOOL_ACK_CLIP: "Let me look." in the persona's voice as a tool starts (tool-ack-clip.ts).
     if (flagOn('TOOL_ACK_CLIP')) {
       const { attachToolAckClipToCall } = await import('../integrations/tool-ack-clip-wiring.js');
-      const ackClips = { ...clips, playClip: (text: string) => heard(clips.toolAckClip(text)) };
+      const ackClips = {
+        ...clips,
+        playClip: (text: string) => heard(clips.toolAckClip(text), 'ackClip'),
+      };
       cleanupFunctions.push(attachToolAckClipToCall(session, sessionId, ackClips, input.personaId));
     }
     // Bind Rust breath-valley backchannels directly to the live reaction clip player
