@@ -67,12 +67,19 @@ export async function answerReply(
   if (lastCrisisAt && now.getTime() - lastCrisisAt.getTime() < CRISIS_QUIET_MS) {
     return { text: answerText(SMS_AFTER_CRISIS_REPLY, { lifeline: true, held }) ?? '' };
   }
-  const [identity, recalled] = await Promise.all([
+  const [identity, shown, recalled] = await Promise.all([
     reads.identity(email.personaId),
+    reads.remembered(userId, earlier),
     held ? { note: null } : reads.recall(userId, text),
   ]);
-  const parts = { identity, held, recall: recalled.note, earlier, message: text, guidanceNote };
-  const { system, contents } = emailPrompt(parts);
+  const seen = { recall: recalled.note, earlier: shown };
+  const { system, contents } = emailPrompt({
+    identity,
+    held,
+    ...seen,
+    message: text,
+    guidanceNote,
+  });
   const written = await reads.generate(system, contents, AbortSignal.timeout(MODEL_MS));
   const answer = answerText(written || (lifeline ? SMS_AFTER_CRISIS_REPLY : ''), {
     lifeline,

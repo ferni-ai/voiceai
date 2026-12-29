@@ -4,6 +4,7 @@
  *
  * @module services/outreach/sms-reply/sms-reply-reads
  */
+import type { TypedTurn } from '../../../agents/personas/crisis-gate-text.js';
 import { firestoreRecallStore } from '../../../agents/multi-agent/recall-firestore-store.js';
 import * as memory from '../../../memory/index.js';
 import { getFirestoreDb } from '../../../utils/firestore-utils.js';
@@ -19,6 +20,8 @@ export interface SmsReplyReads {
   lastCrisisAt: (userId: string, now: Date) => Promise<Date | undefined>;
   /** The recall note for this text, and how many facts it holds. */
   recall: (userId: string, text: string) => Promise<{ note: string | null; count: number }>;
+  /** The earlier messages, less any about a topic they asked Ferni to forget. */
+  remembered: (userId: string, earlier: readonly TypedTurn[]) => Promise<TypedTurn[]>;
   identity: (persona: string) => Promise<string | null>;
   generate: (system: string, contents: string, signal: AbortSignal) => Promise<string>;
   /** SMS_RATE_LIMIT_FIRESTORE: reserve a reply slot. Only asked before an ordinary model reply. */
@@ -79,6 +82,12 @@ export const defaultSmsReplyReads: SmsReplyReads = {
   },
   lastCrisisAt,
   recall,
+  remembered: async (userId, earlier) =>
+    memory.remembered(
+      [...earlier],
+      await memory.forgottenPassageCheck(userId, 'sms-reply'),
+      (t) => t.text
+    ),
   identity: async (persona) => {
     const prompts = await import('../../../agents/personas/prompt-loader.js'); // loads the voice stack
     return prompts.loadCoreIdentityPrompt(persona).catch(() => null);

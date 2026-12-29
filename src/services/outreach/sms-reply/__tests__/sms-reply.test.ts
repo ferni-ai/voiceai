@@ -63,6 +63,7 @@ function fakeReads(over: Partial<SmsReplyReads> = {}): typeof reads {
     refusal: vi.fn(async () => null),
     lastCrisisAt: vi.fn(async () => undefined),
     recall: vi.fn(async () => ({ note: '[WHAT YOU REMEMBER] Biscuit is their dog', count: 1 })),
+    remembered: vi.fn(async (_u: string, earlier: readonly unknown[]) => [...earlier]),
     identity: vi.fn(async () => 'You are Ferni.'),
     generate: vi.fn(async () => MODEL_SAYS),
     reserveReply: vi.fn(async () => true),
