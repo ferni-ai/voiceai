@@ -192,6 +192,10 @@ export function cohortFlagValues(flag: string): readonly string[] {
   return MODES[flag as CohortFlag] ?? ON_OFF;
 }
 
+/** LATENCY_ARM_FLAGS may set what a cohort may: a COHORT_FLAGS name and one of its values. */
+const armAccepts = (flag: string, value: string): boolean =>
+  ALLOWED.has(flag) && cohortFlagValues(flag).includes(value);
+
 /** Flags set on whose prerequisites are not: "RECALL_EPISODES needs SEMANTIC_RECALL". */
 export function missingPrerequisites(flags: Record<string, string | undefined>): string[] {
   const out: string[] = [];
@@ -355,7 +359,7 @@ export async function applyCallerFlags(
     return [];
   }
   const apply = (flags: Record<string, string>): string[] =>
-    applyFlags(withLatencyArm(opts.sessionId, flags, env), env);
+    applyFlags(withLatencyArm(opts.sessionId, flags, env, armAccepts), env);
   // The previous caller's flags go back to the agent's own even if this caller has none.
   if (!cohorts || !isMemberIdentity(userId)) return apply({});
   let timer: ReturnType<typeof setTimeout> | undefined;
