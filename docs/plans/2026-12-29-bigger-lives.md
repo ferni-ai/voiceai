@@ -25,12 +25,12 @@ breakthrough moves (issue #6387). Every behaviour ships behind its own flag, off
 
 | Moves | Lane (project thread) | What |
 | --- | --- | --- |
-| 1, 3, 7, 10, 63, 64, 65 | Bigger lives (this plan's lane) | Connection nudges, small-network pacing, success that isn't minutes, engagement hygiene, a dependence monitor, care with deep disclosure |
+| 1, 3, 7, 10, 63, 64, 65, 100 | Bigger lives (this plan's lane) | Connection nudges, small-network pacing, success that isn't minutes, engagement hygiene, a dependence monitor, care with deep disclosure, one north star (human contacts, kept commitments and wellbeing in place of minutes) |
 | 2, 55 | Teammates truly distinct | Move 2 is already built as `FERNI_ASKS_HELP` (off); measure it before anything new |
-| 5, 11 to 17, 28 to 30 | Coaching substance (new lane) | Rehearsal, earned disclosure, substance over warmth, calibrated challenge, regulation strategies, holding ambiguity, good news (`good-news-bigger.ts` exists), deep questions when invited, behavioural activation, self-compassion, two exercises |
+| 5, 11 to 17, 28 to 30, 48 | Coaching substance (new lane) | Rehearsal, earned disclosure, substance over warmth, calibrated challenge, regulation strategies, holding ambiguity, good news (`good-news-bigger.ts` exists), deep questions when invited, behavioural activation, self-compassion, two exercises, coaching from health data shared with consent |
 | 21 to 27, 41, 43, 80, 81 | Proactive calls and follow-through | Missed-day rescue, 30-minute nudge, honest norms, nudge-type learning, fresh starts, bundling, mindset vs behaviour, life brief, event-triggered help, care-call cadence, family view |
 | 31 to 40 | Deeper understanding of each person | Compact person card, implicit-preference scoring, a trained person reader, learned memory research, reasons, pacing, receptivity, own-voice baseline, language-change research, the letter |
-| 42, 44 to 47, 49, 50 | Errands end to end | Compare-and-recommend calls, approved bookings, life admin, read-only money, a data agent, injection-proof agency |
+| 42, 44, 46, 47, 49, 50 | Errands end to end | Compare-and-recommend calls, approved bookings, life admin, read-only money, a data agent, injection-proof agency |
 | 6, 45 | Texting, email and vision | Drafts the person sends; research delivered by text |
 | 51, 52, 57 to 59 | Reply latency | Learned turn-taking, timing from consented calls, repair on low confidence, phone-line audio, gap distributions |
 | 53, 54, 56, 60 | Voice and avatar presence | Newer TTS expression tags under the speech-markup rules, name pronunciation, others-present privacy, a quiet late-night voice |
