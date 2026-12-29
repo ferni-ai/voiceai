@@ -30,29 +30,29 @@ the Gmail API sends it from a ferni.ai mailbox. Tracking issue: #1848.
   - Gmail's "Retry after <time>" for the mail-sending limit: it holds every send
     until that time.
 
-| Env var | Default | Meaning |
-|---|---|---|
-| `EMAIL_PROVIDER` | `sendgrid` | `gmail` switches to the Workspace |
-| `EMAIL_FROM` | `admin@ferni.ai` | From address: the mailbox, or a send-as alias of it. Read only through `configuredEmailFrom` (`src/config/house-facts.ts`); with `HOUSE_FACTS=on` it is also the email sender Ferni names when asked, so set it on the voice agent too. |
-| `EMAIL_FROM_NAME` | `Ferni` | From display name |
-| `EMAIL_MAILBOX` | `EMAIL_FROM` | The Workspace **user** to impersonate (JWT `sub`). Set it when `EMAIL_FROM` is an alias. |
-| `EMAIL_MAILER_SA` | `ferni-mailer@johnb-2025.iam.gserviceaccount.com` | The delegated service account |
-| `EMAIL_DAILY_LIMIT` | `1800` | Sends per UTC day per instance |
+| Env var             | Default                                           | Meaning                                                                                                                                                                                                                                 |
+| ------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EMAIL_PROVIDER`    | `sendgrid`                                        | `gmail` switches to the Workspace                                                                                                                                                                                                       |
+| `EMAIL_FROM`        | `admin@ferni.ai`                                  | From address: the mailbox, or a send-as alias of it. Read only through `configuredEmailFrom` (`src/config/house-facts.ts`); with `HOUSE_FACTS=on` it is also the email sender Ferni names when asked, so set it on the voice agent too. |
+| `EMAIL_FROM_NAME`   | `Ferni`                                           | From display name                                                                                                                                                                                                                       |
+| `EMAIL_MAILBOX`     | `EMAIL_FROM`                                      | The Workspace **user** to impersonate (JWT `sub`). Set it when `EMAIL_FROM` is an alias.                                                                                                                                                |
+| `EMAIL_MAILER_SA`   | `ferni-mailer@johnb-2025.iam.gserviceaccount.com` | The delegated service account                                                                                                                                                                                                           |
+| `EMAIL_DAILY_LIMIT` | `1800`                                            | Sends per UTC day per instance                                                                                                                                                                                                          |
 
 ## State on 2026-10-18 (checked, not assumed)
 
-| Thing | State |
-|---|---|
-| `gmail.googleapis.com`, `iamcredentials.googleapis.com` on johnb-2025 | already enabled |
-| `ferni-mailer@johnb-2025` | created 2026-10-18, no user-managed keys; Token Creator granted to `john-bogle-ui@`; Workspace delegation for gmail.send only |
-| Cloud Run `john-bogle-ui` runtime SA | `john-bogle-ui@johnb-2025.iam.gserviceaccount.com` |
-| MX `ferni.ai` | Google (`aspmx.l.google.com` + alts): Workspace receives mail |
-| SPF `ferni.ai` | `v=spf1 include:_spf.google.com include:sendgrid.net ~all` (Google added 2026-10-18) |
-| DKIM `google._domainkey.ferni.ai` | 2048-bit key published 2026-10-18; Admin console shows DKIM signing on |
-| DMARC `_dmarc.ferni.ai` | `v=DMARC1; p=none;` (monitor only, no reports) |
-| SendGrid DKIM `s1._domainkey` | CNAME to sendgrid.net (remove after cutover) |
-| DNS host | `ns-cloud-d*.googledomains.com` (Google Domains, now Squarespace). Not in johnb-2025 Cloud DNS. |
-| Does `hello@ferni.ai` exist as a user or an alias? | **No.** The Workspace users are `admin@` and two personal accounts, so app email sends as `admin@ferni.ai`. |
+| Thing                                                                 | State                                                                                                                         |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `gmail.googleapis.com`, `iamcredentials.googleapis.com` on johnb-2025 | already enabled                                                                                                               |
+| `ferni-mailer@johnb-2025`                                             | created 2026-10-18, no user-managed keys; Token Creator granted to `john-bogle-ui@`; Workspace delegation for gmail.send only |
+| Cloud Run `john-bogle-ui` runtime SA                                  | `john-bogle-ui@johnb-2025.iam.gserviceaccount.com`                                                                            |
+| MX `ferni.ai`                                                         | Google (`aspmx.l.google.com` + alts): Workspace receives mail                                                                 |
+| SPF `ferni.ai`                                                        | `v=spf1 include:_spf.google.com include:sendgrid.net ~all` (Google added 2026-10-18)                                          |
+| DKIM `google._domainkey.ferni.ai`                                     | 2048-bit key published 2026-10-18; Admin console shows DKIM signing on                                                        |
+| DMARC `_dmarc.ferni.ai`                                               | `v=DMARC1; p=none;` (monitor only, no reports)                                                                                |
+| SendGrid DKIM `s1._domainkey`                                         | CNAME to sendgrid.net (remove after cutover)                                                                                  |
+| DNS host                                                              | `ns-cloud-d*.googledomains.com` (Google Domains, now Squarespace). Not in johnb-2025 Cloud DNS.                               |
+| Does `hello@ferni.ai` exist as a user or an alias?                    | **No.** The Workspace users are `admin@` and two personal accounts, so app email sends as `admin@ferni.ai`.                   |
 
 Look up records with a public resolver; the local one returned nothing:
 `dig @8.8.8.8 TXT ferni.ai +short`.
@@ -171,33 +171,43 @@ header.s=google`, `spf=pass smtp.mailfrom=admin@ferni.ai` and `dmarc=pass
 `gh workflow run deploy-production.yml --ref main -f service=ui-server`.
 Nothing else changes (and SendGrid only helps once its account is paid).
 
-## Later: replies to the sender
+## Replies to the sender
 
-Replies to `admin@` land in the Workspace inbox, and nothing reads them yet.
-There are two ways to get them to Ferni. Either way needs a second, separate
-delegation decision: a read scope (`gmail.readonly`, or `gmail.modify` to label
-mail as processed) for the mailer.
+The design is in `docs/plans/2026-12-19-two-way-email.md` (issue #6375): a
+mailbox used only for replies, read by a job every minute. The mailer's
+domain-wide delegation stays send-only, because a read grant there would open
+every ferni.ai mailbox. Instead the reply mailbox signs in once, read-only.
 
-1. **Polling (start here).** A Cloud Scheduler job every 5 minutes runs
-   `users.messages.list` (`in:inbox is:unread newer_than:2d`), then
-   `messages.get` for each hit, matches it, routes it, and labels it
-   `ferni/processed`. There's no new infrastructure, the latency is the poll
-   interval, and the quota cost is negligible at this volume.
-2. **Push.** `users.watch` on the mailbox sends to a Pub/Sub topic
-   (`gmail-api-push@system.gserviceaccount.com` needs Publisher on it). A push
-   subscription calls an authenticated Cloud Run endpoint, which runs
-   `users.history.list(startHistoryId)` and then fetches the messages. A watch
-   lapses after 7 days, so a daily job renews it. Use this when replies need to
-   arrive in seconds.
+**One-time setup** (a Workspace admin, about ten minutes):
 
-**Matching replies to people:**
+1. Create the mailbox, for example `replies@ferni.ai`, in the
+   [Admin console](https://admin.google.com/ac/users). It must be a user, not a
+   group or an alias, and nobody else's mail should arrive there.
+2. [Create a Cloud project](https://console.cloud.google.com/projectcreate) for
+   it under the ferni.ai organization, for example `ferni-reply-mailbox`. Don't
+   reuse `johnb-2025`: its consent screen is the public app's, where reading
+   mail needs a Google security review.
+3. In that project, turn on the
+   [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com).
+4. On the [Google Auth Platform](https://console.cloud.google.com/auth/overview)
+   page choose the **Internal** audience. Internal apps need no review, and
+   their sign-in doesn't lapse after seven days.
+5. Create a client of type **Desktop app** and download its JSON.
+6. Run the sign-in, open the address it prints, and sign in as the mailbox:
 
-- Send with a plus-addressed Reply-To, for example `hello+r_<token>@ferni.ai`.
-  It still delivers to the same mailbox. The token maps to the user and the
-  outreach.
-- Keep each sent message's `Message-ID` so `In-Reply-To` can thread a reply.
-- There is no reply handler yet. The old unsigned concierge `email-reply`
-  webhook was removed because anyone could forge a reply through it; a new one
-  must authenticate its caller (for example a Pub/Sub push OIDC token).
+   ```bash
+   npx tsx scripts/email/authorize-reply-mailbox.ts \
+     --client ~/Downloads/client_secret_XXXX.json --mailbox replies@ferni.ai
+   ```
 
-Treat reply text as untrusted input: it reaches a model.
+   It refuses any other account and saves the grant to Secret Manager in
+   `johnb-2025` as `EMAIL_REPLY_MAILBOX_CREDENTIALS`. Then delete the JSON.
+
+7. Let the UI server's service account read that one secret
+   (`roles/secretmanager.secretAccessor`).
+
+To cut access, remove the app under the mailbox's
+[third-party connections](https://myaccount.google.com/connections). A password
+change on the mailbox also ends it; run step 6 again.
+
+Reply text is untrusted input: it reaches a model.

@@ -353,7 +353,7 @@ describe('run-nightly.sh flag arm (stubbed)', () => {
     const weekly = await plan({});
     expect(weekly).toMatch(/PLAN a .*run\.sh dev timer /);
     expect(weekly).toMatch(/PLAN b .*run\.sh dev lookups /);
-    expect(weekly).toContain('JUDGE_MODEL=flash, JUDGE_THINKING=low');
+    expect(weekly).toContain('judge.mjs (JUDGE_K=2 JUDGE_MODEL=flash JUDGE_THINKING=low GCP_PROJECT=');
     const small = await plan({ NIGHTLY_RELEASE_BASE: base });
     expect(small).toMatch(/run\.sh dev sweep-crisis-real /);
     expect(small).not.toMatch(/run\.sh dev (timer|lookups) /);
@@ -382,6 +382,8 @@ describe('run-nightly.sh flag arm (stubbed)', () => {
     const tag = stdout.match(/ TAG=(\S+)/)?.[1];
     expect(stdout).toContain(`run.sh dev dilemma x${tag}s1 <armed caller: DELIBERATION=on>`);
     expect(stdout).not.toContain(`run.sh dev timer x${tag}s1`);
+    // The arm's calls get the ordinary calls' judge, or arm-report reads a judge change as the flag.
+    expect(stdout).toContain('judge.mjs (JUDGE_K=2 JUDGE_MODEL=flash JUDGE_THINKING=low) on the arm calls');
     const bad = (flags) => exited(run(sb, { NIGHTLY_DRY_RUN: '1', NIGHTLY_ARM_FLAGS: flags }));
     expect(await bad('deliberation')).toBe(2);
     expect(await bad('DELIBERATION=o*n')).toBe(2);

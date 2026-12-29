@@ -43,6 +43,7 @@ export {
   cancelErrand,
   openQuestion,
   questionWords,
+  signalErrand,
   startErrand,
   type OwnerAnswer,
   type SignalOutcome,

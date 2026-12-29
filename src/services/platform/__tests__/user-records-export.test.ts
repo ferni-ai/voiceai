@@ -733,3 +733,33 @@ describe('durable milestones (/api/milestones)', () => {
     expect(out['bogle_users/{uid}/milestones']).toEqual([{ id: 'week-together', ...milestone }]);
   });
 });
+
+describe('actions waiting on approval (pending_actions)', () => {
+  it('exports what was asked and where it stands, not the hash or the decision record', async () => {
+    const asked = {
+      kind: 'send_text',
+      payload: { to: 'Sam', text: 'Running ten minutes late' },
+      status: 'used',
+      createdAt: 1_765_000_000_000,
+      expiresAt: 1_765_000_300_000,
+    };
+    const out = await exportUserRecords(
+      'u-1',
+      undefined,
+      storedDb({
+        'pending_actions/pa-1': {
+          ...asked,
+          userId: 'u-1',
+          actionHash: 'sha256-of-kind-owner-payload',
+          moneyMoving: false,
+          deleteAt: '2026-12-18T00:00:00.000Z',
+          decision: { decision: 'approve', actionHash: 'same', decidedAt: 1, authTime: 2 },
+        },
+      })
+    );
+    expect(out.pending_actions).toEqual([{ id: 'pa-1', ...asked }]);
+    expect(JSON.stringify(out.pending_actions)).not.toMatch(
+      /actionHash|decision|authTime|moneyMoving|deleteAt/
+    );
+  });
+});

@@ -266,8 +266,11 @@ Every model reply passes through `personas/ferni-agent.ts` `llmNode`, then
 `withActionClaimCheck` (`personas/action-claim-guard.ts`), which runs, in order:
 the pause cap (`pause-request.ts`, `PAUSE_REQUEST_WAIT`, off by default: a reply to a
 "hold on, let me think" keeps its first sentence), the house facts guard (`house-facts.ts`,
-`HOUSE_FACTS`, off by default; on the model's own words), the action-claim check and the caller voice guard
-(`caller-voice-guard.ts`). Guards read
+`HOUSE_FACTS`, off by default; on the model's own words), the action-claim check, the caller voice guard
+(`caller-voice-guard.ts`) and the memory claim guard (`memory-claim-guard.ts`,
+`MEMORY_SPEECH_GROUNDED`, off by default: "you told me ..." or an answer about the caller's own
+life stands only when its names, places, numbers and dates are in the request, never in Ferni's
+own earlier replies; otherwise it becomes a question and the reply ends). Guards read
 the stream through `personas/reply-chunks.ts` (`contentOf`, `hasToolCall`); don't
 add another copy.
 

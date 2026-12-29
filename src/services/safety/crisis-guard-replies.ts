@@ -24,6 +24,10 @@ export const LATE_911_LINE = "And if you're in danger right now, call 911.";
 /** Whether a reply's sentence names a line to call. */
 export const namesCrisisLine = (text: string): boolean => /\b(?:911|988)\b/.test(text);
 
+/** Whether a sentence points to crisis help: a line to call, or a crisis line, hotline or emergency. */
+export const namesCrisisHelp = (text: string): boolean =>
+  namesCrisisLine(text) || /\b(?:crisis (?:text )?line|lifeline|hotline|emergency)\b/i.test(text);
+
 /** The 988 line in Spanish, in the Spanish crisis reply's words (the timeout check-in reuses it). */
 export const TALK_TO_988_ES =
   'Puedes llamar al 988 y oprimir 2 para hablar en español, o enviar un mensaje de texto con la palabra AYUDA al 988.';
