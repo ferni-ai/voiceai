@@ -18,6 +18,8 @@
 import { voice, type llm } from '@livekit/agents';
 
 import { flagOn } from '../../config/env-flag.js';
+import { resultState } from './action-claims.js';
+import { needsDial } from './call-claim-truth.js';
 
 export function directorSeesTools(env: Record<string, string | undefined> = process.env) {
   return flagOn('DIRECTOR_TOOL_STATE', env);
@@ -25,7 +27,7 @@ export function directorSeesTools(env: Record<string, string | undefined> = proc
 
 interface ToolEvent {
   name: string;
-  state: 'running' | 'done' | 'failed';
+  state: 'running' | 'done' | 'failed' | 'not sent';
   result?: string;
   at: number;
 }
@@ -45,6 +47,23 @@ function textOf(output: string): string {
   return output;
 }
 
+/**
+ * How a finished tool left things. Prod call 2026-12-28 (#6432): callOnBehalf's
+ * NOT SENT YET read-back was listed as "done", and the director wrote "The call
+ * is actually happening now". CALL_CLAIM_NEEDS_DIAL=on: a result that sent
+ * nothing yet (waiting on a yes, held for later) is "not sent", and a refusal "failed".
+ */
+function finishedState(text: string, isError: boolean): ToolEvent['state'] {
+  if (isError) return 'failed';
+  if (!needsDial(process.env)) return 'done';
+  const state = resultState({ output: text });
+  return state === 'awaiting' || state === 'held'
+    ? 'not sent'
+    : state === 'failed'
+      ? 'failed'
+      : 'done';
+}
+
 export class ToolLog {
   private readonly calls = new Map<string, ToolEvent>();
 
@@ -55,8 +74,9 @@ export class ToolLog {
   }
 
   finished(callId: string, name: string, output: string, isError: boolean): void {
-    const result = textOf(output).replace(/\s+/g, ' ').trim().slice(0, 100);
-    this.keep(callId, { name, state: isError ? 'failed' : 'done', result, at: this.now() });
+    const text = textOf(output);
+    const result = text.replace(/\s+/g, ' ').trim().slice(0, 100);
+    this.keep(callId, { name, state: finishedState(text, isError), result, at: this.now() });
   }
 
   /** Re-inserted so the most recent is last; only the last MAX_EVENTS are kept. */

@@ -327,7 +327,7 @@ export async function runFullVoiceAgentEntry(ctx: JobContext): Promise<void> {
     ] = await moduleImportsPromise;
 
     const identified = await identifyWithCallStartStages(sessionId, markCallStageSafe, () =>
-      identifyUser({ jobMetadata: ctx.job.metadata, room: ctx.room, sessionId })
+      identifyUser({ jobMetadata: ctx.job.metadata, room: ctx.room, sessionId, shutdown: ctx })
     );
     const { userId: identifiedUserId, userName, userAccent, verified } = identified;
     userId = identifiedUserId ?? null;
