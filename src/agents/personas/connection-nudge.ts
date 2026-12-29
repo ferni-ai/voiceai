@@ -12,17 +12,19 @@
  * It fires only when all hold: the caller has had FRIEND_AFTER_CALLS calls or
  * more, this is one call in CALLS_PER_NUDGE (by call count, so at most about
  * weekly for a daily caller), the call was not heavy (happy-exits.ts decides),
- * and the caller named someone in their life ("my sister", "my friend") in a
- * plainly warm sentence: good news by person-valence.ts toneOf, or a happy moment
- * they shared just now ("with my sister", "my sister and I", "my sister sent
- * me": laughed, coffee, a video), with nothing of missing, grief, worry,
- * remembering or "not" in it. A memory ("my mom's recipe") or a plain mention
- * never counts: "I miss my mom" or "lit a candle for my brother" may be about
- * someone who died. Exes ("my ex wife"),
- * former and late people are never matched, and a person named in any hard
- * sentence on the call is never suggested. The person is named the caller's
- * way, turned to "your". No question, no task, no follow-up
- * is kept: the next call doesn't check up on it.
+ * and the caller was in touch with someone in their life just now, in a happy
+ * sentence: "had coffee with my sister today", "my mom and I laughed all
+ * through lunch today", "my brother texted me this morning, he got the job".
+ * It needs all three: the person there ("with my X", "my X and I", "my X
+ * sent/called/visited me"), a now word (today, this week, just), and good news
+ * (person-valence.ts toneOf) or a happy moment, with nothing of missing, grief,
+ * worry, remembering, the past, a habit, a wish or "not" in it. Everything else
+ * gets a plain goodbye: a missed nudge costs little, and "reach your mom soon"
+ * to someone whose mom died costs a lot. Exes ("my ex wife"), former and late
+ * people are never matched, and a person named in any hard sentence on the call
+ * is never suggested. The person is named the caller's way, turned to "your".
+ * No question, no task, no follow-up is kept: the next call doesn't check up
+ * on it.
  *
  * The suggestion comes before the goodbye and has no question, so the farewell
  * watcher (call-farewell.ts; ferniSaysGoodbye reads the reply's last 300
@@ -60,7 +62,7 @@ const WARM =
   /\b(?:laugh(?:ed|ing|s)?|funn(?:y|ier|iest)|hilarious|coffee|lunch|dinner|brunch|video|photos?|hike|hiked|game|movie|fun|great time|good time)\b/i;
 /** Missing, loss, worry or trouble that toneOf can't see: never warm. */
 const NOT_WARM =
-  /\b(?:miss(?:ed|es|ing)?|cemetery|grave|candle|ashes|anniversary|drinking|drunk|confused|dementia|fight|fought|argu(?:e|ed|ing|ment)|angry|mad|upset|ignor(?:e|es|ed|ing)|blocked|estranged|divorc(?:e|ed|ing)|sad|alone|lonely|not|never|no longer|remember(?:ed|ing|s)?|memor(?:y|ies)|old (?:photos?|pictures?|videos?)|used to|would have|recipe|back then|without|gone|wish|last|wake|cried|crying|tears|favou?rite|thinking (?:of|about))\b|n['’]t\b/i;
+  /\b(?:miss(?:ed|es|ing)?|cemetery|grave|candle|ashes|anniversary|drinking|drunk|confused|dementia|fight|fought|argu(?:e|ed|ing|ment)|angry|mad|upset|ignor(?:e|es|ed|ing)|blocked|estranged|divorc(?:e|ed|ing)|sad|alone|lonely|not|never|no longer|remember(?:ed|ing|s)?|memor(?:y|ies)|old (?:photos?|pictures?|videos?)|used to|would have|recipe|back then|without|gone|wish|last|wake|cried|crying|tears|favou?rite|thinking (?:of|about)|would|would've|could|was always|always|once|growing up|as a kid|when (?:I|we) (?:was|were)|every|years ago|back when|childhood|loved|used)\b|n['’]t\b|\b(?:19|20)\d{2}\b|\bat (?:age )?\d{2}\b/i;
 
 /**
  * They were there, now: "with my sister", "my sister and I", "my sister sent me".
@@ -69,6 +71,10 @@ const NOT_WARM =
 const WITH_BEFORE = /\bwith\s+$/i;
 const ACTS_AFTER =
   /^\s+(?:and I|and me|sent|called|texted|messaged|visited|came over|stopped by|dropped by|took me|showed me|told me|surprised me|invited me|facetimed)\b/i;
+
+/** It happened now, not years ago: the only time a contact counts. */
+const NOW =
+  /\b(?:today|tonight|this (?:morning|afternoon|evening|week|weekend)|yesterday|last night|just|earlier|right now)\b/i;
 
 function present(sentence: string, m: RegExpMatchArray): boolean {
   const at = m.index ?? 0;
@@ -79,8 +85,7 @@ function present(sentence: string, m: RegExpMatchArray): boolean {
 
 /**
  * The person to suggest, in the caller's words ("my sister"): the latest one
- * named with good news, or there with them in a happy moment, in a sentence
- * with nothing hard, sad or remembered in it, and never named in a hard one.
+ * in touch with them now in a happy sentence, and never named in a hard one.
  */
 function warmlyMentioned(callerTurns: readonly string[]): string | undefined {
   let found: string | undefined;
@@ -93,8 +98,8 @@ function warmlyMentioned(callerTurns: readonly string[]): string | undefined {
       const okay = !NOT_WARM.test(sentence);
       for (const m of matches) {
         const who = m[1].toLowerCase();
-        const moment = tone === null && WARM.test(sentence) && present(sentence, m);
-        if (okay && (tone === 'good' || moment)) found = who;
+        const happy = tone === 'good' || (tone === null && WARM.test(sentence));
+        if (okay && happy && present(sentence, m) && NOW.test(sentence)) found = who;
         else hard.add(who);
       }
     }

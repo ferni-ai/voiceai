@@ -13,7 +13,7 @@ const SISTER_CALL = [
 const NUDGE_CALLS = 14; // a known caller (5+ calls), on a nudge call (one in 7)
 const line = (callerTurns: string[], priorCalls: number | undefined = NUDGE_CALLS) =>
   connectionNudgeLine({ callerTurns, priorCalls }, ON);
-const SISTER = ['My sister sent me the funniest video.'];
+const SISTER = ['My sister sent me the funniest video today.'];
 
 const input = (callerTurns: string[], over: Partial<ExitInput> = {}): ExitInput => ({
   said: callerTurns[callerTurns.length - 1],
@@ -61,8 +61,9 @@ describe('connection nudge (CONNECTION_NUDGE)', () => {
   it('skips a person named only in a sad or uncertain sentence', () => {
     expect(line(['My dad passed away last spring.'])).toBe('');
     expect(line(["I'm not sure my brother is doing well."])).toBe('');
-    expect(line(['My best friend just got engaged!'])).toMatch(/reach your best friend soon/);
-    expect(line(['Grabbing coffee with my old roommate.'])).toMatch(/reach your roommate soon/);
+    expect(line(['Grabbing coffee with my old roommate this afternoon.'])).toMatch(
+      /reach your roommate soon/
+    );
   });
 
   // Verifier FAIL on 249f33e1: each of these got "reach your X soon".
@@ -88,14 +89,34 @@ describe('connection nudge (CONNECTION_NUDGE)', () => {
     "Played my grandma's favorite song at dinner.",
     'Dinner felt quiet without my dad.',
     'I wish my dad could see my new job.',
+    // Third round: good news or a moment from the past, a habit, or a wish.
+    'My mom would be so excited about this.',
+    'My dad was always so proud of me.',
+    'My grandpa won an award for his roses once.',
+    'I played the game with my dad every Sunday growing up.',
+    "My grandma graduated college at 60, I'm so proud.",
+    'My dad passed the bar in 1980, so proud.',
+    'My brother was promoted right before he got sick.',
+    "If my dad were here he'd be thrilled.",
   ])('never nudges after grief, estrangement, worry or an ex: %s', (said) => {
     expect(line([said])).toBe('');
     expect(happyExitFor(input([said, 'Okay, talk to you later, bye.']), ON).fired).toBe('simple');
   });
 
+  it('nudges only when they were in touch just now, in a happy sentence', () => {
+    expect(line(['My brother texted me this morning, he got the job!'])).toMatch(
+      /reach your brother soon/
+    );
+    expect(line(['My brother texted me a funny meme today.'])).toMatch(/reach your brother soon/);
+    // Good news alone, or a happy moment with no "now", is not enough.
+    expect(line(['My sister got engaged!'])).toBe('');
+    expect(line(['My best friend just got engaged!'])).toBe('');
+    expect(line(['Had coffee with my best friend.'])).toBe('');
+  });
+
   it('counts a happy moment only when the person was there with them', () => {
-    expect(line(['Had coffee with my best friend.'])).toMatch(/reach your best friend soon/);
-    expect(line(['My mom and I laughed all through lunch.'])).toMatch(/reach your mom soon/);
+    expect(line(['Had coffee with my best friend today.'])).toMatch(/reach your best friend soon/);
+    expect(line(['My mom and I laughed all through lunch today.'])).toMatch(/reach your mom soon/);
   });
 
   it('needs a plainly warm sentence: a neutral mention is not enough', () => {
@@ -105,8 +126,10 @@ describe('connection nudge (CONNECTION_NUDGE)', () => {
   });
 
   it('never suggests someone named in a hard sentence earlier on the call', () => {
-    expect(line(['My mom has surgery next week.', 'My mom and I laughed about it.'])).toBe('');
-    expect(line(['My dad is sick.', 'My sister sent me the funniest video.'])).toMatch(
+    expect(line(['My mom has surgery next week.', 'My mom and I laughed about it today.'])).toBe(
+      ''
+    );
+    expect(line(['My dad is sick.', 'My sister sent me the funniest video today.'])).toMatch(
       /reach your sister soon/
     );
   });
