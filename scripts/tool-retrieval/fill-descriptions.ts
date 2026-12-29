@@ -20,6 +20,7 @@ import { toolRegistry } from '../../src/tools/registry/index.js';
 import type { ToolContext, ToolDomain } from '../../src/tools/registry/types.js';
 import { ALL_TOOL_DOMAINS } from '../../src/tools/registry/types.js';
 import { loadIntentManual } from '../../src/tools/retrieval/dense-index.js';
+import { labelGenAIClient } from '../lib/gemini-billing-labels.mjs';
 
 const out = process.argv[2] ?? 'scripts/tool-retrieval/out/filled-descriptions.json';
 const PLACEHOLDER = /^Executes \w+\. Call when appropriate/;
@@ -35,7 +36,13 @@ const ctx = {
 const built = toolRegistry.buildToolSet({ domains: [...ALL_TOOL_DOMAINS] as ToolDomain[] }, ctx);
 const tools = built.tools as Record<string, llm.FunctionTool>;
 const manual = loadIntentManual();
-const genai = new GoogleGenAI({ vertexai: true, project: process.env.VERTEX_PROJECT?.trim() || 'johnb-2025', location: 'global' });
+const genai = labelGenAIClient(
+  new GoogleGenAI({
+    vertexai: true,
+    project: process.env.VERTEX_PROJECT?.trim() || 'johnb-2025',
+    location: 'global',
+  })
+);
 
 const todo = toolRegistry
   .getAll()
@@ -91,5 +98,7 @@ await Promise.all(
 );
 process.stderr.write('\n');
 writeFileSync(out, JSON.stringify(result, null, 1));
-console.log(JSON.stringify({ placeholders: todo.length, written: Object.keys(result).length, failed }));
+console.log(
+  JSON.stringify({ placeholders: todo.length, written: Object.keys(result).length, failed })
+);
 process.exit(0);

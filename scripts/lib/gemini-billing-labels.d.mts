@@ -9,3 +9,4 @@ export function withBillingLabels<T extends object>(
   body: T,
   labels?: BillingLabels
 ): T & { labels: BillingLabels };
+export function labelGenAIClient<T>(client: T, labels?: BillingLabels): T;

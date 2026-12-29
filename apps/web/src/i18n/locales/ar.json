@@ -9804,7 +9804,11 @@
     "pushAskDone": "تم. ستصل رسائل Ferni إلى هذا الجهاز.",
     "pushAskLater": "لا مشكلة. يمكنك تغيير ذلك من الإعدادات لاحقًا.",
     "pushAskHomeScreen": "لتصلك رسائل Ferni هنا، أضف Ferni إلى الشاشة الرئيسية: اضغط مشاركة، ثم إضافة إلى الشاشة الرئيسية.",
-    "pushAskGotIt": "حسنًا"
+    "pushAskGotIt": "حسنًا",
+    "phoneAskQuestion": "هل تريد أن يعرف Ferni أنك أنت عندما تتصل؟",
+    "phoneAskHint": "أضف رقم هاتفك في إعدادات التواصل. سنرسل لك رمزًا في رسالة نصية لنتأكد أنه رقمك.",
+    "phoneAskYes": "أضف رقمي",
+    "phoneAskNotNow": "ليس الآن"
   },
   "moments": {
     "teamUnlockTitle": "تعرف على {name}",

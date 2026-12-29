@@ -309,6 +309,24 @@ describe('the better-than-human bar', () => {
   });
 });
 
+describe('reply gaps against people (move 59)', () => {
+  const sh = (night) => scoreBar(night, bar, caps, metric, {});
+
+  it('shows the whole distribution, not only p50, beside the human norm', () => {
+    const night = [run('timer', { gaps: [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000] })];
+    const md = renderBar(sh(night));
+    expect(md).toMatch(/## Reply gaps against people/);
+    expect(md).toMatch(/about 200 ms between turns/);
+    expect(md).toMatch(/\(n=10\)/);
+    expect(md).toMatch(/\| p10 \| p25 \| p50 \| p75 \| p90 \| p99 \|/);
+    expect(md).toMatch(/\| 200 \| 300 \| 600 \| 800 \| 1000 \| 1000 \|/);
+  });
+
+  it('leaves the section out on a night that measured no gaps', () => {
+    expect(renderBar(sh([run('timer', { gaps: [] })]))).not.toMatch(/Reply gaps against people/);
+  });
+});
+
 describe('the CLI', () => {
   const caps1 = join(mkdtempSync(join(tmpdir(), 'bar-')), 'caps.json');
   writeFileSync(caps1, JSON.stringify(pick('timer', 'invented-memory', 're-asked', 'false-done')));

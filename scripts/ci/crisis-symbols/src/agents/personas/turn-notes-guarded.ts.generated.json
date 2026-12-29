@@ -28,7 +28,7 @@
     "porchLightNote",
     "quirkTurnNote",
     "returningCallerTurnNote",
-    "roomGuestsNote",
+    "roomNotes",
     "styleFor",
     "teamByNeedNote",
     "teamStatusNote",
@@ -37,6 +37,6 @@
     "withLiveData",
     "worldNowNote"
   ],
-  "screened": ["aliasNoteFor", "minorCareNote", "teamStatusNote"],
-  "previouslyScreened": ["aliasNoteFor", "minorCareNote", "teamStatusNote"]
+  "screened": ["aliasNoteFor", "minorCareNote", "roomNotes", "teamStatusNote"],
+  "previouslyScreened": ["aliasNoteFor", "minorCareNote", "roomNotes", "teamStatusNote"]
 }

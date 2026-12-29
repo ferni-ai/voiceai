@@ -210,26 +210,27 @@ describe('textVerificationCode', () => {
     expect(ipBucket('::ffff:203.0.113.7')).toBe('203.0.113.7');
   });
 
-  it('the global breaker alerts at 500 an hour and refuses only at 2000', async () => {
+  it('the global breaker alerts at 50 an hour and refuses at 200 an hour or 500 a day', async () => {
     const { d, store } = deps();
-    store.set(
-      'global',
-      Array.from({ length: 499 }, () => new Date(START - 1000).toISOString())
-    );
+    const many = (n: number, ago = 1000) =>
+      Array.from({ length: n }, () => new Date(START - ago).toISOString());
+    store.set('global', many(49));
     logged.errors.length = 0;
-    expect(await ask(d)).toEqual({ sent: true }); // the 500th: alert, still sent
+    expect(await ask(d)).toEqual({ sent: true }); // the 50th: alert, still sent
     expect(logged.errors.some(([, msg]) => String(msg).includes('global hourly volume high'))).toBe(
       true
     );
-    const many = (n: number) =>
-      Array.from({ length: n }, () => new Date(START - 1000).toISOString());
-    store.set('global', many(1000));
+    store.set('global', many(100));
     expect(await ask(d, 'uid-3', num(4))).toEqual({ sent: true }); // past the alert, under the ceiling
-    store.set('global', many(2000));
+    store.set('global', many(200));
     expect(await ask(d, 'uid-2', num(3))).toEqual({ sent: false, reason: 'unavailable' });
     expect(logged.errors.some(([, msg]) => String(msg).includes('global hourly ceiling'))).toBe(
       true
     );
+    // A quiet hour, but 500 already today (two hours ago): the day's ceiling refuses.
+    store.set('global', []);
+    store.set('global-day', many(500, 2 * 60 * 60 * 1000));
+    expect(await ask(d, 'uid-5', num(6))).toEqual({ sent: false, reason: 'unavailable' });
     expect(d.send).toHaveBeenCalledTimes(2);
   });
 

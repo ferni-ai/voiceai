@@ -28,14 +28,6 @@
  *     userProfile,
  *     conversations
  *   );
- *
- *   // Initiate transfer with consent
- *   const result = await humanTransfer.initiateTransfer({
- *     userId,
- *     decision,
- *     consent: { granted: true },
- *     summary,
- *   });
  * }
  * ```
  *
@@ -54,9 +46,6 @@ export type {
   EscalationDecision,
   CrisisSignals,
   TransferSummary,
-  TransferConsent,
-  TransferRequest,
-  TransferResult,
   TransferRecord,
   CrisisService,
   ProfessionalEntry,
@@ -85,7 +74,6 @@ export {
 export {
   evaluateTransferNeed,
   getAvailableServices,
-  initiateWarmTransfer,
   generateConsentRequest,
   transferFlow,
 } from './transfer-flow.js';
@@ -104,16 +92,10 @@ import {
 import { generateTransferSummary, generateMinimalSummary } from './context-summary.js';
 import {
   evaluateTransferNeed,
-  initiateWarmTransfer,
   generateConsentRequest,
   getAvailableServices,
 } from './transfer-flow.js';
-import type {
-  EscalationType,
-  EscalationDecision,
-  TransferRequest,
-  TransferSummary,
-} from './types.js';
+import type { EscalationDecision } from './types.js';
 
 /**
  * Unified Human Transfer API
@@ -150,11 +132,6 @@ export const humanTransfer = {
    * Generate minimal summary (privacy-focused)
    */
   generateMinimalSummary,
-
-  /**
-   * Initiate warm transfer
-   */
-  initiateTransfer: initiateWarmTransfer,
 
   /**
    * Generate consent request message

@@ -36,6 +36,8 @@ import '../voice-agent-entry/returning-caller-register.js';
 import '../voice-agent-entry/sms-owner-register.js';
 // The errand store for the errand tools (ERRANDS; they refuse until this loads).
 import '../voice-agent-entry/errand-store-register.js';
+// The shared phone code step for the phone link tools (PHONE_LINK_BY_VOICE).
+import '../voice-agent-entry/phone-link-register.js';
 // A phone caller's family circle, for identifyUser (nobody is in it until this loads).
 import '../voice-agent-entry/family-circle-register.js';
 // Which sessions may hear about the texts Ferni sent them (CALL_KNOWS_RECENT_TEXTS).

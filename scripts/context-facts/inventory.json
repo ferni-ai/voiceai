@@ -134,7 +134,7 @@
   {
     "name": "happyExitNote",
     "file": "src/agents/personas/happy-exits.ts",
-    "kinds": ["world-facts"],
+    "kinds": ["call-history", "world-facts"],
     "sources": ["clock", "session", "flag"]
   },
   {
@@ -148,6 +148,12 @@
     "file": "src/agents/personas/named-tune-note.ts",
     "kinds": ["call-history", "memory"],
     "sources": ["clock", "session", "store", "flag"]
+  },
+  {
+    "name": "othersMayHearNote",
+    "file": "src/agents/personas/others-may-hear.ts",
+    "kinds": ["memory", "relationship"],
+    "sources": ["clock", "session", "flag"]
   },
   {
     "name": "personaVoiceNote",
