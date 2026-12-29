@@ -14,7 +14,7 @@ owner on a call ──"find me a dentist for a cleaning"──▶ start (PR 2)
    search places ─▶ create errand ─▶ candidates_found ─▶ line lookups (PR 3)
    ─▶ ask_owner "call Bright Smiles?" (said on the call) ─▶ owner says yes (PR 2)
    ─▶ owner_confirmed (spoken_yes, verified speaker) ─▶ call effect in the outbox
-worker tick ─▶ dispatch call through the on-behalf orchestrator (PR 4)
+errand job (every minute) ─▶ dispatch call through the on-behalf orchestrator (PR 4)
    ─▶ call result ─▶ call_outcome signal (PR 4) ─▶ booked ─▶ ask "add it to your calendar?"
    ─▶ calendar + reminder effects (PR 5) ─▶ owner notices by push (PR 3)
 ```

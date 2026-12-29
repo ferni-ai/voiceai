@@ -45,6 +45,16 @@ export function getDeliveryJobs(uiServerUrl: string): DeliverySchedulerJob[] {
       timeout: '120s',
     },
     {
+      name: 'run-errands',
+      description: 'Wake due errands and drain their outbox (ERRANDS)',
+      schedule: '* * * * *',
+      timezone: 'America/Los_Angeles',
+      uri: `${uiServerUrl}/api/jobs/run-errands`,
+      httpMethod: 'POST',
+      retryCount: 0,
+      timeout: '120s',
+    },
+    {
       name: 'execute-scheduled-outreach',
       description: 'Send scheduled outreach that is due',
       schedule: '* * * * *',
