@@ -6,6 +6,10 @@
 import type { Firestore } from '@google-cloud/firestore';
 import { describe, expect, it, vi } from 'vitest';
 
+import type {
+  OntologyPrediction,
+  OntologyPredictionStore,
+} from '../../../memory/ontology/index.js';
 import { recordCheckInOutcome } from '../check-in-ledger.js';
 import type { CheckinState } from '../checkin-state-store.js';
 
@@ -90,5 +94,47 @@ describe('recordCheckInOutcome', () => {
       })
     ).toBe('minor_care_hold');
     expect(writes.size).toBe(0);
+  });
+
+  it('with COMMITMENT_FORECAST on, a recorded answer also scores the forecast', async () => {
+    const { db } = fakeDb();
+    const loadOutcomes = vi.fn(async () => []);
+    const saved: string[] = [];
+    let last: OntologyPrediction | null = null;
+    const store: OntologyPredictionStore = {
+      getById: async () => last,
+      listByUser: async () => [],
+      listByEvidenceClaim: async () => [],
+      runTransaction: async (fn) =>
+        fn({
+          isAccountErased: async () => false,
+          getById: async () => last,
+          listByEvidenceClaim: async () => [],
+          save: (_uid, p) => {
+            last = p;
+            saved.push(p.status);
+          },
+        }),
+    };
+    const env = { ...ON, COMMITMENT_FORECAST: 'on', ONTOLOGY_CORE: 'on' };
+    const res = await recordCheckInOutcome(input({ outcome: 'kept' }), {
+      db,
+      env,
+      readState: async () => consented,
+      forecast: { store, loadOutcomes },
+    });
+    expect(res).toBe('recorded');
+    expect(loadOutcomes).toHaveBeenCalledWith('u1');
+    expect(saved).toEqual(['active', 'confirmed']);
+
+    loadOutcomes.mockClear();
+    const unconsented = { ...consented, consented: false };
+    await recordCheckInOutcome(input(), {
+      db,
+      env,
+      readState: async () => unconsented,
+      forecast: { store, loadOutcomes },
+    });
+    expect(loadOutcomes).not.toHaveBeenCalled();
   });
 });
