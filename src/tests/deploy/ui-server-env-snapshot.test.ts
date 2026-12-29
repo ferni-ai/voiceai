@@ -20,6 +20,7 @@ const ENV = [
   'DEPLOY_ENV=production',
   'DONE_REPORTS=on',
   'EMAIL_FROM=$EMAIL_FROM',
+  'ERRANDS=on',
   'FAMILY_CHECKIN_STOP=on',
   'FOLLOW_THROUGH_JOB=on',
   'FORGET_DELETES=on',
