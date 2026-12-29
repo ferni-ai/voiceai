@@ -4,7 +4,8 @@ import AppIntents
 /// to start the call (through the phone's consent).
 struct TalkOnPhoneIntent: AppIntent {
     static let title: LocalizedStringResource = "Talk to Ferni"
-    static let description = IntentDescription("Start a conversation with Ferni on your iPhone.")
+    // App Store Connect refuses "iPhone" in App Intent text (ITMS-90626).
+    static let description = IntentDescription("Start a conversation with Ferni on your phone.")
     static let openAppWhenRun = true
 
     /// Set by the watch app at launch.

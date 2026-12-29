@@ -78,8 +78,12 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Ferni never turns on your camera. Calls are voice only, and this notice is here because the calling software Ferni is built with can also handle video.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Ferni uses Face ID to keep what Ferni remembers just for you.</string>
+	<key>NSFocusStatusUsageDescription</key>
+	<string>Ferni checks whether a Focus is on only if you turn on coaching calls, so Ferni knows not to ring you then.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Ferni listens only while you're talking together, so you can talk out loud.</string>
 	<key>NSMotionUsageDescription</key>

@@ -71,7 +71,10 @@ an archive.
 - No "AI" in any UI string. Warm, short, human copy.
 - Only active 1.0 permissions (`NSMicrophoneUsageDescription` and
   `NSFaceIDUsageDescription` for optional Memory Lock; notifications come with
-  push). No background mode but `audio`. No entitlement the app doesn't use.
+  push), plus text for APIs the build refers to: `NSCameraUsageDescription`
+  (LiveKit; the app never opens the camera), `NSFocusStatusUsageDescription` and
+  `NSMotionUsageDescription` (flagged features, off by default). No background
+  mode but `audio`. No entitlement the app doesn't use.
 - No developer switches in Settings. Version and build come from the bundle.
 - Server calls go to the same JSON endpoints as the web (`FerniConfig.apiBaseURL`,
   `FERNI_API_BASE_URL` in project.yml, production `https://app.ferni.ai`).
