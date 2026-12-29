@@ -17,12 +17,12 @@ import {
   forgetFlagCache,
   usersWithFlag,
   type FlagHolderStore,
-  oneCallPerProcess,
   resolveCaller,
   resolveCallerFlags,
   type Cohort,
   type CohortStore,
 } from '../cohort-flags.js';
+import { oneCallPerProcess } from '../../../config/one-call-per-process.js';
 
 const store = (
   cohorts: Record<string, Cohort[]>,

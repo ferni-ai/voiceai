@@ -13,7 +13,7 @@
  * MIN_HISTORY_TOKENS, a new one at most every EVERY_TURNS caller turns, a short TTL refreshed
  * only while the call is live, and every checkpoint deleted when the call ends
  * (dropHistoryCheckpoints, from close-agent-session.ts). The checkpoints are process-wide, so
- * this runs only while a worker serves one call at a time (cohort-flags.ts oneCallPerProcess).
+ * this runs only while a worker serves one call at a time (config/one-call-per-process.ts).
  *
  * @module agents/model-provider/history-checkpoint
  */
@@ -22,7 +22,7 @@ import { createHash } from 'node:crypto';
 import { llm } from '@livekit/agents';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { getGeminiClient } from '../../config/gemini-config.js';
-import { oneCallPerProcess } from '../../services/platform/cohort-flags.js';
+import { oneCallPerProcess } from '../../config/one-call-per-process.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
   buildCachedChatContext,

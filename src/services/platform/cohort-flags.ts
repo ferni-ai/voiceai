@@ -29,6 +29,7 @@
  * @module services/platform/cohort-flags
  */
 import { createHash } from 'node:crypto';
+import { oneCallPerProcess } from '../../config/one-call-per-process.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { isMemberIdentity } from '../identity/member-identity.js';
 import { latencyArmPercent, withLatencyArm } from './latency-arm.js';
@@ -211,13 +212,6 @@ export const READ_TIMEOUT_MS = 400;
 
 export function cohortFlagsEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.COHORT_FLAGS === 'on';
-}
-
-/** True while each worker process serves one call at a time, so process.env is the caller's alone. */
-export function oneCallPerProcess(env: Record<string, string | undefined> = process.env): boolean {
-  if (env.AGENT_JOB_EXECUTOR === 'process') return true;
-  const raw = env.AGENT_MAX_JOBS_PER_WORKER;
-  return raw === undefined || raw.trim() === '' || Number(raw) === 1;
 }
 
 /**
