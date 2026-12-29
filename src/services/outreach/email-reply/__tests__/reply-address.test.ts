@@ -18,6 +18,7 @@ vi.mock('../../../../utils/firestore-utils.js', async (orig) => ({
   getFirestoreDb,
 }));
 
+const { addressWrittenTo } = await import('../reply-address.js');
 const { setEmailSenderForTests } = await import('../../../email-transport/index.js');
 const { sendViaWorkspace } = await import('../../delivery/workspace-email.js');
 
@@ -138,5 +139,13 @@ describe('private reply address', () => {
     const replyTo = replyToOf();
     await vi.advanceTimersByTimeAsync(3000);
     expect(await replyTo).toBe(USUAL);
+  });
+});
+
+describe('the address a message came to', () => {
+  it('is the same private one, and nothing without a mailbox', () => {
+    expect(addressWrittenTo('a'.repeat(32))).toBe(`replies+r_${'a'.repeat(32)}@ferni.example`);
+    vi.stubEnv('EMAIL_REPLY_MAILBOX', '');
+    expect(addressWrittenTo('a'.repeat(32))).toBeUndefined();
   });
 });

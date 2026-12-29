@@ -9,7 +9,7 @@ import type { OutgoingEmail } from '../../../types/email-sender.js';
 import { sendGatedAppEmail } from '../delivery/index.js';
 import { sendCrisisReplyEmail } from './crisis-reply-email.js';
 import type { EmailReply } from './read-reply.js';
-import { privateReplyAddress } from './reply-address.js';
+import { addressWrittenTo, privateReplyAddress } from './reply-address.js';
 import type { ReplyTokenOwner } from './reply-token-store.js';
 
 const log = createLogger({ module: 'email-replies' });
@@ -39,7 +39,8 @@ export async function sendAnswer(
 
 /**
  * Sends the fixed crisis reply and gives back its words. No owner: someone who isn't the
- * member, so nothing in it says whose address they wrote to. Throws when it did not go out,
+ * member, so nothing in it says whose address they wrote to, and what they write back comes
+ * to that same address. Throws when it did not go out,
  * so it is tried again.
  */
 export async function sendCrisisReply(
@@ -52,7 +53,7 @@ export async function sendCrisisReply(
       to: to.from,
       held,
       personaId: owner?.personaId,
-      replyTo: owner && (await privateReplyAddress(to.from, owner)),
+      replyTo: owner ? await privateReplyAddress(to.from, owner) : addressWrittenTo(to.token),
       answers: answered(to),
     });
     if (!ok) throw new Error(error ?? 'refused');

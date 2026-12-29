@@ -50,6 +50,7 @@ vi.mock('../../delivery/index.js', () => ({ sendGatedAppEmail }));
 vi.mock('../../../email-transport/index.js', () => ({ getEmailSender: () => ({ send }) }));
 vi.mock('../reply-address.js', () => ({
   privateReplyAddress: async (to: string) => `private-for-${to}`,
+  addressWrittenTo: (token: string) => `same-${token}`,
 }));
 vi.mock('../../../../utils/firestore-utils.js', async (orig) => {
   const ref = (key: string) => ({
@@ -268,6 +269,7 @@ describe('a reply that reads as a crisis', () => {
       to: from,
       subject: 'Re: Your email',
       text: SMS_CRISIS_REPLY,
+      replyTo: `same-${TOKEN}`,
       answers: { messageId: '<m2@mail.example>', references: '<m1@ferni.example>' },
       kind: 'transactional',
     });
