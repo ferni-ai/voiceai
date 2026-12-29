@@ -30,7 +30,6 @@ vi.mock('../../../services/integrations/slack-notifications.js', async (importOr
 }));
 
 import { resetCrisisClassifierCache } from '../../../services/safety/crisis-classifier.js';
-import { resetCrisisReferralCounts } from '../../../services/safety/crisis-referral-count.js';
 import { heldAfter, resetMinorCare } from '../../../utils/minor-care.js';
 import { gatedReply } from '../../personas/crisis-gate.js';
 import { resetCrisisEventRecords } from '../crisis-event-record.js';
@@ -88,7 +87,6 @@ const counted = (): string[] =>
 beforeEach(() => {
   writes.length = 0;
   resetCrisisEventRecords();
-  resetCrisisReferralCounts();
   resetCrisisClassifierCache();
   resetMinorCare();
   vi.stubEnv('MINOR_CARE', 'off');

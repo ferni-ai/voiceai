@@ -22,9 +22,16 @@ import { createLogger } from '../../utils/safe-logger.js';
 const log = createLogger({ module: 'CrisisReferralCount' });
 
 /** Where the referral was given. */
-export type ReferralSurface = 'voice' | 'sms';
+type ReferralSurface = 'voice' | 'sms';
 /** The crisis lines a script names. */
-export type ReferralLine = '988' | '911';
+type ReferralLine = '988' | '911';
+
+/** Test seams: the flag's env, the clock and the store. */
+interface CountOpts {
+  env?: Env;
+  now?: Date;
+  store?: ReferralCountStore;
+}
 
 /** Where the counts go: one increment per field, in one month's document. */
 export interface ReferralCountStore {
@@ -41,10 +48,10 @@ export const setReferralCountStore = (store: ReferralCountStore): void => {
 const countedCalls = new Set<string>();
 
 /** The month's document id, UTC: "2027-07". */
-export const referralMonth = (now: Date): string => now.toISOString().slice(0, 7);
+const referralMonth = (now: Date): string => now.toISOString().slice(0, 7);
 
 /** The counters one referral adds to: each line, and the surface's total once. */
-export function referralFields(surface: ReferralSurface, lines: readonly ReferralLine[]): string[] {
+function referralFields(surface: ReferralSurface, lines: readonly ReferralLine[]): string[] {
   return lines.length === 0 ? [] : [...lines.map((l) => `${surface}_${l}`), `${surface}_total`];
 }
 
@@ -64,10 +71,10 @@ function newLines(call: string | undefined, lines: readonly ReferralLine[]): Ref
  * Count one crisis referral. Returns at once; the write runs after and never throws. `call` is
  * used only in memory, to count a call once per line, and is never stored.
  */
-export async function countCrisisReferral(
+async function countCrisisReferral(
   surface: ReferralSurface,
   lines: readonly ReferralLine[],
-  opts: { call?: string; env?: Env; now?: Date; store?: ReferralCountStore } = {}
+  opts: CountOpts & { call?: string } = {}
 ): Promise<void> {
   try {
     if (!flagOn('CRISIS_REFERRAL_COUNT', opts.env ?? process.env)) return;
@@ -83,15 +90,12 @@ export async function countCrisisReferral(
   }
 }
 
-/** For tests. */
-export function resetCrisisReferralCounts(): void {
-  countedCalls.clear();
-}
-
 /** A call's crisis script: every one names 988. Counted once per call. */
-export const countVoiceReferral = async (call: string | undefined): Promise<void> =>
-  countCrisisReferral('voice', ['988'], { call });
+export const countVoiceReferral = async (
+  call: string | undefined,
+  opts: CountOpts = {}
+): Promise<void> => countCrisisReferral('voice', ['988'], { ...opts, call });
 
 /** A crisis text's reply (SMS_CRISIS_REPLY): it names 988 and 911. */
-export const countTextReferral = async (): Promise<void> =>
-  countCrisisReferral('sms', ['988', '911']);
+export const countTextReferral = async (opts: CountOpts = {}): Promise<void> =>
+  countCrisisReferral('sms', ['988', '911'], opts);
