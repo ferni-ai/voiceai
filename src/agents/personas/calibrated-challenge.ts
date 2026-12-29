@@ -15,9 +15,12 @@
  *   narrative  a fixed story about who they are ("that's just who I am"):
  *              ask once for a time it wasn't true (an exception), never argue.
  *
- * It backs off when they are raw: never on a crisis-guided reply, never with
- * distress in the turn, hard news (illness, loss, a breakup) in their last few turns,
- * hopeless words (those belong to the crisis path), or a joke at their own
+ * It backs off when they are raw, and stays quiet whenever it is unclear: never
+ * on a crisis-guided reply or any later turn of a call with crisis risk noted
+ * (held, exits-held.ts), never with
+ * distress in the turn, any hopeless, self-worth, sad, lonely, exhausted or
+ * overwhelmed words (the shared concern patterns), two traps at once, hard news
+ * (illness, loss, a breakup) in their last few turns, or a joke at their own
  * expense ("I'm such an idiot lol"). Each kind of trap gets the note only the
  * first time it shows up on a call, so Ferni doesn't keep pressing.
  *
@@ -30,7 +33,12 @@
 import { flagOn, type Env } from '../../config/env-flag.js';
 import {
   CRISIS_PATTERNS,
+  EXHAUSTION_PATTERNS,
+  FRUSTRATION_PATTERNS,
   HOPELESSNESS_PATTERNS,
+  LONELINESS_PATTERNS,
+  OVERWHELM_PATTERNS,
+  SADNESS_PATTERNS,
 } from '../../conversation/concern-detection/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { callerSetsDepthNote } from './caller-sets-depth.js';
@@ -81,14 +89,37 @@ const TRAPS: ReadonlyArray<readonly [ChallengeKind, RegExp]> = [
 const DISTRESS =
   /\b(?:scared|afraid|terrified|crying|cried|tears|can'?t (?:sleep|cope|breathe|stop)|falling apart|panic\w*|numb|hurting|broken|heartbroken|devastated|not okay|struggling|can'?t take (?:it|this|any more|anymore))\b/i;
 
-/** Hopeless or self-harm words go to the crisis path, never to a challenge (shared patterns). */
-const hopeless = (said: string): boolean =>
-  [...HOPELESSNESS_PATTERNS, ...CRISIS_PATTERNS].some((re) => re.test(said));
+/**
+ * Self-worth and passive-risk words the shared patterns miss: hating themselves, wanting to
+ * disappear, being a burden, nobody caring. Whole words. Found by the verifier on #6507.
+ */
+const SELF_WORTH =
+  /\b(?:hate (?:myself|my life|being me)|what'?s even the point|(?:want|wanna|going) to (?:disappear|vanish)|wish i could disappear|(?:a|such a) burden|burden (?:to|on) (?:everyone|everybody|them|you|my)|nobody (?:would|will|even) (?:care|miss me|notice)|no one (?:would|will) (?:care|miss me|notice)|don'?t deserve (?:anything|anyone|to be|it)|can'?t do this anymore|done with (?:everything|it all|life))\b/i;
+
+/**
+ * Hopeless, self-harm, sad, lonely, exhausted or overwhelmed words, from the shared concern
+ * patterns plus SELF_WORTH. Any of them means the turn is not a calm thinking trap, so the
+ * challenge stays quiet: when in doubt, quiet.
+ */
+const SHARED_CONCERNS = [
+  ...CRISIS_PATTERNS,
+  ...HOPELESSNESS_PATTERNS,
+  ...SADNESS_PATTERNS,
+  ...LONELINESS_PATTERNS,
+  ...EXHAUSTION_PATTERNS,
+  ...OVERWHELM_PATTERNS,
+  ...FRUSTRATION_PATTERNS,
+];
+const concerned = (said: string): boolean =>
+  SELF_WORTH.test(said) || SHARED_CONCERNS.some((re) => re.test(said));
+
+/** Two or more kinds of trap in one turn is piling on, not one thought to test. */
+const pilingOn = (said: string): boolean => TRAPS.filter(([, re]) => re.test(said)).length > 1;
 
 /** A joke at their own expense: laughing, or saying they're kidding. */
 const JOKING = /\b(?:lol|lmao|haha\w*|hehe|jk|just kidding|kidding)\b/i;
 
-/** Turns of the caller's that heavy or hard news may sit in, this one included. */
+/** Turns of the caller's that distress, concern or hard news may sit in, this one included. */
 const RAW_LOOKBACK = 3;
 
 const CBT_NOTE =
@@ -115,9 +146,9 @@ export function trapIn(said: string): ChallengeKind | undefined {
   return TRAPS.find(([, re]) => re.test(said))?.[0];
 }
 
-/** Whether the caller is raw now: distress or hopelessness in the turn, or hard news lately. */
+/** Raw or unclear: piling on now, or distress, a concern word or hard news lately. Quiet then. */
 function raw(said: string, recent: readonly string[]): boolean {
-  return DISTRESS.test(said) || hopeless(said) || recent.some((t) => hardNews(t));
+  return pilingOn(said) || recent.some((t) => DISTRESS.test(t) || concerned(t) || hardNews(t));
 }
 
 /**
@@ -127,10 +158,11 @@ function raw(said: string, recent: readonly string[]): boolean {
 export function calibratedChallengeNote(
   said: string,
   callerTurns: readonly string[],
-  opts: { crisis: boolean },
+  opts: { crisis: boolean; held?: boolean },
   env: Env = process.env
 ): string {
-  if (opts.crisis || !said || !calibratedChallengeOn(env)) return '';
+  // held: crisis risk noted on this call (exits-held.ts), quiet for the rest of it. Unset is held.
+  if (opts.crisis || opts.held !== false || !said || !calibratedChallengeOn(env)) return '';
   const kind = trapIn(said);
   if (!kind || JOKING.test(said)) return '';
   if (raw(said, callerTurns.slice(-RAW_LOOKBACK))) {
@@ -149,7 +181,7 @@ export function calibratedChallengeNote(
 export function depthOrChallengeNote(
   said: string,
   callerTurns: readonly string[],
-  opts: { crisis: boolean },
+  opts: { crisis: boolean; held?: boolean },
   env: Env = process.env
 ): string {
   return (

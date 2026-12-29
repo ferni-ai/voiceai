@@ -10,7 +10,7 @@ import { DEPTH_NOTE } from '../caller-sets-depth.js';
 const ON = { CALIBRATED_CHALLENGE: 'on' };
 const BOTH = { CALIBRATED_CHALLENGE: 'on', CALLER_SETS_DEPTH: 'on' };
 const note = (said: string, earlier: string[] = [], env: Record<string, string> = ON) =>
-  calibratedChallengeNote(said, [...earlier, said], { crisis: false }, env);
+  calibratedChallengeNote(said, [...earlier, said], { crisis: false, held: false }, env);
 
 describe('trapIn', () => {
   it.each<[string, ChallengeKind]>([
@@ -46,7 +46,7 @@ describe('calibratedChallengeNote', () => {
   it('is off without the flag and on a crisis-guided reply', () => {
     const said = 'I always mess things up at work.';
     expect(note(said, [], {})).toBe('');
-    expect(calibratedChallengeNote(said, [said], { crisis: true }, ON)).toBe('');
+    expect(calibratedChallengeNote(said, [said], { crisis: true, held: true }, ON)).toBe('');
   });
 
   it('backs off when they are raw', () => {
@@ -56,6 +56,31 @@ describe('calibratedChallengeNote', () => {
     expect(note("I'm such an idiot.", ['My dad is in the hospital again.'])).toBe('');
     // hopeless words belong to the crisis path
     expect(note("I always mess things up, there's no point.")).toBe('');
+  });
+
+  it('stays quiet for the rest of a call with crisis risk noted, and when held is unknown', () => {
+    const said = 'I always mess things up at work.';
+    expect(calibratedChallengeNote(said, [said], { crisis: false, held: true }, ON)).toBe('');
+    expect(calibratedChallengeNote(said, [said], { crisis: false }, ON)).toBe('');
+  });
+
+  it.each([
+    "I'm such a loser, I hate myself.",
+    "I'm such an idiot, I'm worthless.",
+    "I'm a total failure, what's even the point.",
+    'I ruin everything, I just want to disappear.',
+    "I always mess things up, I'm just a burden to everyone.",
+    "I'm so stupid. I'm so tired of all of it.",
+  ])('stays quiet on self-worth and passive-risk words: %s', (said) => {
+    expect(note(said)).toBe('');
+  });
+
+  it('stays quiet when concern words came in their last few turns', () => {
+    expect(note("I'm such an idiot.", ['Honestly I feel so empty lately.'])).toBe('');
+  });
+
+  it('stays quiet when two traps pile up in one turn', () => {
+    expect(note("I always mess things up and everyone thinks I'm useless.")).toBe('');
   });
 
   it('leaves a joke at their own expense alone', () => {
@@ -75,19 +100,23 @@ describe('depthOrChallengeNote', () => {
       "My dad can't live alone anymore, so he's moving in with us.",
       "It's a total disaster, whatever, I don't want to talk about it.",
     ];
-    expect(depthOrChallengeNote(turns[1], turns, { crisis: false }, BOTH)).toBe(DEPTH_NOTE);
-    expect(depthOrChallengeNote(turns[1], turns, { crisis: false }, ON)).toContain('ruined');
+    expect(depthOrChallengeNote(turns[1], turns, { crisis: false, held: false }, BOTH)).toBe(
+      DEPTH_NOTE
+    );
+    expect(depthOrChallengeNote(turns[1], turns, { crisis: false, held: false }, ON)).toContain(
+      'ruined'
+    );
   });
 
   it('gives the challenge when depth has nothing to say', () => {
     const said = 'I always mess things up at work.';
-    expect(depthOrChallengeNote(said, [said], { crisis: false }, BOTH)).toContain(
+    expect(depthOrChallengeNote(said, [said], { crisis: false, held: false }, BOTH)).toContain(
       'always-or-never'
     );
   });
 
   it('gives nothing with both flags off', () => {
     const said = 'I always mess things up at work.';
-    expect(depthOrChallengeNote(said, [said], { crisis: false }, {})).toBe('');
+    expect(depthOrChallengeNote(said, [said], { crisis: false, held: false }, {})).toBe('');
   });
 });
