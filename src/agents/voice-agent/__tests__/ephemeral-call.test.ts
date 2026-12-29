@@ -147,6 +147,13 @@ describe('eraseEphemeralSubject in safety mode', () => {
     expect(d.keep).not.toHaveBeenCalled();
     expect(d.erase).toHaveBeenCalledTimes(2);
   });
+
+  it('erases nothing when the move fails, so a crisis record is never wiped', async () => {
+    const d = deps();
+    d.keep.mockRejectedValue(new Error('move failed'));
+    await expect(eraseEphemeralSubject('ephemeral:x', d, 'Abc123')).rejects.toThrow('move failed');
+    expect(d.erase).not.toHaveBeenCalled();
+  });
 });
 
 describe('ephemeralIdentity', () => {

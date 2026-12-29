@@ -15,6 +15,7 @@
  * @module services/platform/ephemeral-safety-records
  */
 
+import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { USER_RECORDS_COLLECTION } from './user-stores.js';
 
 type Db = FirebaseFirestore.Firestore;
@@ -52,9 +53,9 @@ export async function moveCrisisRecordsToOwner(
   if (events.empty && signals.empty) return 0;
   const ownerSignals = db.collection(USER_RECORDS_COLLECTION).doc(owner).collection(CRISIS_SIGNALS);
   const batch = db.batch();
-  for (const doc of events.docs) batch.update(doc.ref, { userId: owner });
+  for (const doc of events.docs) batch.update(doc.ref, cleanForFirestore({ userId: owner }));
   for (const doc of signals.docs) {
-    batch.set(ownerSignals.doc(doc.id), reowned(doc.data(), subject, owner));
+    batch.set(ownerSignals.doc(doc.id), cleanForFirestore(reowned(doc.data(), subject, owner)));
   }
   await batch.commit();
   return events.size + signals.size;
