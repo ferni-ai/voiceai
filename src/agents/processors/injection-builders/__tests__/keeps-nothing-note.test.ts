@@ -41,4 +41,10 @@ describe('a call that keeps nothing (EPHEMERAL_CALL)', () => {
   it('speaks by the voice rules: no em dash, no ellipsis', () => {
     expect(NOT_KEPT_LINE).not.toMatch(/\u2014|\u2026|\.\.\./);
   });
+
+  it("names the safety exception, since a signed-in caller's crisis records are kept", () => {
+    expect(NOT_KEPT_LINE).toMatch(/\bdanger\b/);
+    expect(NOT_KEPT_LINE).toMatch(/\bif you're signed in\b/);
+    expect(NOT_KEPT_LINE).toMatch(/\bNever your words\b/);
+  });
 });

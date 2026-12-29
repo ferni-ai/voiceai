@@ -7,9 +7,11 @@
  * reachable. Each turn this note takes the place of the service-availability note, so the
  * model says what is true: this call isn't kept, and it starts fresh.
  *
- * The spoken answer makes no promise about what is kept in a crisis: a call with no signed
- * owner keeps nothing at all. What is kept in danger is said up front by the app's switch,
- * which knows whether the caller is signed in. Crisis help comes first either way.
+ * The spoken answer names the one exception and is true for every caller. In danger, safety
+ * mode moves the call's crisis records to a signed-in caller's account
+ * (services/platform/ephemeral-safety-records.ts): `crisis_events` and `crisis_signals`,
+ * which hold the kind of risk, its severity, whether help was offered and when, never words.
+ * A call with no signed owner keeps nothing at all. Crisis help comes first either way.
  *
  * Only an `ephemeral:` id gets the note, and only EPHEMERAL_CALL mints one.
  *
@@ -19,12 +21,13 @@ import { nonAccountPrefixOf } from '../../../utils/synthetic-user.js';
 import type { ContextInjection } from '../types.js';
 
 /** The answer when they ask whether this call is kept */
-export const NOT_KEPT_LINE = "Nothing from this call is kept. It's just for right now.";
+export const NOT_KEPT_LINE =
+  "Nothing you say on this call is kept. If you're ever in danger, I'll help right away, and if you're signed in, a short note that it came up, what kind and when, is kept so I can check on you. Never your words.";
 
 const NOTE: ContextInjection = {
   category: 'service_availability',
   content: `[🔒 THIS CALL KEEPS NOTHING]
-The caller chose a call with no memory. Nothing from it is kept after the call, and you won't remember it next time.
+The caller chose a call with no memory. Nothing they say is kept after the call, and you won't remember it next time. The only exception is safety, below.
 - Never offer or promise to remember, save, note, remind, schedule or follow up on anything from this call.
 - If they ask you to remember something or set a reminder, say kindly that this call isn't kept, so you can't hold onto it, and they can tell you again on a regular call.
 - Their saved memories and linked services (calendar, email, music, banking) can't be used on this call. If they mention something from before, say this call starts fresh and ask them to fill you in.
