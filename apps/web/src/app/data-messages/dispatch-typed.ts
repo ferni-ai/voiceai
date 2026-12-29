@@ -129,6 +129,9 @@ export function dispatchTypedMessage(message: DataMessage, deps: DataMessageDeps
     case 'trust_signal':
       handleTrustSignal(message as TrustSignalEvent);
       break;
+    case 'vision_ready': // Ferni can see what they show on this call (ui/show-ferni)
+      document.dispatchEvent(new CustomEvent('ferni:vision-ready'));
+      break;
     case 'crisis_detected':
       deps.onLiveDistress(message);
       break;
