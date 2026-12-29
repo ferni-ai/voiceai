@@ -24,7 +24,6 @@ import {
   cacheWarmPrimaryEnabled,
 } from '../model-provider/prefix-cache.js';
 import type { PromptModuleConfig } from '../model-provider/types.js';
-import { prescriberRule } from './prescriber-rule.js';
 import {
   assertPrefixInvariance,
   compilePrefixStableContext,
@@ -53,16 +52,6 @@ export function composeAgentInstructions(
   modelBaseInstructions: string,
   modules: Pick<PromptModuleConfig, 'modelInstructionsInAgentPrompt'>,
   options: { stableBase?: string; env?: Env } = {}
-): string {
-  const composed = composeLevels(personaPrompt, modelBaseInstructions, modules, options);
-  return `${composed}${prescriberRule(options.env ?? process.env)}`; // MEDS_STAY_WITH_PRESCRIBER
-}
-
-function composeLevels(
-  personaPrompt: string,
-  modelBaseInstructions: string,
-  modules: Pick<PromptModuleConfig, 'modelInstructionsInAgentPrompt'>,
-  options: { stableBase?: string; env?: Env }
 ): string {
   if (!modules.modelInstructionsInAgentPrompt) return personaPrompt;
   const base = modelBaseInstructions.trim();

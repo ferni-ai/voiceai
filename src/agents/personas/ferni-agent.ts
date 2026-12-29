@@ -16,7 +16,6 @@ import type { AudioFrame } from '@livekit/rtc-node';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { processAudioStream } from '../voice-agent/audio-processor.js';
 import { z } from 'zod';
-
 import type { ToolContext } from '../../tools/registry/types.js';
 import type { UserProfile } from '../../types/user-profile.js';
 import { createLogger } from '../../utils/safe-logger.js';
@@ -49,6 +48,7 @@ import { CaptionBackfill, captionsFromFrameTimings } from '../shared/aligned-cap
 import { noteRequest } from '../shared/turn-receipt-session.js';
 import { toolsForRequest } from './unverified-turn-tools.js';
 import { forcedToolFor } from './timer-ask-tool.js';
+import { withPrescriberRule } from './prescriber-rule.js';
 
 const log = createLogger({ module: 'FerniAgent' });
 
@@ -509,7 +509,7 @@ export class PersonaVoiceAgent extends voice.Agent<PersonaSessionData> {
     }
 
     super({
-      instructions: finalSystemPrompt,
+      instructions: withPrescriberRule(finalSystemPrompt), // MEDS_STAY_WITH_PRESCRIBER
       chatCtx: options.chatCtx,
       tools: withTeammateTool(allTools), // executable, not just declared: locked-teammates.ts
       ...options.voice,
