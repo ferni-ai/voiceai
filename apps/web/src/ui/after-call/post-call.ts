@@ -25,6 +25,7 @@ import { loadAfterCallData } from './after-call-data.js';
 import { buildCallFeedbackRow } from './call-feedback.js';
 import { isAfterCallCardEnabled } from './after-call-flag.js';
 import { fetchCallRemembered, REMEMBERED_RETRY_DELAY_MS } from './call-remembered.js';
+import { addPhoneAsk } from './phone-ask.js';
 import { addPushAsk } from './push-ask.js';
 import { buildReportLink } from '../report-reply/report-reply-entry.js';
 
@@ -119,8 +120,8 @@ export async function showPostCallCard(options: PostCallOptions = {}): Promise<v
   });
   addFeedbackRow(card);
   addReportLink(card, session?.personaName || 'Ferni');
-  // One optional "check in about this?" when it applies (push-ask.ts); never blocks the card.
-  void addPushAsk(card);
+  // At most one optional ask (push-ask.ts, then phone-ask.ts); never blocks the card.
+  void addPushAsk(card).then((kind) => addPhoneAsk(card, kind !== 'none'));
 
   if (data.shouldPollFacts && startMs !== null) {
     scheduleRememberedRetry(
