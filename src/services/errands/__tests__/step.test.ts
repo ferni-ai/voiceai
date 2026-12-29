@@ -376,6 +376,18 @@ describe('verifying a booking', () => {
     expect(r.last).toContainEqual(
       expect.objectContaining({ kind: 'notify_owner', about: 'late_booking', placeId: 'p1' })
     );
+    const kept = drive(r.next, [yes('book', 'p1')]);
+    expect(kept.last.filter((f) => f.kind === 'call')).toEqual([]);
+    expect(kept.next).toMatchObject({
+      state: 'scheduled',
+      pending: { action: ap('schedule', 'p1') },
+    });
+    expect(kept.next.outcome).toMatchObject({ status: 'booked', confirmation: '4821', when: WHEN });
+    expect(kept.next.outcome?.reason).toBeUndefined();
+  });
+
+  it('a yes to keep a booking with no proof calls back to confirm it', () => {
+    const r = drive(asking, [outcome('p1', { confirmation: ' ' })]);
     expect(drive(r.next, [yes('book', 'p1')]).last).toEqual([
       expect.objectContaining({ kind: 'call', purpose: 'accept', placeId: 'p1' }),
     ]);
