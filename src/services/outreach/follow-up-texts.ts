@@ -126,8 +126,7 @@ async function record(
  * so, like a judged commitment, it is raised on a call only. So is a decision due for review:
  * a life choice is asked about by voice, never in a text.
  */
-/** Sources this job never texts: reminders (the reminder job's), tasks and decisions (call-only).
- * A follow-up marked callOnly (a judged commitment, #6519) is never texted either. */
+/** Sources this job never texts: reminders (the reminder job's), tasks and decisions (call-only). */
 const CALL_ONLY: ReadonlySet<string> = new Set(['reminders', 'tasks', 'decisions']);
 
 async function dueFor(
@@ -137,9 +136,7 @@ async function dueFor(
 ): Promise<FollowUp[]> {
   const at = now.toISOString();
   return (await store.live(userId))
-    .filter(
-      (f) => f.dueAt !== null && f.dueAt <= at && !CALL_ONLY.has(f.source.store) && !f.callOnly
-    )
+    .filter((f) => f.dueAt !== null && f.dueAt <= at && !CALL_ONLY.has(f.source.store))
     .sort((a, b) => (a.dueAt ?? '').localeCompare(b.dueAt ?? ''));
 }
 

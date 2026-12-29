@@ -23,6 +23,7 @@ import { judgedRowText, JUDGED_SOURCE } from './commitment-single-writer.js';
 import { isDirective, NEEDS_PERSON, redactSecrets } from './commitment-guard.js';
 export { isDirective, redactSecrets, screenJudged, type DropCounts } from './commitment-guard.js';
 import { getFirestoreDb } from './firestore-utils.js';
+import { plainlyOrdinary } from './ordinary-commitment.js';
 
 const log = createLogger({ module: 'JudgedCommitments' });
 
@@ -45,6 +46,8 @@ export interface JudgedCommitment {
   isCommitment: boolean;
   /** The judge's own call that it involves money or a credential, in any language. */
   sensitive?: boolean;
+  /** screenJudged's copy of an explicit "not sensitive" from the judge (sensitive is forced true). */
+  judgedPlain?: boolean;
   confidence: number;
   quote?: string;
 }
@@ -114,6 +117,10 @@ export function judgedCommitmentDocs(
       ...(quote && { quote }),
       // Raised only on a call: the span guard never calls an item safe to send (#2128).
       sensitive: true,
+      // Unless plainly ordinary (ordinary-commitment.ts), read only with JUDGED_ORDINARY_FOLLOW_UPS.
+      ...(plainlyOrdinary(j.judgedPlain === true, [statement, quote, person]) && {
+        ordinary: true,
+      }),
       ...(targetDate !== undefined && { targetDate }),
     });
     if (docs.length >= MAX_PER_CALL) break;

@@ -79,7 +79,7 @@ export function screenJudged<T extends GuardedItem>(
   items: readonly T[],
   callerTurns: readonly string[],
   dropped: DropCounts = {}
-): Array<T & { sensitive: boolean }> {
+): Array<T & { sensitive: boolean; judgedPlain: boolean }> {
   const drop = (why: DropReason | 'directive') => {
     dropped[why] = (dropped[why] ?? 0) + 1;
     return [];
@@ -103,6 +103,8 @@ export function screenJudged<T extends GuardedItem>(
     if (isDirective(`${j.statement} ${j.quote ?? ''}`)) return drop('directive');
     if (directive.some((t) => isSpanOf(j.statement, t))) return drop('directive');
     if (directive.length > 0) return drop('directive');
-    return [{ ...j, sensitive: true }];
+    // Still sensitive: judgedPlain only keeps the judge's own explicit "not money or a
+    // credential" for ordinary-commitment.ts, which the importer reads behind its flag.
+    return [{ ...j, sensitive: true, judgedPlain: given.sensitive === false }];
   });
 }

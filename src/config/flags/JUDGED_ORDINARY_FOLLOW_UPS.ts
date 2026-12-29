@@ -1,6 +1,6 @@
 import type { FlagSpec } from '../flag-spec.js';
 
-export const FOLLOW_THROUGH_CALL_ONLY_COMMITMENTS = {
+export const JUDGED_ORDINARY_FOLLOW_UPS = {
   default: 'off',
   owner: 'outreach',
   kind: 'experiment',

@@ -4,9 +4,7 @@
  *
  * - pending reminders (bogle_users/{uid}/reminders, status 'pending');
  * - open commitments (bogle_users/{uid}/commitments), parsed by the same
- *   rules the call check-in uses, so sign-offs like "I need to go" stay out; a
- *   sensitive one only with `callOnlyCommitments` (FOLLOW_THROUGH_CALL_ONLY_COMMITMENTS),
- *   marked call-only;
+ *   rules the call check-in uses, so sign-offs like "I need to go" stay out;
  * - with `withTasks` (FOLLOW_THROUGH_TASKS), open tasks: productivityData.tasks on the user
  *   doc, pending or in progress, the store the voice task tool and the morning brief read. The
  *   ref is the task id, as the brief's ref names it (morning-brief/default-deps.ts);
@@ -28,7 +26,13 @@
 import type { Firestore } from '@google-cloud/firestore';
 import type { FollowUpSources, SourceItem } from '../follow-through/index.js';
 import { firestoreCommitmentStore, toOpenCommitment } from '../superhuman/commitment-follow-up.js';
-import { judgedRowText, singleWriterFor } from '../superhuman/commitment-single-writer.js';
+import {
+  JUDGED_SOURCE,
+  judgedRowText,
+  singleWriterFor,
+} from '../superhuman/commitment-single-writer.js';
+import { plainlyOrdinary } from '../superhuman/ordinary-commitment.js';
+import { flagOn, type Env } from '../../config/env-flag.js';
 import { hasSecret } from '../superhuman/commitment-span-guard.js';
 import { readCallSummaries } from '../../memory/storage/call-summaries.js';
 import { forgottenTopicsOrNull } from '../../memory/recall/forget.js';
@@ -77,8 +81,7 @@ async function pendingReminders(db: Firestore, userId: string): Promise<SourceIt
 
 async function openCommitments(
   userId: string,
-  forgotten: readonly string[],
-  callOnly: boolean
+  forgotten: readonly string[]
 ): Promise<SourceItem[]> {
   const docs = await firestoreCommitmentStore.active(userId);
   const judgedOnly = await singleWriterFor(userId);
@@ -87,9 +90,8 @@ async function openCommitments(
     // A judged row's resolved statement may not name the person: check its person too.
     if (!c || isForgotten(judgedOnly ? judgedRowText(d.data) : c.statement, forgotten)) return [];
     // A money or credential item is raised only on a call, never in a follow-through text.
-    // FOLLOW_THROUGH_CALL_ONLY_COMMITMENTS: it joins the record as call-only instead (#6519);
-    // the judged writer marks every row so (#2128), else none of its rows ever got here.
-    if (c.sensitive && !callOnly) return [];
+    // With JUDGED_ORDINARY_FOLLOW_UPS, a judged one stamped plainly ordinary joins the record.
+    if (c.sensitive && !ordinaryJudgedRow(d.data)) return [];
     return [
       {
         kind: 'commitment' as const,
@@ -97,10 +99,21 @@ async function openCommitments(
         dueAt: iso(c.targetDate ?? c.followUpAfter),
         repeat: null,
         source: { store: 'commitments', ref: c.id },
-        ...(c.sensitive ? { callOnly: true as const } : {}),
       },
     ];
   });
+}
+
+/**
+ * A judged row the writer stamped plainly ordinary, checked again here against the same fixed
+ * rule (ordinary-commitment.ts), with JUDGED_ORDINARY_FOLLOW_UPS on. Seth, 2026-12-29: ordinary
+ * promises from calls may show in the app and get a text; money and credentials never.
+ */
+function ordinaryJudgedRow(data: Record<string, unknown>, env: Env = process.env): boolean {
+  if (!flagOn('JUDGED_ORDINARY_FOLLOW_UPS', env)) return false;
+  if (data.source !== JUDGED_SOURCE || data.ordinary !== true) return false;
+  // Every field that could be shown or said: statement, summary, quote and person.
+  return plainlyOrdinary(true, [judgedRowText(data)]);
 }
 
 /**
@@ -173,18 +186,14 @@ export function createFollowUpSources(
   {
     withTasks = false,
     withDecisions = false,
-    callOnlyCommitments = false,
-  }: { withTasks?: boolean; withDecisions?: boolean; callOnlyCommitments?: boolean } = {}
+  }: { withTasks?: boolean; withDecisions?: boolean } = {}
 ): FollowUpSources {
   return {
     async itemsFor(userId, now) {
       const forgotten = await forgottenTopicsOrNull(userId);
       const reads: Array<Promise<SourceItem[]>> = [pendingReminders(db, userId)];
       if (forgotten !== null) {
-        reads.push(
-          openCommitments(userId, forgotten, callOnlyCommitments),
-          lastCallThreads(db, userId, forgotten)
-        );
+        reads.push(openCommitments(userId, forgotten), lastCallThreads(db, userId, forgotten));
         if (withTasks) reads.push(openTasks(db, userId, forgotten));
         if (withDecisions) reads.push(activeDecisions(db, userId, forgotten, now));
       } else log.warn({ userId }, 'Forgotten topics unreadable: importing reminders only');

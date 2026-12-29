@@ -107,8 +107,7 @@ function heldCall(
 /** Only a follow-up still ahead is upcoming: one due already was texted or is about to be. */
 function followUp(f: FollowUp, now: Date, actions: boolean): UpcomingOutreach | null {
   const at = validIso(f.dueAt);
-  // A call-only follow-up is never texted, so it is no upcoming text (#6519).
-  if (!at || f.callOnly || Date.parse(at) <= now.getTime()) return null;
+  if (!at || Date.parse(at) <= now.getTime()) return null;
   const { personaId, personaName } = persona('ferni');
   return {
     id: f.id,
