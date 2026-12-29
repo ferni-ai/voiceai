@@ -1,0 +1,44 @@
+/** A call that keeps nothing tells the model so, and looks up no linked service (EPHEMERAL_CALL) */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const { isConnectedAsync } = vi.hoisted(() => ({ isConnectedAsync: vi.fn() }));
+vi.mock('../../../../services/integrations/index.js', () => ({
+  getIntegrationHub: () => ({ isConnectedAsync }),
+}));
+
+const { buildServiceAvailabilityInjection } = await import('../service-availability.js');
+const { keepsNothingNote, NOT_KEPT_LINE } = await import('../keeps-nothing-note.js');
+const { clearNonVolatileInjectionCache } = await import('../cache.js');
+
+const ctx = (userId: string) => ({ services: { userId } }) as never;
+
+describe('a call that keeps nothing (EPHEMERAL_CALL)', () => {
+  afterEach(() => {
+    isConnectedAsync.mockReset();
+    clearNonVolatileInjectionCache('u1');
+  });
+
+  it('says the call is kept nowhere, and never to promise to remember or remind', async () => {
+    const note = await buildServiceAvailabilityInjection(ctx('ephemeral:abc123'));
+    expect(note?.content).toContain('THIS CALL KEEPS NOTHING');
+    expect(note?.content).toMatch(/Never offer or promise to remember.*remind/);
+    expect(note?.content).toContain(NOT_KEPT_LINE);
+    expect(note?.content).toContain('Safety comes first');
+    // no linked-service lookup for a throwaway subject
+    expect(isConnectedAsync).not.toHaveBeenCalled();
+  });
+
+  it('leaves every other caller to the usual service note', async () => {
+    isConnectedAsync.mockResolvedValue(false);
+    const note = await buildServiceAvailabilityInjection(ctx('u1'));
+    expect(note?.content).toContain('NOT CONNECTED');
+    expect(note?.content).not.toContain('KEEPS NOTHING');
+    for (const id of ['anon:abc', 'onbehalf:abc', 'u1', 'xephemeral:abc', undefined]) {
+      expect(keepsNothingNote(id)).toBeNull();
+    }
+  });
+
+  it('speaks by the voice rules: no em dash, no ellipsis', () => {
+    expect(NOT_KEPT_LINE).not.toMatch(/\u2014|\u2026|\.\.\./);
+  });
+});

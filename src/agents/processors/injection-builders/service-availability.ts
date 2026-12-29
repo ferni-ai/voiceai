@@ -15,6 +15,8 @@
  * never held a Calendar grant and so told every linked caller NOT CONNECTED. A link
  * that needs reconnecting says so; a store that can't be read says nothing.
  *
+ * A call that keeps nothing (EPHEMERAL_CALL) gets keeps-nothing-note.ts instead: no lookup.
+ *
  * @module agents/processors/injection-builders/service-availability
  */
 import { diag } from '../../../services/diagnostic-logger.js';
@@ -25,6 +27,7 @@ import {
 } from '../../../services/identity/link-state.js';
 import type { ContextInjection } from '../types.js';
 import { getCachedInjection, setCachedInjection } from './cache.js';
+import { keepsNothingNote } from './keeps-nothing-note.js';
 import type { InjectionBuilderContext } from './types.js';
 
 interface ServiceAvailability {
@@ -94,6 +97,9 @@ export async function buildServiceAvailabilityInjection(
 ): Promise<ContextInjection | null> {
   const userId = ctx.services.userId;
   if (!userId) return null;
+  // A call that keeps nothing has no linked services and no memory to offer (EPHEMERAL_CALL)
+  const nothingKept = keepsNothingNote(userId);
+  if (nothingKept) return nothingKept;
 
   const cacheKey = `${userId}:service-availability`;
   const cached = getCachedInjection(cacheKey);
