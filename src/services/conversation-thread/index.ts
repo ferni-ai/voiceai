@@ -5,3 +5,4 @@
  * @module services/conversation-thread
  */
 export { emailThreadOf, type EmailThread } from './inbound-email.js';
+export { typedMessagesSince } from './typed-messages.js';
