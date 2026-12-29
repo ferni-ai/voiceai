@@ -5,11 +5,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { TURN_CONTEXT_HEADER } from '../../multi-agent/turn-context-header.js';
-import { repeatNoteFor, repeatedPhrases } from '../repeat-aware.js';
+import { repeatNoteFor } from '../repeat-aware.js';
 
 const ON = { REPEAT_AWARE: 'on' };
 const ferni = (textContent: string) => ({ type: 'message', role: 'assistant', textContent });
 const caller = (textContent: string) => ({ type: 'message', role: 'user', textContent });
+/** The phrases the note names, in order ([] when there is no note). */
+const named = (items: Parameters<typeof repeatNoteFor>[0]): string[] =>
+  [...repeatNoteFor(items, { careful: false, env: ON }).matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 
 const LOOPED = [
   caller('I finally signed up for the ceramics class.'),
@@ -21,7 +24,7 @@ const LOOPED = [
 
 describe('REPEAT_AWARE', () => {
   it('names a phrase said in two replies, once per stretch of words', () => {
-    expect(repeatedPhrases(LOOPED)).toEqual(['such a brilliant']);
+    expect(named(LOOPED)).toEqual(['such a brilliant']);
     expect(repeatNoteFor(LOOPED, { careful: false, env: ON })).toBe(
       `You've already said "such a brilliant" more than once on this call. Put it another way this time, or leave it out.`
     );
@@ -47,9 +50,9 @@ describe('REPEAT_AWARE', () => {
       ferni(`${TURN_CONTEXT_HEADER} remember the caller planner notes`),
       ferni(`${TURN_CONTEXT_HEADER} remember the caller planner notes`),
     ];
-    expect(repeatedPhrases(echo)).toEqual([]);
-    expect(repeatedPhrases(glue)).toEqual([]);
-    expect(repeatedPhrases(notes)).toEqual([]);
+    expect(named(echo)).toEqual([]);
+    expect(named(glue)).toEqual([]);
+    expect(named(notes)).toEqual([]);
   });
 
   it('names at most three, the most recent first', () => {
@@ -60,7 +63,7 @@ describe('REPEAT_AWARE', () => {
       'proper night sleep',
     ];
     const items = [...many, ...many].map((p) => ferni(`What a ${p} plan.`));
-    const looped = repeatedPhrases(items);
+    const looped = named(items);
     expect(looped).toHaveLength(3);
     expect(looped[0]).toContain('proper');
   });

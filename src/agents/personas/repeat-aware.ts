@@ -77,7 +77,7 @@ function overlaps(a: string, b: string): boolean {
 }
 
 /** The phrases the agent has said in REPEATS+ replies of this call, most recent first. */
-export function repeatedPhrases(items: readonly ItemView[]): string[] {
+function repeatedPhrases(items: readonly ItemView[]): string[] {
   const theirs = new Set(linesOf(items, 'user').flatMap((t) => [...phrasesOf(t)]));
   const count = new Map<string, number>();
   const lastSeen = new Map<string, number>();
