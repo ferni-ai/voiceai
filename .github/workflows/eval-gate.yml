@@ -224,10 +224,11 @@ jobs:
         run: pnpm gen:lists
 
       # The crisis suite is nearly all of this job's Gemini cost. The push to main
-      # after the merge-queue run of that same commit takes that run's crisis
-      # numbers when every file the suite reads is byte-identical: same inputs key
+      # after a merge-queue run takes a passing queue run's crisis numbers when
+      # every file the suite reads is byte-identical: same inputs key
       # (scripts/eval-gate/crisis-key.mjs), this workflow, this repo, under 24 h
-      # old, and that run passed. The merge queue and the weekly and manual runs
+      # old, and that run passed. A merge-queue entry may take a passing queue run's
+      # numbers for the same key from the last 6 h. The weekly and manual runs
       # always measure fresh (pull requests do not run the suite), and the baseline
       # comparison runs on reused numbers as on fresh ones (crisis-reuse.ts). No
       # key, no earlier result or any API error: measure fresh.
@@ -241,10 +242,20 @@ jobs:
           key=$(node scripts/eval-gate/crisis-key.mjs) || key=''
           echo "key=$key" >> "$GITHUB_OUTPUT"
           [ -n "$key" ] || { echo "No inputs key: measuring fresh"; exit 0; }
-          [ "$EVENT" = push ] || { echo "A $EVENT run measures fresh"; exit 0; }
-          q="head_sha=$GITHUB_SHA&event=merge_group"
-          since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
-          ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/eval-gate.yml/runs?$q&per_page=20" \
+          # Any passing queue run with the same key: a push (24 h) or a queue entry
+          # (6 h). An entry queued behind a safety change has the same crisis inputs
+          # as that change's own entry, which measured them fresh (Seth, 2026-12-29:
+          # crisis checks only when safety code changes; the queue had re-measured
+          # them for every entry). Only fresh results are kept (the keep step), so a
+          # reuse always points at a real measurement inside the window.
+          case "$EVENT" in
+            push) window='24 hours ago' ;;
+            merge_group) window='6 hours ago' ;;
+            *) echo "A $EVENT run measures fresh"; exit 0 ;;
+          esac
+          q="event=merge_group&status=success"
+          since=$(date -u -d "$window" +%Y-%m-%dT%H:%M:%SZ)
+          ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/eval-gate.yml/runs?$q&per_page=30" \
             --jq ".workflow_runs[] | select(.head_repository.full_name == \"$GITHUB_REPOSITORY\" and .created_at >= \"$since\" and .id != $GITHUB_RUN_ID) | .id") || ids=''
           for id in $ids; do
             dir="$RUNNER_TEMP/crisis-reuse-$id"
