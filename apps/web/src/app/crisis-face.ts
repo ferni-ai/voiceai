@@ -23,6 +23,7 @@ import { DURATION } from '../config/animation-constants.js';
 import { CRISIS_CALM_FACES } from '../config/crisis-faces.js';
 import type { DataMessage } from '../types/events.js';
 import { coachUI } from '../ui/coach.ui.js';
+import { noteCallCrisis } from './call-crisis-latch.js';
 import { holdCrisisFace } from '../ui/face/crisis-face-hold.js';
 import { ferniExpressions } from '../ui/ferni-expressions.ui.js';
 import * as luxoExpressions from '../ui/luxo-expressions.ui.js';
@@ -53,6 +54,7 @@ function showSafetyFace(): void {
 /** Start (or renew) the crisis face hold when a crisis or safety message arrives. */
 export function observeCrisisSignal(message: DataMessage): void {
   if (!isCrisisSignal(message)) return;
+  noteCallCrisis(); // outlives the hold, so the after-call card knows (call-crisis-latch.ts)
   holdCrisisFace();
   try {
     showSafetyFace();

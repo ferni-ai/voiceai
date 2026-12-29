@@ -11,6 +11,7 @@
  * @module ui/after-call/post-call
  */
 
+import { callRaisedCrisis } from '../../app/call-crisis-latch.js';
 import { conversationTracker } from '../../services/conversation-tracker.service.js';
 import { createLogger } from '../../utils/logger.js';
 import { REACTIONS } from '../contextual-feedback.ui.js';
@@ -120,8 +121,11 @@ export async function showPostCallCard(options: PostCallOptions = {}): Promise<v
   });
   addFeedbackRow(card);
   addReportLink(card, session?.personaName || 'Ferni');
-  // At most one optional ask (push-ask.ts, then phone-ask.ts); never blocks the card.
-  void addPushAsk(card).then((kind) => addPhoneAsk(card, kind !== 'none'));
+  // At most one optional ask (push-ask.ts, then phone-ask.ts), and none after a crisis call;
+  // never blocks the card.
+  if (!callRaisedCrisis()) {
+    void addPushAsk(card).then((kind) => addPhoneAsk(card, kind !== 'none'));
+  }
 
   if (data.shouldPollFacts && startMs !== null) {
     scheduleRememberedRetry(

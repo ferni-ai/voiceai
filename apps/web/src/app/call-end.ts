@@ -16,6 +16,7 @@ import { releaseHeldLean } from '../ui/avatar-motion/protective-lean.js';
 import { releaseCrisisFace } from '../ui/face/crisis-face-hold.js';
 import { ferniExpressions } from '../ui/ferni-expressions.ui.js';
 import { createLogger } from '../utils/logger.js';
+import { noteCallEndedForCrisis, noteCallStartedForCrisis } from './call-crisis-latch.js';
 import { holdToastsPastCard } from './call-end-paths.js';
 import { isCallWrapUpEnabled } from '../config/call-wrap-up-flag.js';
 
@@ -41,6 +42,7 @@ let cardTimer: ReturnType<typeof setTimeout> | null = null;
 /** The agent is in the room: quick actions for returning users, and the card is owed at the end. */
 export function onCallStarted(): void {
   callLive = true;
+  noteCallStartedForCrisis();
   // A card still waiting from the last call must not land on this one.
   if (cardTimer) clearTimeout(cardTimer);
   cardTimer = null;
@@ -65,6 +67,7 @@ export function onCallEnded(): void {
   forgetGameStartsHook?.();
   // A crisis holds the calm faces for the whole call, and only for that call.
   releaseCrisisFace();
+  noteCallEndedForCrisis(); // the after-call card still needs to know (call-crisis-latch.ts)
   releaseHeldLean(); // the protective lean held through the crisis eases back with it
   // Any held expression (the goodbye smile, a greeting pose) would leave lid "bites" on the avatar.
   ferniExpressions.setExpression('neutral', DURATION.SLOW);
