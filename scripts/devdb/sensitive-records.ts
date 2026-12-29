@@ -50,6 +50,10 @@ export const SENSITIVE_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   vulnerability_deposits: FEELINGS,
   burnout_patterns: FEELINGS,
   energy_readings: FEELINGS,
+  energy: FEELINGS, // energy levels, like energy_readings
+  energy_data: FEELINGS,
+  ceo_energy: FEELINGS,
+  protective_boundaries: FEELINGS, // topics never to raise (loss, trauma, health), with reasons
   human_signals: FEELINGS, // fears, stress triggers, avoidances (beside dreams and dates)
   unspoken_needs: FEELINGS,
   unsaid_topics: FEELINGS,
@@ -67,4 +71,5 @@ export const SENSITIVE_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   portfolio: MONEY,
   fire_progress: MONEY,
   investment_theses: MONEY,
+  risk_events: MONEY, // portfolio drawdowns with emotional state and regrets
 };
