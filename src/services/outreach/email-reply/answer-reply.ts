@@ -1,7 +1,8 @@
 /**
- * EMAIL_REPLY: what the persona answers a member's email, by the rules of a text
- * (sms-reply/sms-reply.ts). First to decide wins:
- * 1. The crisis read, before any read of their data: the crisis reply.
+ * What goes back to a member's email, by the rules of a text (sms-reply/sms-reply.ts).
+ * First to decide wins:
+ * 1. The crisis read, before any read of their data: the crisis reply. It runs on
+ *    every reply we read (EMAIL_INBOUND); the rest is EMAIL_REPLY's.
  * 2. "Stop emailing me": nothing, and Ferni starts no more emails.
  * 3. Within 14 days of a crisis: the fixed warm reply, never a model's words.
  * 4. Too many answers in a day or an hour: nothing. Two mail robots could
@@ -32,10 +33,11 @@ export interface EmailToAnswer {
   earlier: readonly TypedTurn[];
   /** How many emails Ferni answered on this thread in the last day. */
   answersToday: number;
+  /** From the crisis read (screenReply): the answer follows it and carries 988. */
+  guidanceNote?: string;
 }
 
-export type Answer =
-  { text: string; crisis?: true } | { silent: 'opted_out' | 'too_many' | 'no_answer' };
+export type Answer = { text: string } | { silent: 'opted_out' | 'too_many' | 'no_answer' };
 
 export type AnswerReads = Omit<SmsReplyReads, 'refusal'> & {
   stopEmails: (userId: string) => Promise<void>;
@@ -59,23 +61,30 @@ function asksToStop(text: string): boolean {
   return (said.length === 1 && said[0] === 'stop') || said.some((line) => STOP_EMAILS.test(line));
 }
 
+/** The crisis read of a text, on every reply: the crisis reply, or guidance for an answer. */
+export async function screenReply(
+  email: Pick<EmailToAnswer, 'text' | 'earlier' | 'held'>
+): Promise<{ crisisReply?: string; guidanceNote?: string }> {
+  const { readTypedMessageForCrisis } =
+    await import('../../../agents/personas/crisis-gate-text.js');
+  const read = await readTypedMessageForCrisis(email.text, email.earlier);
+  if (read.action === 'guide') return { guidanceNote: read.guidanceNote };
+  if (read.action !== 'replace') return {};
+  const care = { lifeline: true, held: email.held };
+  return { crisisReply: answerText(SMS_CRISIS_REPLY, care) ?? SMS_CRISIS_REPLY };
+}
+
+/** EMAIL_REPLY: what the persona answers a reply the crisis read let through. */
 export async function answerReply(
   email: EmailToAnswer,
   reads: AnswerReads = defaultReads,
   now: Date = new Date()
 ): Promise<Answer> {
-  const { userId, text, held, earlier } = email;
-  const { readTypedMessageForCrisis } =
-    await import('../../../agents/personas/crisis-gate-text.js');
-  const read = await readTypedMessageForCrisis(text, earlier);
-  if (read.action === 'replace') {
-    return { text: answerText(SMS_CRISIS_REPLY, { lifeline: true, held }) ?? '', crisis: true };
-  }
+  const { userId, text, held, earlier, guidanceNote } = email;
   if (asksToStop(text)) {
     await reads.stopEmails(userId);
     return { silent: 'opted_out' };
   }
-  const guidanceNote = read.action === 'guide' ? read.guidanceNote : undefined;
   const lifeline = guidanceNote !== undefined;
   const lastCrisisAt = await reads.lastCrisisAt(userId, now);
   if (lastCrisisAt && now.getTime() - lastCrisisAt.getTime() < CRISIS_QUIET_MS) {

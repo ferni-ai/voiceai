@@ -15,6 +15,7 @@ const getFirebaseUserOrThrow = vi.hoisted(() => vi.fn());
 const sharedHeldStrict = vi.hoisted(() => vi.fn());
 const emailThreadOf = vi.hoisted(() => vi.fn());
 const answerReply = vi.hoisted(() => vi.fn());
+const screenReply = vi.hoisted(() => vi.fn());
 const sendGatedAppEmail = vi.hoisted(() => vi.fn());
 const keepTheirs = vi.fn();
 const keepAnswer = vi.fn();
@@ -25,7 +26,7 @@ vi.mock('../../../identity/firebase-auth.js', () => ({
 }));
 vi.mock('../../minor-care-shared-hold.js', () => ({ sharedHeldStrict }));
 vi.mock('../../../conversation-thread/index.js', () => ({ emailThreadOf }));
-vi.mock('../answer-reply.js', () => ({ answerReply }));
+vi.mock('../answer-reply.js', () => ({ answerReply, screenReply }));
 vi.mock('../../delivery/index.js', () => ({ sendGatedAppEmail }));
 vi.mock('../reply-address.js', () => ({
   privateReplyAddress: async (to: string) => `private-for-${to}`,
@@ -94,6 +95,7 @@ beforeEach(() => {
   emailThreadOf.mockResolvedValue({ earlier: [], answersToday: 2, keepTheirs, keepAnswer });
   keepTheirs.mockResolvedValue(undefined);
   keepAnswer.mockResolvedValue(undefined);
+  screenReply.mockResolvedValue({});
   answerReply.mockResolvedValue({ text: 'So glad.' });
   sendGatedAppEmail.mockResolvedValue({ ok: true });
 });
@@ -153,6 +155,41 @@ describe('collectReplies', () => {
   });
 });
 
+describe('a reply that reads as a crisis', () => {
+  beforeEach(() => screenReply.mockResolvedValue({ crisisReply: 'Call 988.' }));
+
+  it.each(['off', 'on'])('gets the crisis reply with EMAIL_REPLY %s', async (flag) => {
+    vi.stubEnv('EMAIL_REPLY', flag);
+    expect(await collectReplies(box(), NOW)).toEqual({ crisis_answered: 1 });
+    expect(sendGatedAppEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ to: 'sam@mail.example', text: 'Call 988.' })
+    );
+    expect(answerReply).not.toHaveBeenCalled();
+    expect(keepTheirs).toHaveBeenCalledWith('It went well!');
+    expect(keepAnswer).toHaveBeenCalledWith('Call 988.');
+  });
+
+  it('gets it for a held caller too, and nothing is kept', async () => {
+    sharedHeldStrict.mockResolvedValue(true);
+    expect(await collectReplies(box(), NOW)).toEqual({ crisis_answered: 1 });
+    expect(screenReply).toHaveBeenCalledWith(expect.objectContaining({ held: true }));
+    expect(emailThreadOf).not.toHaveBeenCalled();
+  });
+
+  it('gets it once, even when nothing can be saved', async () => {
+    keepTheirs.mockRejectedValue(new Error('not saved'));
+    expect(await collectReplies(box(), NOW)).toEqual({ crisis_answered: 1 });
+    expect(await collectReplies(box(), later(20))).toEqual({});
+    expect(sendGatedAppEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('is tried again when the crisis reply did not go out', async () => {
+    sendGatedAppEmail.mockResolvedValueOnce({ ok: false });
+    expect(await collectReplies(box(), NOW)).toEqual({ failed: 1 });
+    expect(await collectReplies(box(), later(20))).toEqual({ crisis_answered: 1 });
+  });
+});
+
 describe('EMAIL_REPLY', () => {
   const answerWithFlag = async (): Promise<unknown> => {
     vi.stubEnv('EMAIL_REPLY', 'on');
@@ -163,6 +200,14 @@ describe('EMAIL_REPLY', () => {
     await collectReplies(box(), NOW);
     expect(answerReply).not.toHaveBeenCalled();
     expect(sendGatedAppEmail).not.toHaveBeenCalled();
+  });
+
+  it('hands the guidance of the crisis read to the answer', async () => {
+    screenReply.mockResolvedValue({ guidanceNote: '(Ask gently.)' });
+    await answerWithFlag();
+    expect(answerReply).toHaveBeenCalledWith(
+      expect.objectContaining({ guidanceNote: '(Ask gently.)' })
+    );
   });
 
   it('answers as the persona they wrote to, in the same thread, and keeps both sides', async () => {
@@ -204,22 +249,11 @@ describe('EMAIL_REPLY', () => {
     expect(sendGatedAppEmail).not.toHaveBeenCalled();
   });
 
-  it('sends a crisis reply even when nothing can be saved', async () => {
-    answerReply.mockResolvedValue({ text: 'Call 988.', crisis: true });
-    keepTheirs.mockRejectedValue(new Error('not saved'));
-    expect(await answerWithFlag()).toEqual({ crisis_answered: 1 });
-    expect(sendGatedAppEmail).toHaveBeenCalledTimes(1);
-  });
-
-  it('tries a crisis reply that did not go out again, and does not repeat an ordinary one', async () => {
+  it('does not repeat an answer that did not go out', async () => {
     sendGatedAppEmail.mockResolvedValue({ ok: false });
     expect(await answerWithFlag()).toEqual({ not_sent: 1 });
     expect(keepAnswer).not.toHaveBeenCalled();
     expect(await collectReplies(box(), later(20))).toEqual({});
-    docs.delete('email_replies_handled/g1');
-    answerReply.mockResolvedValue({ text: 'Call 988.', crisis: true });
-    expect(await answerWithFlag()).toEqual({ failed: 1 });
-    expect(await collectReplies(box(), later(20))).toEqual({ failed: 1 });
   });
 });
 

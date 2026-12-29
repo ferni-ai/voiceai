@@ -1,5 +1,5 @@
 /**
- * EMAIL_REPLY's rules, with the crisis read, the model and the stores faked.
+ * The crisis read on every reply and EMAIL_REPLY's rules, with the crisis read, the model and the stores faked.
  * Fictional people only.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +8,7 @@ import { SMS_AFTER_CRISIS_REPLY, SMS_AI_REMINDER } from '../../sms-reply/sms-rep
 
 const readTypedMessageForCrisis = vi.hoisted(() => vi.fn());
 vi.mock('../../../../agents/personas/crisis-gate-text.js', () => ({ readTypedMessageForCrisis }));
-const { answerReply } = await import('../answer-reply.js');
+const { answerReply, screenReply } = await import('../answer-reply.js');
 
 const NOW = new Date('2026-12-28T12:00:00.000Z');
 const daysAgo = (n: number): Date => new Date(NOW.getTime() - n * 24 * 3600_000);
@@ -27,11 +27,33 @@ const answer = async (text: string, extra: object = {}): ReturnType<typeof answe
 
 beforeEach(() => {
   vi.resetAllMocks();
-  readTypedMessageForCrisis.mockResolvedValue({ action: 'pass', message: '' });
   reads.recall.mockResolvedValue({ note: 'Sam has a dog, Biscuit.', count: 1 });
   reads.identity.mockResolvedValue('You are Ferni.');
   reads.generate.mockResolvedValue('That sounds great.\n\nHow is Biscuit?');
   reads.reserveReply.mockResolvedValue(true);
+});
+
+describe('screenReply', () => {
+  const screen = async (text: string, held = false): ReturnType<typeof screenReply> =>
+    screenReply({ text, held, earlier: [{ from: 'agent', text: 'How are you?' }] });
+
+  it('gives the crisis reply of a text, with what was said before in view', async () => {
+    readTypedMessageForCrisis.mockResolvedValue({ action: 'replace', reply: 'x' });
+    expect(await screen('unsubscribe')).toEqual({ crisisReply: SMS_CRISIS_REPLY });
+    expect(readTypedMessageForCrisis).toHaveBeenCalledWith('unsubscribe', [
+      { from: 'agent', text: 'How are you?' },
+    ]);
+    expect((await screen('unsubscribe', true)).crisisReply).toBe(
+      `${SMS_CRISIS_REPLY}\n\n${SMS_AI_REMINDER}`
+    );
+  });
+
+  it('passes guidance on for the answer, and says nothing of an ordinary email', async () => {
+    readTypedMessageForCrisis.mockResolvedValue({ action: 'guide', guidanceNote: '(Ask.)' });
+    expect(await screen('I am so tired')).toEqual({ guidanceNote: '(Ask.)' });
+    readTypedMessageForCrisis.mockResolvedValue({ action: 'pass', message: '' });
+    expect(await screen('It went well!')).toEqual({});
+  });
 });
 
 describe('answerReply', () => {
@@ -47,21 +69,17 @@ describe('answerReply', () => {
     );
   });
 
-  it('sends the crisis reply before reading anything of theirs', async () => {
-    readTypedMessageForCrisis.mockResolvedValue({ action: 'replace', reply: 'x' });
-    expect(await answer('unsubscribe')).toEqual({ text: SMS_CRISIS_REPLY, crisis: true });
-    for (const read of Object.values(reads)) expect(read).not.toHaveBeenCalled();
-  });
-
   it('puts crisis guidance last, always carries 988, and no limit holds it back', async () => {
-    readTypedMessageForCrisis.mockResolvedValue({ action: 'guide', guidanceNote: '(Ask gently.)' });
+    const guidanceNote = '(Ask gently.)';
     reads.reserveReply.mockResolvedValue(false);
-    expect(await answer('I am so tired', { answersToday: 9 })).toMatchObject({
+    expect(await answer('I am so tired', { guidanceNote, answersToday: 9 })).toMatchObject({
       text: expect.stringMatching(/^That sounds great\.[\s\S]+call or text 988 anytime\.$/),
     });
     expect(reads.generate.mock.lastCall?.[1]).toMatch(/\(Ask gently\.\)$/);
     reads.generate.mockResolvedValue('');
-    expect(await answer('I am so tired')).toEqual({ text: SMS_AFTER_CRISIS_REPLY });
+    expect(await answer('I am so tired', { guidanceNote })).toEqual({
+      text: SMS_AFTER_CRISIS_REPLY,
+    });
   });
 
   it('answers with the fixed reply for 14 days after a crisis, then with the model', async () => {
