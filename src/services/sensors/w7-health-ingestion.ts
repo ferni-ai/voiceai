@@ -62,12 +62,15 @@ export interface W7DailyTotal {
 }
 
 export interface W7HealthStore {
-  /** Stores the days unless the person disconnected after startedIso; false when refused. */
+  /**
+   * Stores the days, refused (false) after a disconnect unless this batch is the person's own
+   * reconnect from the app, which also clears the disconnect marker.
+   */
   upsertDailyTotals(
     userId: string,
     summaries: readonly W7DailyTotal[],
     nowIso: string,
-    startedIso: string
+    reconnect: boolean
   ): Promise<boolean>;
   pruneBeforeDate(userId: string, cutoffDate: string): Promise<number>;
   purgeAllForUser(userId: string): Promise<{ deletedSummaries: number; remaining: number }>;
@@ -213,7 +216,7 @@ export async function ingestW7DailyTotals(
   store: W7HealthStore,
   now: Date = new Date(),
   env: NodeJS.ProcessEnv = process.env,
-  startedIso?: string
+  reconnect = false
 ): Promise<W7IngestResult> {
   if (!flagOn('IOS_SENSOR_PACK', env)) {
     return { status: 'disabled', storedCount: 0, prunedCount: 0 };
@@ -234,10 +237,10 @@ export async function ingestW7DailyTotals(
     userId,
     validation.summaries,
     new Date().toISOString(),
-    startedIso ?? now.toISOString()
+    reconnect
   );
   if (!stored) {
-    log.info({}, 'Refused a W7 batch that began before the person disconnected');
+    log.info({}, 'Refused a W7 batch after a disconnect with no reconnect from the person');
     return { status: 'disconnected', storedCount: 0, prunedCount: 0 };
   }
   const prunedCount = await store.pruneBeforeDate(userId, cutoffDate);
@@ -260,13 +263,12 @@ export async function disconnectAndPurgeW7Health(
 }
 
 /**
- * Whether a write that began at startedIso may land: refused once the person disconnected at or
- * after it began. A batch that begins after the disconnect is a reconnect.
+ * Whether a batch may land: never after a disconnect, unless it is the person's own reconnect
+ * (the app sends reconnect: true only when they turn sharing back on). A sync left running on
+ * the phone sends no reconnect, so it can't sign them back up.
  */
-function writeAllowedAfter(state: unknown, startedIso: string): boolean {
-  if (!isPlainRecord(state) || state.connected !== false) return true;
-  const at = state.disconnectedAt;
-  return typeof at === 'string' && at < startedIso;
+function writeAllowed(state: unknown, reconnect: boolean): boolean {
+  return reconnect || !isPlainRecord(state) || state.connected !== false;
 }
 
 /**
@@ -298,13 +300,13 @@ export function createFirestoreW7Store(db: Firestore): W7HealthStore {
   const summariesCol = (userId: string) =>
     db.collection('bogle_users').doc(userId).collection(W7_SUMMARY_COLLECTION);
   return {
-    async upsertDailyTotals(userId, summaries, nowIso, startedIso) {
+    async upsertDailyTotals(userId, summaries, nowIso, reconnect) {
       const stateRef = db.collection(IOS_SENSOR_SYNC_STATE_COLLECTION).doc(userId);
       // The disconnect check and every write share one transaction, so a disconnect that
       // commits mid-batch either lands first (and refuses it) or deletes what it wrote.
       return db.runTransaction(async (tx) => {
         const state = await tx.get(stateRef);
-        if (!writeAllowedAfter(state.data(), startedIso)) return false;
+        if (!writeAllowed(state.data(), reconnect)) return false;
         for (const summary of summaries) {
           tx.set(
             summariesCol(userId).doc(summary.date),
@@ -327,7 +329,7 @@ export function createFirestoreW7Store(db: Firestore): W7HealthStore {
       return snap.docs.length;
     },
     async purgeAllForUser(userId) {
-      // The marker goes first: every write after it is refused (see writeAllowedAfter and
+      // The marker goes first: every write after it is refused (see writeAllowed and
       // setIfStillConnected), and every write before it is deleted below.
       await db
         .collection(IOS_SENSOR_SYNC_STATE_COLLECTION)

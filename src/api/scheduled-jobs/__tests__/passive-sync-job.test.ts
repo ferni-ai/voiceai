@@ -332,39 +332,32 @@ describe('passive-sync-job', () => {
     }
   });
 
-  it('refuses a batch that began before the disconnect, and a later batch reconnects', async () => {
+  it('after a disconnect, refuses every sync the person did not reconnect, and their reconnect clears the marker', async () => {
     const fake = createFakeFirestore();
     const store = createFirestoreW7Store(fake.db);
     await ingestW7DailyTotals('u_w7', { dailyTotals: [DAY] }, store, NOW, ON);
-    const startedBefore = new Date(Date.now() - 60_000).toISOString();
     await disconnectAndPurgeW7Health('u_w7', store);
 
-    const late = await ingestW7DailyTotals(
-      'u_w7',
-      { dailyTotals: [DAY] },
-      store,
-      NOW,
-      ON,
-      startedBefore
-    );
-    expect(late).toEqual({ status: 'disconnected', storedCount: 0, prunedCount: 0 });
+    // A sync still running on the phone, or one that starts later, sends no reconnect.
+    for (let i = 0; i < 2; i += 1) {
+      // eslint-disable-next-line no-await-in-loop -- one sync after another
+      const leftover = await ingestW7DailyTotals('u_w7', { dailyTotals: [DAY] }, store, NOW, ON);
+      expect(leftover).toEqual({ status: 'disconnected', storedCount: 0, prunedCount: 0 });
+    }
     expect(healthLeft(fake.docs, 'u_w7')).toEqual([]);
     expect(fake.docs.get(`${IOS_SENSOR_SYNC_STATE_COLLECTION}/u_w7`)?.connected).toBe(false);
 
-    const startedAfter = new Date(Date.now() + 1_000).toISOString();
-    const again = await ingestW7DailyTotals(
-      'u_w7',
-      { dailyTotals: [DAY] },
-      store,
-      NOW,
-      ON,
-      startedAfter
-    );
+    // Turning sharing back on in the app sends reconnect: true.
+    const again = await ingestW7DailyTotals('u_w7', { dailyTotals: [DAY] }, store, NOW, ON, true);
     expect(again.status).toBe('ingested');
     expect(healthLeft(fake.docs, 'u_w7')).toHaveLength(1);
     const state = fake.docs.get(`${IOS_SENSOR_SYNC_STATE_COLLECTION}/u_w7`);
     expect(state?.connected).toBe(true);
     expect(state).not.toHaveProperty('disconnectedAt');
+
+    // Once reconnected, ordinary syncs land again without the flag.
+    const next = await ingestW7DailyTotals('u_w7', { dailyTotals: [DAY] }, store, NOW, ON);
+    expect(next.status).toBe('ingested');
   });
 
   it('skips cleanly when SENSOR_FM_ENCODER is off', async () => {

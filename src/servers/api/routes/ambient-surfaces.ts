@@ -113,7 +113,6 @@ async function handleSensorRoutes(
   if (!flagOn('IOS_SENSOR_PACK')) return false;
 
   if (pathname === '/api/ambient-mode/sensors/w7-health' && req.method === 'POST') {
-    const startedIso = new Date().toISOString();
     const body = await parseJsonBody(req);
     const preview = validateW7DailyBatch(body);
     if (!preview.ok) {
@@ -133,7 +132,7 @@ async function handleSensorRoutes(
       store,
       new Date(),
       process.env,
-      startedIso
+      body?.reconnect === true
     );
     const code = result.status === 'ingested' ? 200 : result.status === 'disconnected' ? 409 : 400;
     sendJson(res, code, {

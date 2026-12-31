@@ -162,7 +162,7 @@ describe('W7 iOS Sensor Pack ingestion guard and privacy invariants', () => {
       'user-sam-rivera',
       [{ date: '2026-10-20', stepCount: 3200 }],
       FIXED_NOW.toISOString(),
-      FIXED_NOW.toISOString()
+      false
     );
 
     const ingest = await ingestW7DailyTotals(
