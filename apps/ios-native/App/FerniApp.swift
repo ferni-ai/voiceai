@@ -392,10 +392,9 @@ final class AppModel {
         guard old != nil, old != uid else { return } // first launch keeps what's loading
         forgetPerson()
         Task {
-            await team.refresh()
-            await homeLine.refresh()
-            await refreshHomeCards()
-            await refreshClosedLoops()
+            if call.isActive { await call.end(); call.forgetPerson() } // #2868 item 39: A's call never runs on under B
+            await team.refresh(); await homeLine.refresh()
+            await refreshHomeCards(); await refreshClosedLoops()
         }
     }
 

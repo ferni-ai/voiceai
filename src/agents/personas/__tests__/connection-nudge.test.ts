@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ferniSaysGoodbye } from '../../shared/goodbye-phrases.js';
 import { connectionNudgeLine } from '../connection-nudge.js';
 import { happyExitFor, happyExitNote, type ExitInput } from '../happy-exits.js';
-import { noteRememberedLosses } from '../remembered-losses.js';
+import { noteRememberedLosses, rememberedLossesOf } from '../remembered-losses.js';
 
 const ON = { HAPPY_EXITS: 'on', CONNECTION_NUDGE: 'on' };
 const SISTER_CALL = [
@@ -161,6 +161,31 @@ describe('connection nudge (CONNECTION_NUDGE)', () => {
     expect(line(['Had coffee with my sister today.'], NUDGE_CALLS, dad)).toMatch(
       /reach your sister soon/
     );
+  });
+
+  it.each([
+    'I had a lovely lunch with my step mom today.',
+    'I had a lovely lunch with my step dad today.',
+    'I had a lovely lunch with my stepmom today.',
+    'I had a lovely lunch with my step-mom today.',
+  ])('never nudges toward a step-parent (%s)', (said) => {
+    expect(line([said])).toBe('');
+  });
+
+  it.each([
+    ['relationship', 'stepmother', 'Joan'],
+    ['relationship', 'late stepmother', 'Joan'],
+    ['health', 'passed away', 'Stepmom'],
+    ['health', 'passed away', 'Step mom'],
+  ])('a lost stepmother (%s = %s on %s) is never nudged as mom', (key, value, entity) => {
+    const facts = [
+      { entity, key, value, confidence: 0.9 },
+      { entity, key: 'health', value: 'she passed away in the fall', confidence: 0.9 },
+    ];
+    noteRememberedLosses(`call-step-${entity}-${value}`, { facts, followUps: [] });
+    const losses = rememberedLossesOf(`call-step-${entity}-${value}`);
+    expect([...(losses ?? [])].some((w) => w.startsWith('step'))).toBe(true);
+    expect(line(['I had a lovely lunch with my step mom today.'], NUDGE_CALLS, losses)).toBe('');
   });
 
   it('never nudges on a call whose recall never loaded', () => {

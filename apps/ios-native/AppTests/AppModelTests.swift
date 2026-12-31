@@ -142,6 +142,20 @@ final class AppModelTests: XCTestCase {
         XCTAssertFalse(model.consent.hasAgreed)
     }
 
+    /// #2868 item 39: another account signing in mid-call (Sign in with Apple
+    /// from Settings) ends the first person's call, so A's room and captions
+    /// never carry on under B.
+    func testAnotherAccountSigningInMidCallEndsTheFirstPersonsCall() async {
+        let model = model()
+        model.accountChanged(from: nil, to: "a")
+        model.call.start()
+        XCTAssertTrue(model.call.isActive)
+        model.accountChanged(from: "a", to: "b")
+        for _ in 0..<200 where model.call.isActive { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(model.call.isActive, "A's call ended when B signed in")
+        XCTAssertNil(model.call.startedAt, "and cleared for B")
+    }
+
     func testDeletingTheAccountEndsALiveCallEvenIfTheServerSaysNo() async {
         let model = model()
         model.call.start()

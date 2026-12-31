@@ -29,6 +29,18 @@ const ALL_ZERO_TRACE_ID = '00000000000000000000000000000000';
 const ALL_ZERO_SPAN_ID = '0000000000000000';
 const EMPTY_TRACE_FIELDS: Record<string, unknown> = Object.freeze({});
 
+/**
+ * Spread last into a line's fields to keep it out of every trace: the caller's
+ * fields win the merge, and pino drops undefined keys, so the line has no
+ * traceId, spanId or GCP trace key at all. For counts-only lines that must not
+ * join back to a call.
+ */
+export const UNTRACED_LOG_FIELDS: Readonly<Record<string, undefined>> = Object.freeze({
+  traceId: undefined,
+  spanId: undefined,
+  [GCP_TRACE_FIELD]: undefined,
+});
+
 let traceLogProvider: TraceLogProvider | null = null;
 
 /**
