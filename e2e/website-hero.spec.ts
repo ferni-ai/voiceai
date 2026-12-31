@@ -18,6 +18,15 @@ import { keepOffProdApi, serveBuiltSite, type BuiltSite } from './built-site-ser
 const PORT = 8772;
 const SITE = `http://127.0.0.1:${PORT}`;
 
+/**
+ * These rows cover the TTS hello. A build with HERO_VOICE_ORB=on plays the
+ * recorded greeting instead, so they turn the orb off in this browser, the
+ * way a visitor can (website-voice-orb.spec.ts covers the orb).
+ */
+async function useTtsHello(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => localStorage.setItem('ferni:hero-voice-orb', 'off'));
+}
+
 /** A 0.1 s silent 8 kHz mono WAV, so the browser has real audio to play. */
 function silentWav(): Buffer {
   const samples = 800;
@@ -87,6 +96,7 @@ test.describe('ferni.ai hero', () => {
 
   test('plays the hello and sends only the greeting', async ({ context, page }) => {
     await keepOffProdApi(context);
+    await useTtsHello(context);
     const bodies = await stubTts(context, 200);
     await page.goto(`${SITE}/`, { waitUntil: 'load' });
 
@@ -104,6 +114,7 @@ test.describe('ferni.ai hero', () => {
 
   test('says so when the voice cannot be reached', async ({ context, page }) => {
     await keepOffProdApi(context);
+    await useTtsHello(context);
     await stubTts(context, 503);
     await page.goto(`${SITE}/`, { waitUntil: 'load' });
 

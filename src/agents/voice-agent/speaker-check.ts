@@ -20,6 +20,10 @@
 
 import type { Room } from '@livekit/rtc-node';
 import { diag } from '../../services/diagnostic-logger.js';
+import {
+  forgetCall as forgetOthersMayHear,
+  noteSpeakerAnswer,
+} from '../personas/others-may-hear.js';
 import { endHouseholdSession, updateSessionSpeaker } from '../../services/voice/voice-household.js';
 import {
   getSpeakerChangeDetector,
@@ -69,6 +73,7 @@ export function cleanupSpeakerCheckSession(sessionId: string): void {
   sessionCleanups.delete(sessionId);
   sessionGates.delete(sessionId);
   removeSpeakerChangeDetector(sessionId);
+  forgetOthersMayHear(sessionId);
   endHouseholdSession(sessionId);
 }
 
@@ -156,6 +161,7 @@ export async function applySpeakerCheckReply(
     detector.reanchorToRecentVoice();
     sessionGates.get(sessionId)?.suppressForCall();
   }
+  noteSpeakerAnswer(sessionId, answer); // OTHERS_MAY_HEAR (others-may-hear.ts)
   await updateSessionSpeaker(sessionId, speakerId, 1);
   diag.session('👥 Speaker check answered', {
     answer,

@@ -48,10 +48,30 @@ export const FERNI_ASSISTANT_CORE_TOOLS: Readonly<Record<string, ToolDomain>> = 
   updateTask: 'productivity',
 };
 
+/**
+ * ERRANDS (off by default): the booking tools that start an errand, and answerErrand, which takes
+ * the owner's yes, no or stop on it (docs/plans/2026-12-28-errands-end-to-end.md). Ferni runs
+ * errands himself, so they lead his head after the assistant core.
+ */
+export const FERNI_ERRAND_TOOLS: Readonly<Record<string, ToolDomain>> = {
+  answerErrand: 'concierge',
+  makeRestaurantReservation: 'concierge',
+  scheduleHealthcareAppointment: 'concierge',
+  getServiceQuotes: 'concierge',
+};
+
+/** Ferni's head with `first` ahead of the rest of it, so the cap trims the rest before them. */
+export function withHeadFirst(
+  first: Readonly<Record<string, ToolDomain>>,
+  head: readonly string[]
+): readonly string[] {
+  const lead = Object.keys(first);
+  return [...lead, ...head.filter((name) => !lead.includes(name))];
+}
+
 /** Ferni's head with the assistant-core tools first, so the cap trims the rest of it before them. */
 export function withAssistantCore(head: readonly string[]): readonly string[] {
-  const core = Object.keys(FERNI_ASSISTANT_CORE_TOOLS);
-  return [...core, ...head.filter((name) => !core.includes(name))];
+  return withHeadFirst(FERNI_ASSISTANT_CORE_TOOLS, head);
 }
 
 /** Education and calculators, no securities picks (specialist-tool-sets.ts MONEY_EDUCATION). */

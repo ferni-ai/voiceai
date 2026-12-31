@@ -16,6 +16,7 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { writeHeld } from '../../utils/minor-care.js';
 import type { CheckInOutcome } from '../follow-through/index.js';
 import { readCheckinState, type CheckinState } from './checkin-state-store.js';
+import { scoreCommitmentForecast, type CommitmentForecastDeps } from './commitment-forecast.js';
 import { recordLifeOutcome } from './life-outcome-ledger.js';
 
 const VALUE: Record<CheckInOutcome, number> = { kept: 1, partly: 0.5, 'not-yet': 0 };
@@ -33,6 +34,8 @@ export interface CheckInLedgerDeps {
   readonly env?: Env;
   readonly readState?: (userId: string) => Promise<CheckinState>;
   readonly held?: (userId: string, sessionId: string) => boolean;
+  /** COMMITMENT_FORECAST: score Ferni's forecast once the answer is in the ledger. */
+  readonly forecast?: CommitmentForecastDeps;
 }
 
 export type CheckInLedgerResult =
@@ -84,5 +87,7 @@ export async function recordCheckInOutcome(
     },
     { db: deps.db, env }
   );
-  return res.status === 'recorded' ? 'recorded' : 'not_recorded';
+  if (res.status !== 'recorded') return 'not_recorded';
+  await scoreCommitmentForecast(input, { db: deps.db, env, ...deps.forecast });
+  return 'recorded';
 }

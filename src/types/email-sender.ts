@@ -28,6 +28,8 @@ export interface OutgoingEmail {
   /** Ignored: Gmail always sends as its configured mailbox (EMAIL_FROM). */
   from?: string;
   replyTo?: string;
+  /** The message this one answers, so mail apps show it in the same conversation. */
+  answers?: { messageId: string; references: string };
   /**
    * 'transactional' answers something the person did (approval, reminder, alert).
    * 'bulk' is anything they could opt out of (newsletter, outreach) and must carry `unsubscribe`.

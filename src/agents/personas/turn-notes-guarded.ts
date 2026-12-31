@@ -18,6 +18,7 @@ import {
 } from '../../services/identity/returning-caller.js';
 import { firstCallNote as raw_firstCallNote } from './first-call-rapport.js';
 import { roomGuestsNote as raw_roomGuestsNote } from './room-guests.js';
+import { othersMayHearNote as raw_othersMayHearNote } from './others-may-hear.js';
 import { nameCorrectionNote as raw_nameCorrectionNote } from './name-correction.js';
 import { callMeNote as raw_callMeNote } from './call-me-note.js';
 import { teammateIdentityNote as raw_teammateIdentityNote } from './teammate-identity.js';
@@ -42,7 +43,7 @@ import { withLiveData as raw_withLiveData } from './turn-shape.js';
 import { personaVoiceNote as raw_personaVoiceNote } from './persona-voice.js';
 import { attunementNote as raw_attunementNote } from './turn-attunement.js';
 import { newsNote as raw_newsNote } from './turn-toward-bids.js';
-import { callerSetsDepthNote as raw_callerSetsDepthNote } from './caller-sets-depth.js';
+import { depthOrChallengeNote as raw_depthOrChallengeNote } from './calibrated-challenge.js';
 import { repairNoteFor as raw_repairNoteFor } from './repair-check.js';
 import { formatNotes as raw_formatNotes } from './notes-before-words.js';
 import { listeningNotes as raw_listeningNotes } from './listen-first-turn.js';
@@ -54,6 +55,7 @@ import {
   noteReminder as raw_noteReminder,
   noteToldNote as raw_noteToldNote,
 } from '../shared/turn-receipt-session.js';
+import type { Env } from '../../config/env-flag.js';
 import { guarded, IDENTITY, IDENTITY_SAFE, SAFE } from './turn-note-guard.js';
 
 export const worldNowNote = guarded('worldNow', raw_worldNowNote, '', IDENTITY);
@@ -84,7 +86,22 @@ export const returningCallerTurnNote = guarded(
   IDENTITY
 );
 export const firstCallNote = guarded('firstCall', raw_firstCallNote, '', IDENTITY);
-export const roomGuestsNote = guarded('roomGuests', raw_roomGuestsNote, '', IDENTITY);
+/**
+ * ROOM_GUESTS's note, then OTHERS_MAY_HEAR's, which reads the room roomGuestsNote just updated
+ * (others-may-hear.ts); `careful` (crisis risk noted on the call: exits-held.ts) drops only the second.
+ */
+export const roomNotes = guarded(
+  'roomGuests',
+  (session: object, words: string, env: Env, plain: boolean, careful: boolean): string =>
+    [
+      raw_roomGuestsNote(session, words, env, plain),
+      raw_othersMayHearNote(session, words, { careful, env }),
+    ]
+      .filter(Boolean)
+      .join('\n'),
+  '',
+  IDENTITY
+);
 export const nameCorrectionNote = guarded('nameCorrection', raw_nameCorrectionNote, '', IDENTITY);
 export const callMeNote = guarded('callMe', raw_callMeNote, '', IDENTITY);
 export const teammateIdentityNote = guarded('teammateIdentity', raw_teammateIdentityNote, '', SAFE);
@@ -105,7 +122,7 @@ export const withLiveData = guarded('liveData', raw_withLiveData, ['', '']);
 export const personaVoiceNote = guarded('personaVoice', raw_personaVoiceNote, '', SAFE);
 export const attunementNote = guarded('attunement', raw_attunementNote, '');
 export const newsNote = guarded('news', raw_newsNote, '');
-export const callerSetsDepthNote = guarded('callerSetsDepth', raw_callerSetsDepthNote, '');
+export const depthOrChallengeNote = guarded('depthOrChallenge', raw_depthOrChallengeNote, '');
 export const repairNoteFor = guarded('repair', raw_repairNoteFor, '');
 export const formatNotes = guarded('directorNotes', raw_formatNotes, '');
 export const listeningNotes = guarded('listening', raw_listeningNotes, [] as string[]);

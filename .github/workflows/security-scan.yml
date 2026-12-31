@@ -1,6 +1,7 @@
 name: Security Scan
 
-# Daily dependency-audit Slack alert for critical advisories.
+# Daily dependency audit: the run fails on a critical advisory, so GitHub emails the
+# failed scheduled run (Slack was removed; advisories are public, so no private channel).
 # Secret scanning: CI's Security Scan (PRs, merge queue) and Secret Scan (main)
 # (pushes, plus a nightly full-history scan).
 # CodeQL static analysis runs in codeql.yml (and codeql-swift.yml for Swift).
@@ -22,9 +23,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Daily Slack alert on critical advisories. The issue listing every high and critical
-  # advisory is kept by audit-watch.yml; this job reads the same audit through the same
-  # script and only adds the alert, because the webhook secret lives in this workflow.
+  # Fails on critical advisories. The issue listing every high and critical advisory is
+  # kept by audit-watch.yml; this job reads the same audit through the same script and
+  # only adds the red run.
   dependency-audit:
     if: ${{ vars.OPTIONAL_CI != 'off' }}
     name: Dependency Audit
@@ -45,8 +46,8 @@ jobs:
           install-deps: 'false'
 
       # Red when the audit didn't run or its report can't be read, never "0 found".
-      # Advisories themselves don't fail this job: the issue lists them and the next
-      # step alerts on critical ones.
+      # Advisories don't fail this step: the issue lists them, and the last step fails
+      # a scheduled run on critical ones.
       - name: Audit dependencies
         run: node --experimental-strip-types scripts/ci/audit-watch.ts --summary-json "$RUNNER_TEMP/audit-summary.json"
 
@@ -61,13 +62,8 @@ jobs:
             jq -r '"| Severity | Count |", "|----------|-------|", (to_entries[] | "| \(.key) | \(.value) |")' "$summary"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Alert on critical vulnerabilities (scheduled runs only)
+      - name: Fail on critical advisories (scheduled runs only)
         if: github.event_name == 'schedule'
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
         run: |
           critical=$(jq -er '.critical' "$RUNNER_TEMP/audit-summary.json")
-          [ "$critical" -gt 0 ] || exit 0
-          jq -n --argjson n "$critical" \
-            '{text: "🔒 *Security Alert*: \($n) critical advisories in dependencies. The open issue labelled security lists them."}' |
-            curl -fsS -X POST "$SLACK_WEBHOOK_URL" -H 'Content-type: application/json' --data @-
+          [ "$critical" -eq 0 ] || { echo "::error::$critical critical advisories in dependencies. The open issue labelled security lists them."; exit 1; }

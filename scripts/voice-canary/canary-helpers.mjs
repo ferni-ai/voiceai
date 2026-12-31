@@ -101,9 +101,11 @@ export function loadFixturesOrError(options) {
 export function parseCliArgs(argv) {
   let env = process.env.CANARY_ENV || 'dev';
   let targetsPath = DEFAULT_TARGETS_PATH;
+  let outPath = '';
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--env' && argv[i + 1]) env = argv[++i];
     else if (argv[i] === '--targets' && argv[i + 1]) targetsPath = argv[++i];
+    else if (argv[i] === '--out' && argv[i + 1]) outPath = argv[++i];
   }
-  return { env, targetsPath };
+  return { env, targetsPath, outPath };
 }

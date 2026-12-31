@@ -1,0 +1,5 @@
+{
+  "exported": ["INDIRECT_WORDS", "holdsIndirectCheckinWords"],
+  "screened": ["INDIRECT_WORDS", "holdsIndirectCheckinWords"],
+  "previouslyScreened": ["INDIRECT_WORDS", "holdsIndirectCheckinWords"]
+}

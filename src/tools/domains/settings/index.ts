@@ -10,9 +10,14 @@
 import { createDomainExport } from '../../registry/loader.js';
 import { languageToolDefinitions } from './language-tools.js';
 import { themeToolDefinitions } from './theme-tools.js';
+import { phoneLinkToolDefinitions } from './phone-link-tools.js';
 
 // Combine all settings tools
-const allSettingsTools = [...languageToolDefinitions, ...themeToolDefinitions];
+const allSettingsTools = [
+  ...languageToolDefinitions,
+  ...themeToolDefinitions,
+  ...phoneLinkToolDefinitions(),
+];
 
 // Export combined tools as the domain
 export const { getToolDefinitions, domain, definitions } = createDomainExport(
@@ -23,3 +28,4 @@ export const { getToolDefinitions, domain, definitions } = createDomainExport(
 // Also export individual tool sets for testing
 export { languageToolDefinitions } from './language-tools.js';
 export { themeToolDefinitions } from './theme-tools.js';
+export { registerPhoneLinkPorts } from './phone-link-tools.js';

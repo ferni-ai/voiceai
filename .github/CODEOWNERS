@@ -81,7 +81,9 @@
 /src/agents/multi-agent/turn-intelligence.ts @sethdford
 /src/agents/personas/action-claim-guard.ts @sethdford
 /src/agents/personas/action-claims.ts @sethdford
+/src/agents/personas/calibrated-challenge.ts @sethdford
 /src/agents/personas/call-under-way.ts @sethdford
+/src/agents/personas/claim-keeps-help.ts @sethdford
 /src/agents/personas/emergency-claim.ts @sethdford
 /src/agents/personas/emergency-correction.ts @sethdford
 /src/agents/personas/ferni-agent.ts @sethdford
@@ -99,6 +101,7 @@
 /src/agents/personas/turn-holds.ts @sethdford
 /src/agents/personas/understanding-rules.ts @sethdford
 /src/agents/processors/injection-builders/safety-coaching-builders.ts @sethdford
+/src/agents/good-news-callback.ts @sethdford
 /src/agents/remembered-fact-store-register.ts @sethdford
 /src/agents/shared/call-farewell.ts @sethdford
 /src/agents/shared/call-wrap-up.ts @sethdford
@@ -139,7 +142,11 @@
 /src/services/outreach/sms-reply/sms-reply.ts @sethdford
 /src/services/outreach/sms-reply/sms-reply-reads.ts @sethdford
 /src/services/outreach/sms-reply/sms-reply-text.ts @sethdford
+/src/services/outreach/email-reply/answer-reply.ts @sethdford
+/src/services/outreach/email-reply/crisis-reply-email.ts @sethdford
+/src/services/outreach/email-reply/answer-words.ts @sethdford
 /src/services/outreach/owner-call-quiet.ts @sethdford
+/src/services/outreach/missed-day-rescue.ts @sethdford
 /src/services/principal-alignment/human-referral.ts @sethdford
 /src/services/voice/conversational-call-service.ts @sethdford
 /src/services/voice/persona-call-refusal.ts @sethdford
@@ -253,6 +260,7 @@
 /src/services/call-capture-consent.ts @sethdford
 /src/services/cognitive-intelligence/ant-tracker.ts @sethdford
 /src/services/conversation-thread/group-outreach.ts @sethdford
+/src/services/conversation-thread/inbound-email.ts @sethdford
 /src/services/conversation-thread/thread-manager.ts @sethdford
 /src/services/conversation-thread/thread-recorder.ts @sethdford
 /src/services/creative-you/conversation-integration.ts @sethdford
@@ -270,6 +278,7 @@
 /src/services/monetization/value-capture.ts @sethdford
 /src/services/outreach/morning-brief/freshness.ts @sethdford
 /src/services/outreach/outreach-intelligence.ts @sethdford
+/src/services/outreach/proactive-channels/care-call-triggers.ts @sethdford
 /src/services/outreach/proactive-channels/pondered-triggers.ts @sethdford
 /src/services/outreach/proactive-channels/triggers.ts @sethdford
 /src/services/persistence/index.ts @sethdford
@@ -307,6 +316,8 @@
 /src/tools/domains/telephony/owner-contact.ts @sethdford
 /src/tools/handoff/transfer-aliases.ts @sethdford
 /src/tools/registry/held-write.ts @sethdford
+/src/tools/registry/registered-create.ts @sethdford
+/src/tools/registry/safety-tool-throw.ts @sethdford
 /src/utils/phrase-match.ts @sethdford
 /src/utils/write-hold.ts @sethdford
 /src/agents/multi-agent/beyond-frontier-human-behaviors.ts @sethdford

@@ -11,7 +11,8 @@ import type { CollectionReference, DocumentReference, Firestore } from 'firebase
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { ERASED_STORES, storeLabel } from '../../../services/platform/user-stores.js';
 import { eraseUserRecord } from '../../../services/platform/erase-user-record.js';
-import { eraseEphemeralSubject } from '../ephemeral-call.js';
+import { eraseEphemeralSubject, finishLeftoverCalls } from '../ephemeral-call.js';
+import { markEphemeralCall } from '../../../services/platform/ephemeral-leftovers.js';
 
 vi.mock('firebase-admin/app', async () => vi.importActual('firebase-admin/app'));
 vi.mock('firebase-admin/firestore', async () => vi.importActual('firebase-admin/firestore'));
@@ -114,5 +115,76 @@ describe.skipIf(!emulator)('a call that keeps nothing (EPHEMERAL_CALL)', () => {
     expect(left).toEqual([]);
     expect([...(await docsNaming(subject)).keys()]).toEqual([]);
     expect(await docsNaming(person)).toEqual(before);
+  });
+
+  it("in safety mode, keeps the call's crisis records on the owner's account and erases the rest", async () => {
+    const owner = `owner${Date.now()}`.padEnd(28, '0').slice(0, 28);
+    const subject = `ephemeral:safety-${Date.now()}`;
+    for (const store of ERASED_STORES.map(storeLabel)) await seed(store, subject, 'call');
+    await db.doc(`bogle_users/${owner}`).set({ marker: 'owner' });
+    const event = await db.collection('crisis_events').add({
+      userId: subject,
+      crisisType: 'suicidal',
+      severity: 'high',
+      reader: 'patterns',
+      resourcesProvided: true,
+      createdAt: new Date(),
+    });
+    await db
+      .doc(`bogle_users/${subject}/crisis_signals/sig-1`)
+      .set({ userId: subject, level: 'crisis', timestamp: new Date().toISOString() });
+    const ownerBefore = await docsNaming(owner);
+
+    const left = await eraseEphemeralSubject(subject, { sleep: async () => undefined }, owner);
+
+    expect(left).toEqual([]);
+    expect([...(await docsNaming(subject)).keys()]).toEqual([]);
+    expect((await event.get()).data()?.userId).toBe(owner);
+    const signal = await db.doc(`bogle_users/${owner}/crisis_signals/sig-1`).get();
+    expect(signal.data()?.userId).toBe(owner);
+    expect(signal.data()?.level).toBe('crisis');
+    const ownerAfter = await docsNaming(owner);
+    for (const [path, data] of ownerBefore) expect(ownerAfter.get(path)).toEqual(data);
+    // Only crisis records were added to the owner (the seeded crisis_events store's too)
+    const added = [...ownerAfter.keys()].filter((path) => !ownerBefore.has(path));
+    expect(added.length).toBeGreaterThanOrEqual(2);
+    for (const path of added) expect(path).toMatch(/^crisis_events\/|\/crisis_signals\//);
+  });
+
+  it('a later call finishes a leftover: moves its crisis record, erases it, leaves live and unmarked ones', async () => {
+    const owner = `lefty${Date.now()}`.padEnd(28, '0').slice(0, 28);
+    const stamp = Date.now();
+    const old = `ephemeral:old-${stamp}`;
+    const live = `ephemeral:live-${stamp}`;
+    const unmarked = `ephemeral:unmarked-${stamp}`;
+    const longAgo = new Date(Date.now() - 7 * 60 * 60 * 1000);
+    await markEphemeralCall(db, old, owner, longAgo);
+    await seed('bogle_users/{uid}/conversations', old, 'leftover');
+    await db
+      .doc(`bogle_users/${old}/crisis_signals/sig-old`)
+      .set({ userId: old, level: 'crisis', timestamp: longAgo.toISOString() });
+    await markEphemeralCall(db, live, owner, new Date());
+    await seed('bogle_users/{uid}/conversations', live, 'live');
+    await seed('bogle_users/{uid}/conversations', unmarked, 'unmarked');
+    await db.doc(`bogle_users/${unmarked}`).set({ marker: 'no owner on record' });
+
+    const finished = await finishLeftoverCalls('ephemeral:this-call');
+
+    expect(finished).toBe(1);
+    expect([...(await docsNaming(old)).keys()]).toEqual([]);
+    const signal = await db.doc(`bogle_users/${owner}/crisis_signals/sig-old`).get();
+    expect(signal.data()?.userId).toBe(owner);
+    // a call that may still be running, and one with no owner on record, are left alone
+    expect((await docsNaming(live)).size).toBeGreaterThan(0);
+    expect((await docsNaming(unmarked)).size).toBeGreaterThan(0);
+  });
+
+  it('a finished erase removes the mark with the record', async () => {
+    const subject = `ephemeral:marked-${Date.now()}`;
+    await markEphemeralCall(db, subject, null, new Date(Date.now() - 7 * 60 * 60 * 1000));
+    await seed('bogle_users/{uid}/conversations', subject, 'call');
+    expect(await eraseEphemeralSubject(subject, { sleep: async () => undefined })).toEqual([]);
+    expect((await db.doc(`bogle_users/${subject}`).get()).exists).toBe(false);
+    expect(await finishLeftoverCalls('ephemeral:this-call')).toBe(0);
   });
 });

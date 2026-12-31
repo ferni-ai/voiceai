@@ -12,7 +12,7 @@
 
 import type { IncomingMessage } from 'http';
 import type { NextFunction, Request, Response } from 'express';
-import { twilioCallbackOrigins } from '../services/outreach/webhooks/twilio-callback-url.js';
+import { twilioCallbackOrigins } from '../services/external-apis/twilio-callback-url.js';
 import { validateTwilioSignature } from '../services/outreach/webhooks/twilio-webhooks.js';
 import { getLogger } from '../utils/safe-logger.js';
 

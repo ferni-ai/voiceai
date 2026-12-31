@@ -8,19 +8,19 @@
  *   npx tsx scripts/devdb/copy-user.ts --uid <uid> --apply               # copy what dev lacks
  *   npx tsx scripts/devdb/copy-user.ts --uid <uid> --apply --overwrite   # replace what dev has
  *
- * What is the person's: the account-erasure catalog (ERASED_STORES in
- * src/services/platform/user-stores.ts), the reviewed list "delete my account" must
- * leave empty, so every store in it holds only this person's documents. Minus the
- * stores in EXCLUDED_STORES and EXCLUDED_SUBCOLLECTIONS below, each with its reason.
- * A store added to that catalog later is copied too; copy-user.test.ts pins the list,
- * so the addition shows up in review. Under the person's two records, bogle_users/{uid}
- * and users/{uid}, only the subcollections in COPIED_SUBCOLLECTIONS are copied: a
- * store nobody has reviewed (a new credential) stays behind. Every copied document goes
+ * What is copied: a short reviewed allowlist (dev-copy-allowlist.ts) of the person's
+ * stores in the account-erasure catalog (ERASED_STORES in
+ * src/services/platform/user-stores.ts): the account record, with only the fields dev
+ * needs, and a few stores that hold no words. Everything else stays in prod, including
+ * the person's memories: dev tests of memory and recall use fictional data. A store added
+ * to the code later is not copied until it is reviewed and listed there. EXCLUDED_STORES
+ * and EXCLUDED_SUBCOLLECTIONS below still name, with reasons, what must never be copied
+ * even if listed. Every copied document goes
  * through the export's secret filter (export-redaction.ts) at every depth: token fields
  * (linkedInTokens, fcmTokens, pushToken, a workflow's secretKey, ...), sealed token
  * records and credential-looking values are dropped.
  *
- * Each document is copied with its id, its subcollections at any depth and its field
+ * Each document is copied with its id, its allowlisted subcollections and its field
  * types (Timestamps stay Timestamps), in batches of at most 500 writes. Documents dev
  * already has are skipped unless --overwrite. Output is counts per store, never a uid,
  * a name or a document's contents.
@@ -42,6 +42,12 @@ import {
 } from '../../src/services/platform/export-redaction.js';
 import { DATA_MAPS, KEPT_FIELDS } from '../../src/services/platform/user-records-export.js';
 import { isSyntheticUserId, namesNoAccount } from '../../src/utils/synthetic-user.js';
+import {
+  COPIED_FIELDS,
+  COPIED_ROOT_STORES,
+  COPIED_SUBCOLLECTION_REASONS,
+} from './dev-copy-allowlist.js';
+import { SENSITIVE_STORES, SENSITIVE_SUBCOLLECTIONS } from './sensitive-records.js';
 
 export const SOURCE_DATABASE = '(default)';
 export const DEST_DATABASE = 'ferni-dev';
@@ -118,6 +124,7 @@ export const EXCLUDED_STORES: Readonly<Record<string, string>> = {
   // also excluded as subcollections, at any depth, through EXCLUDED_NAMES
   'crisis_signals/{uid}': CRISIS,
   'crisis_events[userId]': CRISIS,
+  ...SENSITIVE_STORES,
 };
 
 /**
@@ -125,6 +132,7 @@ export const EXCLUDED_STORES: Readonly<Record<string, string>> = {
  * document found by an owner field, and under anything below those.
  */
 export const EXCLUDED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
+  ...SENSITIVE_SUBCOLLECTIONS,
   google_calendar_tokens: CREDENTIAL,
   outlook_tokens: CREDENTIAL, // OUTLOOK_CONNECT's sealed Microsoft grant
   push_subscriptions: CREDENTIAL,
@@ -209,25 +217,6 @@ export const EXCLUDED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
 };
 
 /**
- * Names written under a user record that are left out of COPIED_SUBCOLLECTIONS but not
- * excluded everywhere: elsewhere the same name holds ordinary data (cameo_engagements
- * keeps a history). Each is written only below an excluded store.
- */
-export const NOT_COPIED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
-  list: `${DEVICE}: homekit/devices/list`,
-  pending: `${QUEUE}: homekit/commands/pending, run on the real home`,
-  history: `${DEVICE}: homekit/commands/history`,
-  transcript: `${OTHERS}: group_sessions/{id}/transcript`,
-  action_items: `${OTHERS}: group_sessions/{id}/action_items, assigned and said by participants`,
-  owner_reports:
-    "the prod send claims for Ferni's done reports: a dev copy would make dev's daily note repeat prod's",
-  keepsake_cards: 'post-call What Shifted keepsake cards: personal prod reflections kept in prod',
-  fact_vectors: 'search vectors made from facts: dev makes its own on the next call',
-  said_index: 'search vectors made from calls: dev makes its own on the next call',
-  becoming_letters: 'monthly Who You Are Becoming letters: personal prod reflections kept in prod',
-};
-
-/**
  * A collection name excluded wherever it appears as a subcollection: the names above, the
  * collection of every EXCLUDED_STORES entry (credentials, queues, other people's data), any
  * reminders / *_reminders / outreach_* (SCHEDULING), and any name holding a credential word
@@ -243,97 +232,18 @@ const EXCLUDED_NAMES: ReadonlySet<string> = new Set([
 export const excludedSubcollection = (name: string): boolean =>
   SCHEDULING_NAME.test(name) || EXCLUDED_NAMES.has(name) || isSecretField(name);
 
-/** The person's two records: below them, a subcollection is copied only if allowlisted */
+/** The person's two records: the account record, and the only stores with copied subcollections */
 const USER_RECORDS: ReadonlySet<string> = new Set(['bogle_users', 'users']);
 
-/**
- * The subcollections copied from under bogle_users/{uid} and users/{uid}, at any depth: an
- * ALLOWLIST, so a store nobody has classified is never copied. copy-user.test.ts reads the
- * code's writers and fails on a name that is in neither this list nor the exclusions.
- * Credentials and authenticators are never listed here; person_model is built from copied stores.
- */
+/** The subcollections copied from under bogle_users/{uid} and users/{uid}: the allowlist */
 export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
-  `
-  action_trust active_context active_predictions ai_notices alarms ambient
-  analytics anomalies anticipatory_planning apology_records associative_memory audit_log
-  behavioral_finance behavioral_intelligence behavioral_patterns
-  behavioral_triggers biometric_readings blind_spots blockers booking_prefs briefings bth_feedback
-  bth_signals burnout_patterns calendar calendar_data
-  capacity career_data causal_timeseries celebration_balance celebration_momentum celebrations
-  ceo_blockers ceo_decisions ceo_energy ceo_focus_sessions ceo_gratitude ceo_ideas ceo_journal
-  ceo_priorities ceo_reflections ceo_weekly_reviews ceo_wins coach_media_picks
-  coaching_intelligence cognitive_learning commitment_checkins commitment_devices commitments
-  common_ground communication_debts communication_events communication_profiles decision_journal
-  communication_style conflict_history
-  consolidated_memories contemplative_practices contradiction_comfort conversation_patterns
-  conversation_plans conversation_scores conversation_summaries conversation_threads
-  conversations corrections correlations counterfactual_patterns counterfactuals
-  cross_persona_insights cyclical_patterns decision_points decision_scores
-  decisions deep_understanding detected_milestones detected_patterns dismissed_insights dream_runs dreams
-  dynamic_entities
-  dynamic_facts dynamic_relationships embedding_intelligence
-  emotion_vocabulary emotional_arcs emotional_patterns emotional_threads energy energy_data
-  energy_interactions energy_readings engagement_events enough_statements entities
-  event_history event_meanings event_pattern_memory event_patterns event_stories
-  experimentation experiments external_data extracted_facts extraction_history facts
-  favorite_places feedback ferni_commitments financial_data financial_goals
-  financial_profile fire_progress focus_sessions follow_through follow_up_actions follow_ups
-  friction_points future_letters future_self_letters gift_history goal_progress goals gratitude
-  greeting_state growth_activities growth_markers growth_milestones habit_autopsies habit_completions
-  habit_dna habits handoff_preferences health_metrics health_summaries human_memory
-  human_signals humanization humor_history ideas identity_statements implementation_intentions
-  implicit_preferences important_dates info_preferences inside_jokes insight_tasks insights
-  insights_cache intentionDays intents investment_theses ios_health_w7_summaries items journal key_moments
-  keystone_observations knowledge_graph knowledge_state learned_expressions learnings
-  legacy_statements life_automation life_chapters life_coaching life_coaching_analytics
-  life_events life_simulations life_synthesis life_theses life_trajectories
-  lifestyle_preferences linguistic_profiles lists marketplace_installs maya_gamification
-  maya_notifications memories
-  memory_capsules memory_graph_edges memory_highlights memory_links memory_protection
-  memory_state memory_systems meta milestone_detector milestones mind_model moments
-  monetization_fund_contributions monetization_journey monetization_tips
-  monetization_value_capture mood_calendar moods motivational_interviewing move_outcomes
-  music_learning narrative network notes notifications nudge_engine onboarding_arc
-  ontology_concepts ontology_edges ontology_entities ontology_hyperedges ontology_predictions
-  ontology_snapshots ontology_topics open_loops
-  paradoxes pattern_mirror pattern_occurrences pattern_predictions patterns persona_affinities
-  persona_bonds persona_interactions persona_life_updates persona_told person_model personal_dates
-  personality_profiles personality_resonance pets planning_coordination portfolio
-  post_event_learning practice_sessions practices pre_briefings predicted_handoffs predictions
-  predictive predictive_insights predictive_intelligence predictive_ml predictive_signals
-  preferences priorities proactive_insights profile promoted_entities protective_boundaries
-  quality_metrics quant_insights question_history reading_between_lines reading_list
-  recovery_events reinforcement_messages relational_graph relational_nodes relationship_arc
-  relationship_connections relationship_milestones relationship_network relationship_nodes
-  relationship_temperatures relationships research_synthesis response_quality
-  revelation_profile rides risk_events routing_preferences sabotage_patterns sanctuary_stats
-  saved_rituals seasonal_observations seasonal_planning self_awareness self_perception_gaps
-  semantic_correlations semantic_threads session_quality session_state
-  session_summaries sessions setback_patterns settings shared_memories shared_moments
-  silence_patterns silence_records social_events social_graph spontaneous_sharing
-  style_profile summaries superhuman superhuman_alerts superhuman_cache superhuman_predictive
-  superhuman_profiles surfaced_content surfacing_events system tasks team team_engagement
-  team_insights temporal_snapshots tendency_signals timers timing_intelligence
-  topic_patterns transition_signals trust trust_moments trust_profiles trust_signals turns
-  unified_memories unsaid_topics unspoken_needs utility_preferences
-  value_conflicts values vocal_baseline voice_biomarkers voice_contexts voice_memos
-  voice_prosody voice_sessions vulnerability_deposits vulnerability_tracking wellbeing
-  wellbeing_profile wellbeing_snapshots wins wisdom_incubation wisdom_patterns world_facts
-`
-    .trim()
-    .split(/\s+/)
+  Object.keys(COPIED_SUBCOLLECTION_REASONS)
 );
 
-/** Whether a subcollection is copied: never if excluded, and under a user record only if listed */
+/** Whether a subcollection is copied: only under the account record, listed and not excluded */
 export const copiedSubcollection = (name: string, underUserRecord: boolean): boolean =>
-  !excludedSubcollection(name) && (!underUserRecord || COPIED_SUBCOLLECTIONS.has(name));
+  underUserRecord && !excludedSubcollection(name) && COPIED_SUBCOLLECTIONS.has(name);
 
-/**
- * What is copied: the erasure catalog minus EXCLUDED_STORES. The semantic index (vectors,
- * memory_vectors) is copied: the person's own words, and dev recall searches it; the owner
- * query is the exact metadata.userId match, so nobody else's documents come along. Its
- * entries of the EXCLUDED_INDEX_TYPES (meeting_memory) are not copied.
- */
 /**
  * Search-index entries (vectors, memory_vectors) left behind by type (metadata.entityType):
  * the index copy of a store that is itself excluded, carrying other people's data.
@@ -348,9 +258,38 @@ export function excludedIndexEntry(data: Record<string, unknown> | undefined): b
   return typeof type === 'string' && Object.hasOwn(EXCLUDED_INDEX_TYPES, type);
 }
 
+/** What is copied: the catalog's stores on the allowlist, never an excluded one */
 export const COPIED_STORES: readonly OwnedStore[] = ERASED_STORES.filter(
-  (s) => !Object.hasOwn(EXCLUDED_STORES, storeLabel(s))
+  (s) =>
+    Object.hasOwn(COPIED_ROOT_STORES, storeLabel(s)) &&
+    !Object.hasOwn(EXCLUDED_STORES, storeLabel(s))
 );
+
+/** A flag map with only flag names set to 'on' or 'off' */
+function flagStatesOnly(flags: unknown): Record<string, string> {
+  if (typeof flags !== 'object' || flags === null) return {};
+  return Object.fromEntries(
+    Object.entries(flags).filter(([, v]) => v === 'on' || v === 'off')
+  ) as Record<string, string>;
+}
+
+/**
+ * A copied root document with only its COPIED_FIELDS (the account record, a flag
+ * override); a document under it as it is, since only allowlisted names get that far.
+ */
+export function copiedFieldsOnly(
+  path: string,
+  uid: string,
+  data: Record<string, unknown>
+): Record<string, unknown> {
+  const [root, id, ...rest] = path.split('/');
+  const fields: ReadonlySet<string> | undefined = COPIED_FIELDS[root ?? ''];
+  if (rest.length > 0 || id !== uid || fields === undefined) return data;
+  const kept = Object.entries(data).filter(([k]) => fields.has(k));
+  return Object.fromEntries(
+    root === 'feature_flag_overrides' ? kept.map(([k, v]) => [k, flagStatesOnly(v)]) : kept
+  );
+}
 
 /** Why this uid must not be copied, or null. One real Firebase uid only. */
 export function uidRefusal(uids: readonly string[]): string | null {
@@ -472,7 +411,8 @@ export async function copyUser(opts: {
         }
         count.copied += 1;
         if (!apply) continue;
-        const data = forDev(snap.data() ?? {}, dest, fieldNamesFor(snap.ref.path, uid));
+        const kept = copiedFieldsOnly(snap.ref.path, uid, snap.data() ?? {});
+        const data = forDev(kept, dest, fieldNamesFor(snap.ref.path, uid));
         batch.set(dest.doc(snap.ref.path), data as Record<string, unknown>);
         if (++pending >= BATCH_LIMIT) await flush();
       }

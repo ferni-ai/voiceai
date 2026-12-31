@@ -136,6 +136,23 @@ describe('errandDispatcher', () => {
     ]);
   });
 
+  it('gives the place, its number and the code when a booking the owner turned down still stands', async () => {
+    const { store, reports, dispatch } = await setup();
+    await dispatch(errand(store), {
+      kind: 'notify_owner',
+      about: 'booking_stands',
+      placeId: 'place_1',
+      phone: '+15550100101',
+      confirmation: 'BX-7731',
+      idemKey: 'err_1:notify:booking_stands:place_1:1',
+      retry: RETRY_POLICY.notify_owner,
+    });
+
+    expect(reports[0]?.needsYou).toBe(true);
+    expect(reports[0]?.headline).toMatch(/still has "a dental cleaning" booked/);
+    expect(reports[0]?.headline).toContain('+15550100101, confirmation BX-7731');
+  });
+
   it('refuses every outward effect as never sent', async () => {
     const { store, dispatch } = await setup();
     const call: Effect = {

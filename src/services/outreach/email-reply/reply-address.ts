@@ -25,6 +25,18 @@ const MAILBOX = /^([a-z0-9._-]+)@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/i;
 const sameAddress = (a: string, b: string): boolean =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
 
+const withToken = (local: string, domain: string, token: string): string =>
+  `${local}+r_${token}@${domain}`;
+
+/**
+ * The private address a message came to, for answering someone who isn't the member: what
+ * they write back is read again. It tells them nothing new; they wrote to it.
+ */
+export function addressWrittenTo(token: string): string | undefined {
+  const mailbox = MAILBOX.exec(process.env.EMAIL_REPLY_MAILBOX?.trim() ?? '');
+  return mailbox ? withToken(mailbox[1], mailbox[2], token) : undefined;
+}
+
 async function mintReplyAddress(
   to: string,
   owner: ReplyTokenOwner,
@@ -36,7 +48,7 @@ async function mintReplyAddress(
   // hex: some mail servers lower-case the part before the @
   const token = randomBytes(16).toString('hex');
   await saveReplyToken(token, owner, new Date());
-  return `${local}+r_${token}@${domain}`;
+  return withToken(local, domain, token);
 }
 
 /**

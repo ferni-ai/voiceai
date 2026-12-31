@@ -57,11 +57,13 @@ export { noteMeansInHandShadow, readsImminentLive } from './crisis-means-shadow.
 // Risk noted on a call, reads in flight aside: the outreach gate holds outbound (consent-send.ts).
 // Whether a call has crisis risk noted, settled reads only: crisis replies get no recalled memory.
 // Note risk on a call: the reply gate's fail-closed settle (crisis-gate-failure.ts).
+// A turn's finished crisis read was none or low (turnReadLow): a note that follows only a calm read.
 export {
   crisisReadInFlight,
   crisisRiskNoted,
   crisisRiskThisCall,
   noteCrisisRisk,
+  turnReadLow,
 } from './crisis-call-risk.js';
 // A crisis pattern holds the call's memory before capture (transcript-handler.ts).
 export { holdOnCrisisPattern } from './crisis-pattern-hold.js';
@@ -202,7 +204,7 @@ export type {
 // UNIFIED API
 // ============================================================================
 
-import { type Firestore } from 'firebase-admin/firestore';
+import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { removeUndefined } from '../../utils/firestore-utils.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
@@ -213,6 +215,7 @@ import {
   type CrisisType,
 } from './crisis-detection.js';
 import { generateCrisisResponse, type CrisisResponseContent } from './crisis-response.js';
+import { setReferralCountStore } from './crisis-referral-count.js';
 import {
   buildEscalationContext,
   determineEscalation,
@@ -458,6 +461,20 @@ export async function getUserCrisisHistory(
 // ============================================================================
 
 export { recordSpokenReplyAudit } from './domain/relational-audit.js';
+export { countTextReferral, countVoiceReferral } from './crisis-referral-count.js';
+
+// CRISIS_REFERRAL_COUNT: one tally document per month, counters only (crisis-referral-count.ts).
+setReferralCountStore({
+  async add(month, fields) {
+    const db = getFirestoreInstance();
+    if (!db) throw new Error('Firestore unavailable');
+    const inc = Object.fromEntries(fields.map((f) => [f, FieldValue.increment(1)]));
+    await db
+      .collection('crisis_referral_counts')
+      .doc(month)
+      .set(removeUndefined({ ...inc, updatedAt: new Date() }), { merge: true });
+  },
+});
 
 export default {
   performSafetyCheck,
