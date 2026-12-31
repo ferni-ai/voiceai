@@ -24,6 +24,8 @@ describe('a call that keeps nothing (EPHEMERAL_CALL)', () => {
     expect(note?.content).toMatch(/Never offer or promise to remember.*remind/);
     expect(note?.content).toContain(NOT_KEPT_LINE);
     expect(note?.content).toContain('Safety comes first');
+    // asked mid-crisis, the help comes before the answer about keeping the call
+    expect(note?.content).toMatch(/may be in danger, help them first, and only after that answer/);
     // no linked-service lookup for a throwaway subject
     expect(isConnectedAsync).not.toHaveBeenCalled();
   });
