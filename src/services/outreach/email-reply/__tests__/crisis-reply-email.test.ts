@@ -39,7 +39,7 @@ describe('sendCrisisReplyEmail', () => {
     const found = execFileSync(
       'git',
       ['grep', '-lE', 'crisis-reply-email(\\.js)?[\'"`]', '--', 'src', 'apps', 'scripts'],
-      { encoding: 'utf8' }
+      { encoding: 'utf8', maxBuffer: 1 << 28 }
     );
     const importers = found.split('\n').filter((f) => f && !f.includes('__tests__'));
     expect(importers).toEqual(['src/services/outreach/email-reply/send-answer.ts']);
