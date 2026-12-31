@@ -39,8 +39,6 @@ const NOT_YET: Readonly<Record<string, number>> = {
   'developer/index.ts': 10,
   'dream-tracking/index.ts': 3,
   'entertainment/apple-music-tools.ts': 2,
-  'entertainment/index.ts': 2,
-  'entertainment/music.ts': 2,
   'entertainment/spotify.ts': 2,
   'finance/plaid.ts': 2,
   'games/index.ts': 5,
@@ -154,6 +152,13 @@ describe('tool failure returns: census over src/tools/domains', () => {
 
   it('the information tools (getNews, getSports, getWeather, getWeatherForecast) have no plain-text failure return', () => {
     for (const file of ['information/index.ts', 'information/weather-tools.ts']) {
+      expect(counts[DOMAINS + file]).toBeUndefined();
+      expect(NOT_YET[file]).toBeUndefined();
+    }
+  });
+
+  it('the music tools (playMusic, musicControl, musicInfo) have no plain-text failure return', () => {
+    for (const file of ['entertainment/index.ts', 'entertainment/music.ts']) {
       expect(counts[DOMAINS + file]).toBeUndefined();
       expect(NOT_YET[file]).toBeUndefined();
     }

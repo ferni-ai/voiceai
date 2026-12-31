@@ -1,8 +1,11 @@
+import { EventEmitter } from 'node:events';
+import { llm } from '@livekit/agents';
 import { afterEach, describe, expect, it } from 'vitest';
 import { flushBqEvents, setBqTransportForTests } from '../../../services/analytics/bq-events.js';
 import { emitLiveTurnEval } from '../live-turn-eval-flywheel.js';
 import type { TurnReceipt } from '../turn-receipt.js';
 import { withTurnMetricsBq } from '../turn-receipt-bq.js';
+import { attachTurnReceipts } from '../turn-receipt-session.js';
 
 function makeReceipt(overrides: Partial<TurnReceipt> = {}): TurnReceipt {
   return {
@@ -250,5 +253,50 @@ describe('live-turn-eval-flywheel', () => {
 
     expect(seenReceipts).toHaveLength(1);
     expect(sent.filter((b) => b.table === 'eval_results')).toHaveLength(1);
+  });
+
+  // Dev 2026-12-25: a story told again after the caller's "yeah" scored as a clean reply.
+  it('scores a reply that retells the last one as not delivered cleanly', async () => {
+    const story = 'My grandpa once drove his tractor all the way to town just to buy one lemon.';
+    const session = Object.assign(new EventEmitter(), { _activity: {} });
+    const receipts: TurnReceipt[] = [];
+    attachTurnReceipts(session as never, {
+      sessionId: 'RM_retold',
+      userId: 'u1',
+      persona: () => 'ferni',
+      emit: (r) => receipts.push(r),
+      env: {},
+    });
+    const add = (role: 'user' | 'assistant', content: string) =>
+      session.emit('conversation_item_added', { item: llm.ChatMessage.create({ role, content }) });
+    for (const caller of ['tell me a story', 'yeah']) {
+      add('user', caller);
+      session.emit('agent_state_changed', { oldState: 'thinking', newState: 'speaking' });
+      add('assistant', story);
+      session.emit('agent_state_changed', { oldState: 'speaking', newState: 'listening' });
+    }
+    const retold = receipts[1] as TurnReceipt;
+    const rows: Array<Record<string, unknown>> = [];
+    setBqTransportForTests(async (_table, sent) => {
+      rows.push(...sent);
+    });
+    const quality = async (receipt: TurnReceipt) => {
+      rows.length = 0;
+      emitLiveTurnEval(receipt, {
+        BQ_EVENTS: 'on',
+        DEPLOY_ENV: 'prod',
+        LIVE_TURN_EVAL_FLYWHEEL: 'on',
+        LIVE_TURN_EVAL_SAMPLE_RATE: '1',
+      });
+      await flushBqEvents();
+      return Number(rows.find((r) => r.metric === 'live_turn_quality_score')?.value);
+    };
+
+    const scored = await quality(retold);
+    const asIfFresh = await quality({
+      ...retold,
+      reply: { ...retold.reply, repeatsPrevious: false },
+    });
+    expect(asIfFresh - scored).toBeCloseTo(0.35, 4);
   });
 });

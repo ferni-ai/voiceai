@@ -6,6 +6,13 @@ import { createFactCopies } from '../fact-copies.js';
 import { mapDynamicFact } from '../facts-dual-write.js';
 import { proposeFact } from '../memory-writer.js';
 
+type Copies = ReturnType<typeof createFactCopies>;
+/** Made from their dynamic facts and from no one else's. */
+const onlyTheirsIn = (copies: Copies, fact: Record<string, unknown>): boolean => {
+  const from = copies.madeFrom(fact);
+  return from.theirs && !from.others;
+};
+
 type Said = readonly [
   entityName: string,
   key: string,
@@ -29,7 +36,9 @@ async function onlyTheirs(person: string, said: readonly Said[], v2: 'on' | 'off
     copies.add(`f${i}`, doc, entityName === person);
   }
   return [...docs.entries()]
-    .filter(([path, fact]) => path.startsWith('bogle_users/u1/facts/') && copies.isOnlyTheirs(fact))
+    .filter(
+      ([path, fact]) => path.startsWith('bogle_users/u1/facts/') && onlyTheirsIn(copies, fact)
+    )
     .map(([, fact]) => fact.value)
     .sort();
 }
@@ -61,8 +70,8 @@ it('a fact that names its sources goes by them, not by its key and value', () =>
   const copies = createFactCopies();
   copies.add('f1', { entityName: 'Łukasz', key: 'pet', value: 'a cat' }, true);
   const filed = (ref: string) => ({ subjectId: 'entity:ukasz', value: 'a cat', sourceRefs: [ref] });
-  expect(copies.isOnlyTheirs({ ...filed('dynamic_facts:f1'), value: 'two cats' })).toBe(true);
-  expect(copies.isOnlyTheirs(filed('dynamic_facts:f2'))).toBe(false);
+  expect(onlyTheirsIn(copies, { ...filed('dynamic_facts:f1'), value: 'two cats' })).toBe(true);
+  expect(onlyTheirsIn(copies, filed('dynamic_facts:f2'))).toBe(false);
 });
 
 it('a name with no letters names no one', () => {

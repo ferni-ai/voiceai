@@ -4,6 +4,7 @@
     "familyArrival",
     "familyDeparture",
     "familyLines",
+    "heavyHandoff",
     "plainHandoff",
     "resetFamilyTable"
   ],
@@ -12,6 +13,7 @@
     "familyArrival",
     "familyDeparture",
     "familyLines",
+    "heavyHandoff",
     "plainHandoff",
     "resetFamilyTable"
   ],
@@ -20,6 +22,7 @@
     "familyArrival",
     "familyDeparture",
     "familyLines",
+    "heavyHandoff",
     "plainHandoff",
     "resetFamilyTable"
   ]

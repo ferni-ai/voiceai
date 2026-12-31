@@ -4591,6 +4591,8 @@
     "emotionalPatterns": "Emotional Patterns",
     "sourceExplicit": "You told me",
     "sourceInferred": "I noticed",
+    "toldFerni": "You told Ferni",
+    "ferniNoticed": "Ferni noticed",
     "correctButton": "Correct",
     "memoriesCount": "{count} memories",
     "confidence": "{confidence}% confident",
@@ -9478,7 +9480,11 @@
     "pushAskDone": "Done. Notes from Ferni will come to this device.",
     "pushAskLater": "No problem. You can change this in Settings later.",
     "pushAskHomeScreen": "To get notes from Ferni here, add Ferni to your Home Screen: tap Share, then Add to Home Screen.",
-    "pushAskGotIt": "Got it"
+    "pushAskGotIt": "Got it",
+    "phoneAskQuestion": "Want Ferni to know it's you when you call?",
+    "phoneAskHint": "Add your phone number in Contact settings. We'll text you a code to confirm it's yours.",
+    "phoneAskYes": "Add my number",
+    "phoneAskNotNow": "Not now"
   },
   "moments": {
     "teamUnlockTitle": "Meet {name}",

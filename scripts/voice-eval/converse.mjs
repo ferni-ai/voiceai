@@ -45,6 +45,7 @@ import {
   callerLine,
   timingInvalidNote,
 } from './converse-timing.mjs';
+import { callEndWaitMs, callEnded } from './goodbye-end.mjs';
 import { EchoMixer, echoConfigFromEnv } from './echo-mixer.mjs';
 
 const [url, token, outJson, ...turns] = process.argv.slice(2);
@@ -306,6 +307,15 @@ for (const arg of turns) {
   });
 }
 await waitAgentDone(30000);
+// A scenario that ends on a goodbye waits for the agent to end the call (goodbye-end.mjs)
+let roomClosedAt = null;
+const onClosed = () => void (roomClosedAt ??= now()); // only the agent's close, not our own
+room.on(RoomEvent.Disconnected, onClosed);
+const endWaitMs = callEndWaitMs(process.env.VOICE_EVAL_META);
+for (const start = now(); now() - start < endWaitMs; await sleep(100)) {
+  if (callEnded({ data, roomClosedAt }).ended) break;
+}
+room.off(RoomEvent.Disconnected, onClosed);
 await sleep(1500);
 stop = true;
 await pump;
@@ -362,7 +372,7 @@ if (!callerAudio.valid) {
 }
 writeFileSync(
   outJson,
-  JSON.stringify({ meta, wallT0: t0, results, events, data, userSpeech, callerAudio, tracks: trackSummaries, mic: { file: micFile, startT: micStartT }, echo: echo ? { ...echoCfg, ...echo.stats, sentFile } : null }, null, 2)
+  JSON.stringify({ meta, wallT0: t0, endWaitMs, roomClosedAt, results, events, data, userSpeech, callerAudio, tracks: trackSummaries, mic: { file: micFile, startT: micStartT }, echo: echo ? { ...echoCfg, ...echo.stats, sentFile } : null }, null, 2)
 );
 console.log(JSON.stringify(results));
 process.exit(0);

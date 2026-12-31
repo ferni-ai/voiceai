@@ -35,7 +35,7 @@ import {
   type RecallSnapshot,
 } from '../../memory/recall/session-recall.js';
 import { factText, type VectorRecallStore } from '../../memory/recall/stored-fact-vectors.js';
-import { jokesForTurn, pickSafeLoreCallback } from '../../memory/recall/inside-jokes-recall.js';
+import { createSharedBits } from './shared-bits.js';
 import {
   createSemanticIndex,
   estimateTokens,
@@ -53,6 +53,7 @@ import {
   type SaidStore,
 } from '../../memory/index.js';
 import { skipsRecall } from '../processors/turn-processor/crisis-memory-recall.js';
+import { newRecognitionTurn, noteRecognition } from '../integrations/recognition-sound.js';
 import { firestoreRecallStore, saidStore } from './recall-firestore-store.js';
 import {
   formatLedger,
@@ -63,6 +64,7 @@ import {
   type LedgerStore,
 } from '../personas/life-ledger.js';
 import { quietLedger } from '../personas/quiet-ledger.js';
+import { noteRememberedLosses } from '../personas/remembered-losses.js';
 import { loadCanon, selfRecallEnabled, selfRecallNote } from '../personas/self-recall.js';
 import { datesRecallFor, type DatesRecall } from '../../intelligence/world-model/dates/recall.js';
 import {
@@ -88,6 +90,7 @@ import { predictionCheckInFor, type PredictionCheckIn } from './prediction-check
 import { OPENER_FOLLOW_UP_LINE, openerFollowUpEnabled } from '../../memory/recall/opener.js';
 import { openerAsked, threadInBudget } from './recall-thread-budget.js';
 import { followThroughOpenerFor, type FollowThroughOpener } from './follow-through-opener.js';
+import { createReasonHold } from './reason-hold.js';
 import {
   createEpisodeRecall,
   recallEpisodesEnabled,
@@ -187,9 +190,8 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
   let snapshot: RecallSnapshot | undefined;
   const surfaced = new Set<string>();
   let followUpsOffered = false;
-  // A shared bit comes once a call (INSIDE_JOKES), on a turn that touches its line.
-  let jokeOffered = false;
-  const oneJoke = flagOn('KEEPSAKE_ARTIFACTS'); // and then at most one of them (pickSafeLoreCallback)
+  // A shared bit comes once a call, on a turn that touches it (INSIDE_JOKES, SHARED_WORDS).
+  const sharedBits = createSharedBits(deps.sessionId);
   const bridge = deps.bridge ?? recallBridgeEnabled();
   // RECALL_BRIDGE: open threads not yet offered, and which caller turn this is.
   let threadsLeft: string[] = [];
@@ -249,6 +251,8 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
     semanticOn || selfRecall ? TOLD_KEPT : RECALL_LIMIT
   );
   const followThrough = deps.followThrough ?? followThroughOpenerFor(deps.userId);
+  const reasons = createReasonHold(deps.sessionId, deps.userId); // their reasons held on a crisis or hard news
+  const said = (ts: string[]): string[] => ts.map((t) => followThrough.say?.(t) ?? t); // + reason
   const loaded = Promise.all([
     loadRecallSnapshot(source.store, deps.userId, semanticOn ? FOLLOW_UPS_KEPT : MAX_FOLLOW_UPS),
     ledger,
@@ -257,6 +261,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
     const threads = followThrough.threads() ?? s.followUps;
     snapshot = { ...s, followUps: threads.slice(0, MAX_FOLLOW_UPS) };
     threadsLeft = snapshot.followUps;
+    noteRememberedLosses(deps.sessionId, snapshot); // CONNECTION_NUDGE skips them
     allTold = told;
     ledgerFacts = told
       .slice(0, RECALL_LIMIT)
@@ -280,6 +285,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       ...source.items(s.facts, deps.userName),
       ...[...laterFollowUps].map(([id, text]) => ({ id, text })),
       ...[...laterTold].map(([id, f]) => ({ id, text: f.fact })),
+      ...sharedBits.items(s.insideJokes ?? []),
     ];
     // The snapshot is usable at once; the index joins when it is embedded.
     const idx = (index = createSemanticIndex(
@@ -331,13 +337,16 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       }
       week.heard(text);
       selfSlot.heard(text);
+      reasons.heard(text);
+      sharedBits.heard(text);
       if (!snapshot || !text) return null;
       if (skipsRecall(deps.sessionId, text)) return null; // CRISIS_NO_MEMORY_RECALL
+      if (deps.sessionId) noteRecognition(deps.sessionId, text, snapshot.facts); // MEMORY_RECOGNITION_SOUND
       const limits = turnLimits(text); // RECALL_ASKED
       index?.observe(text);
       episodes?.observe(text);
       summaryRecall?.observe(text);
-      const semantic = index?.matches(limits.match) ?? new Map<string, number>();
+      const semantic = index?.matches(sharedBits.others(limits.match)) ?? new Map<string, number>();
       // The first interim of a turn comes before its embedding. Word matches
       // alone then spent the turn's four facts ("work" -> "works long
       // shifts"), and the final transcript's meaning-matched facts found no
@@ -375,10 +384,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
           ? []
           : snapshot.followUps;
       const followUps = [...threadsNow, ...extras.flatMap((id) => laterFollowUps.get(id) ?? [])];
-      // Shared bits come once a call, and only on a turn that touches the line they came from.
-      const matched = jokeOffered ? [] : jokesForTurn(snapshot.insideJokes ?? [], text);
-      const lore = oneJoke ? pickSafeLoreCallback(matched, text) : null;
-      const insideJokes = oneJoke ? (lore ? [lore] : []) : matched;
+      const insideJokes = sharedBits.forTurn(snapshot.insideJokes ?? [], text, index);
       // Ledger arrives with the first note, or with RECALL_BRIDGE only when relevant.
       const tellNow = bridge
         ? !toldOffered &&
@@ -425,7 +431,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
           dateNow,
           loopsNow,
           weekNow,
-          formatRecall(shown, followUps, deps.userName, Date.now(), { insideJokes, bridge }),
+          formatRecall(shown, said(followUps), deps.userName, Date.now(), { insideJokes, bridge }),
           opener,
           summary,
           people,
@@ -438,11 +444,11 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
         ]
           .filter(Boolean)
           .join('\n\n') || null;
-      const note = noteWith(facts);
+      const note = reasons.shown(noteWith(facts));
       if (!note && !self) return null;
-      lastPick = { facts, userName: deps.userName, rest: noteWith([]) };
+      lastPick = { facts, userName: deps.userName, rest: reasons.shown(noteWith([])) };
       followUpsOffered = true;
-      if (insideJokes.length > 0) jokeOffered = true;
+      if (insideJokes.length > 0) sharedBits.offered();
       if (told) toldOffered = true;
       threadsLeft = threadsLeft.filter((t) => !threadsNow.includes(t));
       if (checkIn) checkInOffered = true;
@@ -464,6 +470,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
           followUps: followUps.length,
           semantic: semantic.size,
           extras: extras.length,
+          bits: insideJokes.length,
           self: self !== null,
           // Which lines came along (ids are in dates-recall's 'Date raised'), never words.
           dates: dateNow ? 1 : 0,
@@ -476,6 +483,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
     lastPick: () => lastPick,
     newTurn() {
       turnCounted = false;
+      if (deps.sessionId) newRecognitionTurn(deps.sessionId);
       episodes?.newTurn();
       selfNoteGiven = false;
       factsThisTurn = 0;

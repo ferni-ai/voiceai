@@ -171,7 +171,7 @@ describe('the after-call import passes FOLLOW_THROUGH_TASKS to the sources', () 
       cohorts,
       verifiedOwner: () => true,
       now: () => NOW,
-      stores: (tasks) => {
+      stores: ({ withTasks: tasks }) => {
         asked.push(tasks);
         const { db } = withTasks(TASKS);
         return {

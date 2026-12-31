@@ -33,6 +33,8 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { isMemberIdentity } from '../identity/member-identity.js';
 import { latencyArmPercent, withLatencyArm } from './latency-arm.js';
 import { COGNITION_COHORT_FLAGS } from './cognition-cohort-flags.js';
+import { COHORT_FLAG_NEEDS } from './cohort-flag-needs.js';
+import { EXPRESSION_COHORT_FLAGS } from './expression-cohort-flags.js';
 import { MEMORY_COHORT_FLAGS } from './memory-cohort-flags.js';
 import {
   firestoreCohortStore,
@@ -75,6 +77,7 @@ export const COHORT_FLAGS = [
   'FOLLOW_THROUGH_TEXTS',
   // Read when the recall hook and live-call behaviors are built, after applyCallerFlags.
   'FOLLOW_THROUGH_OPENER',
+  'LIVE_VISION_CONTEXT', // likewise, and again at each handoff (live-vision-context.ts)
   'OUTREACH_PONDERED_NOTES',
   // Read at setup, a turn or a handoff, after applyCallerFlags (docs/runbooks/cohort-rollout.md).
   'CALL_WRAP_UP',
@@ -91,6 +94,7 @@ export const COHORT_FLAGS = [
   'BARGE_IN_ACK_WORDS',
   'FRIEND_FOLLOWUPS',
   'INSIDE_JOKES',
+  'SHARED_WORDS', // read when recall loads and at the after-call summary (shared-bits.ts, shared-words.ts)
   'OPEN_LOOPS_IN_CONTEXT',
   'FIRST_CALL_INTRO', // read at the hello and each turn (greeting-direction, first-call-rapport)
   // Read on each turn and each quiet-window sound, never at boot (named-tune-note.ts, tune-state.ts).
@@ -124,6 +128,7 @@ export const COHORT_FLAGS = [
   // Read after the call, through envForCaller, never process.env as applied.
   'DATES_THAT_MATTER',
   'PROACTIVE_CHANNELS',
+  'DAILY_CARE_CALL', // read by the proactive run (care-call-triggers.ts usersWithFlag), capped at 5
   'WEEKLY_PREDICTION',
   'WELLBEING_AFTER_CALL',
   // Read each time callUser or forgetMemory runs mid-call, per person (telephony/index.ts, recall/forget.ts).
@@ -171,6 +176,7 @@ export const COHORT_FLAGS = [
   'DATES_IN_HELLO',
   ...MEMORY_COHORT_FLAGS, // memory-cohort-flags.ts says when each is read
   ...COGNITION_COHORT_FLAGS, // cognition-cohort-flags.ts, likewise
+  ...EXPRESSION_COHORT_FLAGS, // expression-cohort-flags.ts, likewise
 ] as const;
 export type CohortFlag = (typeof COHORT_FLAGS)[number];
 const ALLOWED: ReadonlySet<string> = new Set(COHORT_FLAGS);
@@ -187,21 +193,9 @@ export function cohortFlagValues(flag: string): readonly string[] {
   return MODES[flag as CohortFlag] ?? ON_OFF;
 }
 
-/**
- * A switch that does nothing unless these are on too (the memory stack
- * builds on itself). WORLD_MODEL_TEMPORAL also needs AFTER_CALL_EXTRACTION,
- * which is the agent's own (it is read after the call and feeds commitments).
- */
-export const COHORT_FLAG_NEEDS: Partial<Record<CohortFlag, CohortFlag[]>> = {
-  RECALL_EPISODES: ['SEMANTIC_RECALL'],
-  RECALL_VECTOR_INDEX: ['SEMANTIC_RECALL'],
-  WORLD_FACTS_IN_CALL: ['WORLD_MODEL_TEMPORAL'],
-  FOLLOW_THROUGH_TEXTS: ['FOLLOW_THROUGH_IMPORT'], // texts send follow-ups the import wrote
-  OUTREACH_PONDERED_NOTES: ['PONDERING'], // notes send what pondering wrote
-  TURN_MEMORY_RERANK: ['TURN_MEMORY_RRF_SCALE'], // the judge reads the rescaled cosines
-  DATES_IN_HELLO: ['DATES_THAT_MATTER', 'WORLD_MODEL_TEMPORAL'], // the hello raises dates they store
-  FACTS_DUAL_WRITE: ['MEMORY_FACTS'], // the writer proposes nothing while the facts store is off
-};
+/** LATENCY_ARM_FLAGS may set what a cohort may: a COHORT_FLAGS name and one of its values. */
+const armAccepts = (flag: string, value: string): boolean =>
+  ALLOWED.has(flag) && cohortFlagValues(flag).includes(value);
 
 /** Flags set on whose prerequisites are not: "RECALL_EPISODES needs SEMANTIC_RECALL". */
 export function missingPrerequisites(flags: Record<string, string | undefined>): string[] {
@@ -366,7 +360,7 @@ export async function applyCallerFlags(
     return [];
   }
   const apply = (flags: Record<string, string>): string[] =>
-    applyFlags(withLatencyArm(opts.sessionId, flags, env), env);
+    applyFlags(withLatencyArm(opts.sessionId, flags, env, armAccepts), env);
   // The previous caller's flags go back to the agent's own even if this caller has none.
   if (!cohorts || !isMemberIdentity(userId)) return apply({});
   let timer: ReturnType<typeof setTimeout> | undefined;

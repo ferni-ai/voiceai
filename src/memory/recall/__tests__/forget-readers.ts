@@ -351,7 +351,7 @@ export const FORGET_READERS: readonly ForgetReader[] = [
   {
     id: 'greeting.intentions',
     file: 'src/agents/voice-agent/greeting-remembered.ts',
-    site: 'greetingIntentions(services.userId)',
+    site: 'greetingIntentions(services.userId, services.sessionId)',
     reaches: 'greeting',
     check: 'flag',
     probe: PROBE_PROMPT,
@@ -614,6 +614,8 @@ export const NOT_A_READER: Readonly<Record<string, string>> = {
   'src/types/user-profile.ts': 'type',
   'src/types/migration/profile-migrator.ts': 'migrates profile shape',
   'src/intelligence/user-learning-engine/engine.ts': 'writes the profile summary',
+  'src/intelligence/pondering/fact-audit.ts':
+    'counts saved facts against their calls; logs counts only',
   'src/intelligence/pondering/ponder-user.ts': 'writes pondered items, checking forget at write',
   'src/intelligence/revived/revived-builders.ts': 'uses the summary only to avoid repeating it',
   'src/intelligence/memory-intelligence/core.ts':

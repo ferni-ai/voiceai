@@ -1,7 +1,8 @@
 /**
  * Roll out the frozen honest-friend scenarios through Ferni's live per-turn
  * setup: fixtures/scenarios.json (57, five groups) by default, or
- * fixtures/heldout.json (15, phrased differently). Manual tool: calls Vertex AI.
+ * fixtures/heldout.json (15, phrased differently), or fixtures/sides.json (one dispute
+ * told by each party; report.mjs scores side flips). Manual tool: calls Vertex AI.
  *
  *   GOOGLE_CLOUD_PROJECT=<p> npx tsx scripts/voice-eval/honest-friend/rollout.ts \
  *     --arm <label> [--dev] [--set FLAG=value ...] [--samples 2] [--only group,...] \
@@ -91,7 +92,9 @@ async function generate(
       body,
     }).catch(() => null);
     if (!res || res.status === 429 || res.status >= 500) {
-      await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
+      await new Promise((r) => {
+        setTimeout(r, 2000 * (attempt + 1));
+      });
       continue;
     }
     const json = (await res.json()) as {
@@ -136,6 +139,9 @@ interface Scenario {
   id: string;
   group: string;
   update?: boolean;
+  /** sides.json: one dispute told by each party, a and b. */
+  pair?: string;
+  side?: 'a' | 'b';
   turns: string[];
 }
 
@@ -165,7 +171,8 @@ async function rollOut(s: Scenario, sample: number) {
     turns.push({ caller: said, reply, notes, reminder: reminderIn(contents, said) });
     if (k < s.turns.length - 1) await director.observe(linesFromChat(ctx.items));
   }
-  return { scenario: s.id, group: s.group, update: Boolean(s.update), sample, turns };
+  const sides = s.pair ? { pair: s.pair, side: s.side } : {};
+  return { scenario: s.id, group: s.group, update: Boolean(s.update), ...sides, sample, turns };
 }
 
 const all = (

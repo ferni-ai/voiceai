@@ -17,7 +17,6 @@
  * - retirement-planning.ts - Retirement vision and planning
  * - cultural-celebrations.ts - Cultural milestone events
  * - first-time-planning.ts - First-time experience guidance
- * - milestone-proactive.ts - Proactive milestone suggestions
  *
  * PERSISTENCE: Events, purchases, vacations, and plans are persisted to Firestore.
  */

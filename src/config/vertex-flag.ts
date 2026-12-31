@@ -16,3 +16,15 @@ export function useVertexAI(
 ): boolean {
   return env.USE_VERTEX_AI !== 'false';
 }
+
+/**
+ * The project Vertex requests go to (and bill to): VERTEX_PROJECT, else
+ * GOOGLE_CLOUD_PROJECT. VERTEX_PROJECT lets testing (CI, local evals, the dev
+ * agent) send its Gemini calls to a separate, capped project while Firestore and
+ * everything else stay on GOOGLE_CLOUD_PROJECT. Unset, nothing changes.
+ */
+export function vertexProject(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): string | undefined {
+  return env.VERTEX_PROJECT?.trim() || env.GOOGLE_CLOUD_PROJECT;
+}

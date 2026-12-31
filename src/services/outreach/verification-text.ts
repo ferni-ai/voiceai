@@ -7,7 +7,8 @@
  *
  * 1. the requester's own limits, per user (1 a minute, 5 an hour) and per IP
  *    (10 an hour; IPv6 grouped by /64), refused with a specific answer;
- * 2. the global breaker: alert at 500 codes an hour, refuse at 2000;
+ * 2. the global breaker: alert at 50 codes an hour, refuse at 200 an hour or
+ *    500 a day (each code is a paid text; a scripted run is capped near $5 an hour);
  * 3. the attempt is recorded in the user and IP buckets, whatever comes next,
  *    so probing other numbers costs the prober's own budget;
  * 4. the number's side: it sent STOP (the global opt-out every inbound STOP
@@ -54,9 +55,11 @@ export const LIMITS = {
   /** Alert only. */
   phoneDay: { windowMs: DAY, gapMs: 0, max: 20 },
   /** Refuses here; alerts from GLOBAL_ALERT. */
-  global: { windowMs: HOUR, gapMs: 0, max: 2000 },
+  global: { windowMs: HOUR, gapMs: 0, max: 200 },
+  /** Refuses here: a day's ceiling across everyone. */
+  globalDay: { windowMs: DAY, gapMs: 0, max: 500 },
 } as const;
-export const GLOBAL_ALERT = 500;
+export const GLOBAL_ALERT = 50;
 
 /**
  * Number abuse: this many distinct accounts hitting one number's ceiling within
@@ -236,6 +239,7 @@ export async function textVerificationCode(
     phone: `phone:${hash}`,
     phoneDay: `phone-day:${hash}`,
     global: 'global',
+    globalDay: 'global-day',
   };
   const buckets = Object.keys(keyOf) as Bucket[];
   const now = deps.now().getTime();
@@ -266,7 +270,7 @@ export async function textVerificationCode(
       if (soon('user')) return { result: { kind: 'refuse', reason: 'too-soon', why: 'user-gap' } };
       if (over('user')) return { result: { kind: 'refuse', reason: 'too-many', why: 'user-hour' } };
       if (over('ip')) return { result: { kind: 'refuse', reason: 'too-many', why: 'ip-hour' } };
-      if (over('global')) {
+      if (over('global') || over('globalDay')) {
         return { result: { kind: 'refuse', reason: 'unavailable', why: 'global-ceiling' } };
       }
       // 3-4. Recorded against the requester first; then the number's side, answered quietly.
@@ -311,7 +315,10 @@ export async function textVerificationCode(
 
   if (verdict.kind === 'refuse') {
     if (verdict.why === 'global-ceiling') {
-      log.error({ ceiling: LIMITS.global.max }, 'Verification codes: global hourly ceiling hit');
+      log.error(
+        { perHour: LIMITS.global.max, perDay: LIMITS.globalDay.max },
+        'Verification codes: global hourly ceiling hit'
+      );
     }
     return refuse(verdict.reason, verdict.why);
   }

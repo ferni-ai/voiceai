@@ -123,10 +123,11 @@ async function record(
  * from a reminder is left out: the reminder job (reminder-delivery-job.ts)
  * already texts it, once, with the same words, so texting it here sent it twice.
  * One from a task is left out too: a task title is typed text no judge has read,
- * so, like a judged commitment, it is raised on a call only.
+ * so, like a judged commitment, it is raised on a call only. So is a decision due for review:
+ * a life choice is asked about by voice, never in a text.
  */
-/** Sources this job never texts: reminders (the reminder job's), tasks (call-only). */
-const CALL_ONLY: ReadonlySet<string> = new Set(['reminders', 'tasks']);
+/** Sources this job never texts: reminders (the reminder job's), tasks and decisions (call-only). */
+const CALL_ONLY: ReadonlySet<string> = new Set(['reminders', 'tasks', 'decisions']);
 
 async function dueFor(
   store: FollowUpTextDeps['store'],

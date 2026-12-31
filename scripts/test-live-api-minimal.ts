@@ -21,7 +21,7 @@ const useVertex = args.includes('--vertex');
 
 // Config
 const API_KEY = process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY;
-const PROJECT = process.env.GOOGLE_CLOUD_PROJECT;
+const PROJECT = process.env.VERTEX_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT;
 const LOCATION = process.env.GOOGLE_CLOUD_LOCATION || 'us-central1';
 
 // Model to test - use confirmed Live API model

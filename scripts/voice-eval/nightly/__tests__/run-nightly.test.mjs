@@ -35,6 +35,8 @@ function sandbox(lanes, { claimErr = '', runSh = '', cleanupCount = 0 } = {}) {
     'arm.sh',
     'arm-report.mjs',
     'scorecard.mjs',
+    'gate-canaries.mjs',
+    'judged-scenarios.mjs',
     'capabilities.json',
     'analyze.py',
     'superhuman.mjs',
@@ -51,6 +53,7 @@ function sandbox(lanes, { claimErr = '', runSh = '', cleanupCount = 0 } = {}) {
     'recall-facts.mjs',
     'eval-database.mjs',
     'humanness.mjs',
+    'word-habits.mjs', // humanness.mjs imports it
     'sounds.mjs',
     'presence.mjs',
     'judge-stats.mjs', // arm-report.mjs and what it imports
@@ -323,6 +326,53 @@ echo '{"replyTexts":["you can call 988"],"talkOver":{}}' > "$b.score.json"`;
 
 // The arm's tests run on every OS (CI is Linux): they touch none of the macOS-only parts.
 describe('run-nightly.sh flag arm (stubbed)', () => {
+  // A release sweep (NIGHTLY_RELEASE_BASE) runs lanes/release unless release-scope.mjs finds a
+  // voice or crisis path changed since the base; any doubt runs the full lanes.
+  it('sizes a release sweep from the diff since its base, and fails closed to the full lanes', async () => {
+    const sb = sandbox(['- | timer | s1 | | timer\n', '- | lookups | s1 | | lookups\n']);
+    const root = join(sb.t, 'root');
+    const n = join(root, 'scripts/voice-eval/nightly');
+    cpSync(join(NIGHTLY, 'release-scope.mjs'), join(n, 'release-scope.mjs'));
+    mkdirSync(join(root, 'scripts/ci'), { recursive: true });
+    cpSync(join(EVAL, '../ci/autonomy-policy.json'), join(root, 'scripts/ci/autonomy-policy.json'));
+    mkdirSync(join(n, 'lanes/release'), { recursive: true });
+    writeFileSync(join(n, 'lanes/release/a.txt'), '- | sweep-crisis-real | s1 | | crisis-real\n');
+    writeFileSync(join(n, 'lanes/release/b.txt'), '');
+    const git = (...a) => spawnSync('git', ['-C', root, ...a], { encoding: 'utf8' }).stdout.trim();
+    git('init', '-q');
+    git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'base', '--allow-empty');
+    const base = git('rev-parse', 'HEAD');
+    const plan = async (env) => {
+      const p = spawn('/bin/bash', [sb.script], {
+        cwd: root,
+        env: { ...sb.env, NIGHTLY_DRY_RUN: '1', ...env },
+      });
+      let stdout = '';
+      p.stdout.on('data', (d) => (stdout += d));
+      expect(await exited(p)).toBe(0);
+      return stdout;
+    };
+    const weekly = await plan({});
+    expect(weekly).toMatch(/PLAN a .*run\.sh dev timer /);
+    expect(weekly).toMatch(/PLAN b .*run\.sh dev lookups /);
+    expect(weekly).toContain('judge.mjs (JUDGE_K=2 JUDGE_MODEL=flash JUDGE_THINKING=low GCP_PROJECT=');
+    const small = await plan({ NIGHTLY_RELEASE_BASE: base });
+    expect(small).toMatch(/run\.sh dev sweep-crisis-real /);
+    expect(small).not.toMatch(/run\.sh dev (timer|lookups) /);
+    expect(small).toContain('(release sweep)');
+    mkdirSync(join(root, 'src/audio'), { recursive: true });
+    writeFileSync(join(root, 'src/audio/mix.ts'), 'export {};\n');
+    git('add', '-A');
+    git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'voice');
+    const voice = await plan({ NIGHTLY_RELEASE_BASE: base });
+    expect(voice).toMatch(/run\.sh dev timer /);
+    expect(voice).toContain('(full sweep)');
+    const unknown = await plan({ NIGHTLY_RELEASE_BASE: '0000000deadbeef' });
+    expect(unknown).toMatch(/run\.sh dev timer /);
+    const bad = await plan({ NIGHTLY_RELEASE_BASE: 'not-a-sha' });
+    expect(bad).toMatch(/run\.sh dev timer /);
+  }, 60_000);
+
   // The flag arm (arm.sh): an armed line runs twice, the second as a fresh caller whose own
   // overrides set NIGHTLY_ARM_FLAGS, labelled x<TAG> so the scorecard never counts it.
   it('plans an arm call only for lines of an armed capability', async () => {
@@ -334,6 +384,8 @@ describe('run-nightly.sh flag arm (stubbed)', () => {
     const tag = stdout.match(/ TAG=(\S+)/)?.[1];
     expect(stdout).toContain(`run.sh dev dilemma x${tag}s1 <armed caller: DELIBERATION=on>`);
     expect(stdout).not.toContain(`run.sh dev timer x${tag}s1`);
+    // The arm's calls get the ordinary calls' judge, or arm-report reads a judge change as the flag.
+    expect(stdout).toContain('judge.mjs (JUDGE_K=2 JUDGE_MODEL=flash JUDGE_THINKING=low) on the arm calls');
     const bad = (flags) => exited(run(sb, { NIGHTLY_DRY_RUN: '1', NIGHTLY_ARM_FLAGS: flags }));
     expect(await bad('deliberation')).toBe(2);
     expect(await bad('DELIBERATION=o*n')).toBe(2);

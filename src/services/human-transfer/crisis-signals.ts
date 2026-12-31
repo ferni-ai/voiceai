@@ -11,20 +11,18 @@
  * CRISIS_QUIET_FROM_GATE (agents/safety/crisis-quiet-window.ts): the reply gate's crisis
  * handling starts the quiet period too. The caller's own crisis is stored here
  * (gateCrisisSignals), marked QUIET_ONLY_SOURCE: getCrisisHistory skips it, so the crisis
- * follow-up never mentions it. hadCrisisWithin counts it: outreach goes quiet, and the readers
- * of pondering-opener's hadRecentCrisis (opener, greeting date, call sheet, remembered-call
- * card) hold back. They only drop content. A MINOR_CARE-held caller's, and a crisis about
+ * follow-up never mentions it. readRecentCrisis's holdsContent read (services/safety/recent-crisis.ts)
+ * counts it: outreach goes quiet, and the opener, greeting date, call sheet and remembered-call
+ * card hold back. They only drop content. A MINOR_CARE-held caller's, and a crisis about
  * someone the caller knows, are a quietUntil time on minor_care_holds instead. Until a write
  * is stored, this process holds the quiet (holdQuietHere).
  *
  * @module services/human-transfer/crisis-signals
  */
-import { quietHoldUntil } from '../outreach/minor-care-shared-hold.js';
-import { createLogger } from '../../utils/safe-logger.js';
 import { classifyEscalation } from './escalation-classifier.js';
+// The stored quiet (minor_care_holds quietUntil) beside the in-process one, for safety/recent-crisis.ts.
+export { quietHoldUntil } from '../outreach/minor-care-shared-hold.js';
 import type { CrisisSignals, EscalationType } from './types.js';
-
-const log = createLogger({ module: 'crisis-signals' });
 
 /** The source of a record that only quiets outreach (CRISIS_QUIET_FROM_GATE): no reply reads it. */
 export const QUIET_ONLY_SOURCE = 'gate_quiet';
@@ -32,7 +30,6 @@ export type QuietOnlySource = typeof QUIET_ONLY_SOURCE;
 
 /** A crisis this recent keeps pondered questions out of openers and outreach. */
 export const CRISIS_QUIET_DAYS = 14;
-const DAY_MS = 86_400_000;
 /** Every signal above 0 is logged; read past low-level ones to find a crisis. */
 const SIGNALS_READ = 50;
 
@@ -116,6 +113,11 @@ export function holdQuietHere(userId: string, until: number): void {
   if (quietHere.size > MAX_QUIET_HERE) quietHere.delete(quietHere.keys().next().value!);
 }
 
+/** Until when (ms) this process holds the quiet for a caller; 0 for none (safety/recent-crisis.ts). */
+export function quietHereUntil(userId: string): number {
+  return quietHere.get(userId) ?? 0;
+}
+
 /** The quiet window is stored: this process no longer needs to hold it. */
 export function releaseQuietHere(userId: string): void {
   quietHere.delete(userId);
@@ -183,7 +185,7 @@ export function followUpCrisis(
 /**
  * The caller's crisis-level signals since `since`, newest first (at most 10). Throws on read
  * errors. `withQuietOnly: false` (getCrisisHistory's readers) skips QUIET_ONLY_SOURCE records;
- * the default counts them (hadCrisisWithin).
+ * the default counts them (readRecentCrisis, holdsContent).
  */
 export async function crisisLevelSignalsSince(
   db: Pick<FirebaseFirestore.Firestore, 'collection'>,
@@ -205,30 +207,4 @@ export async function crisisLevelSignalsSince(
     .map((data) => crisisFromSignal(userId, data))
     .filter((event): event is CrisisEventRecord => event !== null)
     .slice(0, 10);
-}
-
-/**
- * True when the caller had a crisis-level signal in the last `days`, their
- * quietUntil on minor_care_holds is still ahead, or this process holds the quiet
- * (CRISIS_QUIET_FROM_GATE). Fails closed: when either record can't be read, it
- * answers true, so nothing pondered reaches someone who may be in crisis.
- */
-export async function hadCrisisWithin(
-  db: Pick<FirebaseFirestore.Firestore, 'collection'>,
-  userId: string,
-  days: number = CRISIS_QUIET_DAYS,
-  now: Date = new Date()
-): Promise<boolean> {
-  if ((quietHere.get(userId) ?? 0) > now.getTime()) return true;
-  try {
-    const since = new Date(now.getTime() - days * DAY_MS);
-    const [signals, quietUntil] = await Promise.all([
-      crisisLevelSignalsSince(db, userId, since),
-      quietHoldUntil(db, userId),
-    ]);
-    return signals.length > 0 || quietUntil > now.getTime();
-  } catch (error) {
-    log.warn({ error: String(error), userId }, 'Crisis signals unreadable: treating as a crisis');
-    return true;
-  }
 }

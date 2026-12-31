@@ -35,6 +35,8 @@ export const JOB_PATHS: ReadonlySet<string> = new Set([
   '/api/jobs/memory-validity',
   '/api/jobs/deliver-reminders',
   '/api/jobs/deliver-scheduled-actions',
+  '/api/jobs/run-errands',
+  '/api/jobs/email-replies',
   '/api/jobs/execute-scheduled-outreach',
   '/api/jobs/calendar-triggers',
   '/api/jobs/calendar-briefing',

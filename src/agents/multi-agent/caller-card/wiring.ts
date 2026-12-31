@@ -1,7 +1,7 @@
 /**
  * The production readers behind the caller card's ports (spec §5.4.2). Existing readers only,
- * plus two narrow dynamic_facts queries: the home fact (homeFactValue) and what they can't have
- * (limits-stored.ts).
+ * plus narrow dynamic_facts queries: the home fact (homeFactValue), what they can't have
+ * (limits-stored.ts) and who is close to them (people-stored.ts).
  *
  * @module agents/multi-agent/caller-card/wiring
  */
@@ -18,7 +18,8 @@ import { getFirestoreDb } from '../../../utils/firestore-utils.js';
 import { userHeld } from '../../../utils/minor-care.js';
 import { firestoreRecallStore } from '../recall-firestore-store.js';
 import { CARD_BUDGET_MS, within } from './load.js';
-import { extractedMs, limitsStored } from './limits-stored.js';
+import { extractedMs, limitsStored, type StoredFact } from './limits-stored.js';
+import { peopleStored } from './people-stored.js';
 import { choosePlace } from './place.js';
 import type { CallerCardPorts } from './ports.js';
 
@@ -63,6 +64,10 @@ async function freshOrSnapshot(userId: string): Promise<string[] | null> {
 }
 
 export function callerCardPorts(services: CardServices): CallerCardPorts {
+  // One read of the newest facts for both sections, made only if a flag asks for it
+  let newest: Promise<StoredFact[]> | undefined;
+  const newestFacts = async (userId: string): Promise<StoredFact[]> =>
+    (newest ??= firestoreRecallStore.facts(userId));
   return {
     async home(userId) {
       const [prefs, profile, fact] = await Promise.all([
@@ -77,7 +82,10 @@ export function callerCardPorts(services: CardServices): CallerCardPorts {
         fact,
       });
     },
-    cantHave: async (userId) => (await source(limitsStored(userId), 'caller card limits')) ?? [],
+    cantHave: async (userId) =>
+      (await source(limitsStored(userId, newestFacts), 'caller card limits')) ?? [],
+    people: async (userId) =>
+      (await source(peopleStored(userId, newestFacts), 'caller card people')) ?? [],
     // The reader recall's snapshot uses, plus forgets made in this process mid-call.
     async forgotten(userId) {
       const stored = forgetFreshReadEnabled()

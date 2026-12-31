@@ -9,7 +9,6 @@
     "resetGroundedScreen",
     "screenAnswer",
     "screenIdeation",
-    "screenReply",
     "withMissingEnding",
     "withScreenPositive",
     "withScreenQuestion"
@@ -24,7 +23,6 @@
     "resetGroundedScreen",
     "screenAnswer",
     "screenIdeation",
-    "screenReply",
     "withMissingEnding",
     "withScreenPositive",
     "withScreenQuestion"
@@ -39,7 +37,6 @@
     "resetGroundedScreen",
     "screenAnswer",
     "screenIdeation",
-    "screenReply",
     "withMissingEnding",
     "withScreenPositive",
     "withScreenQuestion"

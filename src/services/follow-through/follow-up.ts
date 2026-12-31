@@ -84,7 +84,15 @@ export interface FollowUp {
   readonly snoozedUntil?: string;
   /** Spacing and backoff after an answer: not asked again before this instant. */
   readonly nextEligibleAt?: string;
+  /**
+   * The caller's own reason for it, in their words (FOLLOW_THROUGH_REASONS): copied from their
+   * turn by the commitment judge, or a decision's logged rationale. At most WHY_MAX chars.
+   */
+  readonly why?: string;
 }
+
+/** Longest reason a follow-up keeps. */
+export const WHY_MAX = 140;
 
 export const EVENT_PRECISIONS = ['time', 'day', 'week', 'none'] as const;
 export type EventPrecision = (typeof EVENT_PRECISIONS)[number];

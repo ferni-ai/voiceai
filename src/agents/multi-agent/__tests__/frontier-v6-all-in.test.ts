@@ -170,7 +170,7 @@ describe('Frontier v6 Fast Barge-In Flush, Live SIP Chief-of-Staff & Hybrid Nati
       LIVEKIT_URL: 'wss://dev.livekit.cloud',
       LIVEKIT_API_KEY: 'key',
       LIVEKIT_API_SECRET: 'secret',
-      OUTBOUND_SIP_TRUNK_ID: 'ST_TEST_TRUNK',
+      SIP_TRUNK_ID: 'ST_TEST_TRUNK',
     };
     const liveLeg = await dialSwarmSipLeg(
       {

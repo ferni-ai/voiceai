@@ -15,7 +15,7 @@ import {
   cosineSimilarity,
   type EmbeddingVector as RustEmbeddingVector,
 } from './rust-accelerator/index.js';
-import { useVertexAI } from '../../config/vertex-flag.js';
+import { useVertexAI, vertexProject } from '../../config/vertex-flag.js';
 import { vertexBaseUrl } from '../../config/vertex-endpoint.js';
 
 export { cosineSimilarity };
@@ -585,7 +585,7 @@ async function getVertexAIAccessToken(): Promise<string> {
  */
 export function getEmbeddingProvider(): EmbeddingProvider {
   if (!defaultProvider) {
-    const projectId = process.env.GOOGLE_CLOUD_PROJECT;
+    const projectId = vertexProject();
 
     // Use Vertex AI when configured (default in production)
     if (useVertexAI() && projectId) {

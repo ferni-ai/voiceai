@@ -30,6 +30,50 @@ export const FERNI_HEAD_DOMAINS: Readonly<Record<string, ToolDomain>> = {
   getSleepSummary: 'wellness',
 };
 
+/**
+ * FERNI_ASSISTANT_CORE (off by default): the to-do, commitment and goal tools lead Ferni's head,
+ * with their domains. Ferni handles every assistant ask himself
+ * (docs/plans/2026-11-16-assistant-core.md, decision 1), but his head held only reminders and
+ * the calendar, so "put the dry cleaning on my list" had no tool. In priority order: a full team
+ * leaves Ferni four head slots, so the last of these go first, then nothing else of his head is
+ * left (setReminder stays in the shared core). updateTask is built only with TASK_EDITS on; the
+ * set skips it otherwise.
+ */
+export const FERNI_ASSISTANT_CORE_TOOLS: Readonly<Record<string, ToolDomain>> = {
+  addTask: 'productivity',
+  getTasks: 'productivity',
+  completeTask: 'productivity',
+  recordCommitment: 'productivity',
+  manageGoal: 'life-planning',
+  updateTask: 'productivity',
+};
+
+/**
+ * ERRANDS (off by default): the booking tools that start an errand, and answerErrand, which takes
+ * the owner's yes, no or stop on it (docs/plans/2026-12-28-errands-end-to-end.md). Ferni runs
+ * errands himself, so they lead his head after the assistant core.
+ */
+export const FERNI_ERRAND_TOOLS: Readonly<Record<string, ToolDomain>> = {
+  answerErrand: 'concierge',
+  makeRestaurantReservation: 'concierge',
+  scheduleHealthcareAppointment: 'concierge',
+  getServiceQuotes: 'concierge',
+};
+
+/** Ferni's head with `first` ahead of the rest of it, so the cap trims the rest before them. */
+export function withHeadFirst(
+  first: Readonly<Record<string, ToolDomain>>,
+  head: readonly string[]
+): readonly string[] {
+  const lead = Object.keys(first);
+  return [...lead, ...head.filter((name) => !lead.includes(name))];
+}
+
+/** Ferni's head with the assistant-core tools first, so the cap trims the rest of it before them. */
+export function withAssistantCore(head: readonly string[]): readonly string[] {
+  return withHeadFirst(FERNI_ASSISTANT_CORE_TOOLS, head);
+}
+
 /** Education and calculators, no securities picks (specialist-tool-sets.ts MONEY_EDUCATION). */
 const MONEY_EDUCATION: PersonaToolPicks = {
   beat: ['financeEducation', 'explainConcept', 'investmentCalc', 'retirementReadiness'],

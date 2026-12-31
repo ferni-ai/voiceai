@@ -28,6 +28,7 @@ import {
   phraseLoops,
   type PhraseLoop,
 } from './phrase-loops.js';
+import { tellsOwnStory } from './self-story.js';
 
 export function toldThisCallEnabled(
   env: Record<string, string | undefined> = process.env
@@ -55,10 +56,6 @@ export interface Told {
 /** Capitalized words that are grammar or filler, not something Ferni brought up. */
 const NOT_NAMES =
   /^(I|I'm|I've|I'd|I'll|Ferni|OK|Okay|Mm|Hm|Hmm|Oh|Yeah|Hey|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December)$/;
-
-/** First-person storytelling: "I remember", "my old neighbor", "taught me", "after Tanaka-san passed". */
-const SELF_STORY =
-  /\b(I remember|I used to|when I was|back when|back in|my old|taught me|reminds me of|I grew up|I lived|I spent|there was this|after [\w-]+ (passed|died))\b/i;
 
 /** Asking for a story or about Ferni's own life, where telling one is the answer. */
 const ASKS_ABOUT_FERNI =
@@ -420,7 +417,7 @@ export function toldThisCall(lines: Line[], userName?: string, speaking?: string
   const lastUser = [...lines].reverse().find((l) => l.speaker === 'user');
   return {
     names,
-    selfStories: replies.filter((r) => r.some((s) => SELF_STORY.test(s))).length,
+    selfStories: replies.filter((r) => r.some((s) => tellsOwnStory(s))).length,
     repeated: repeated.map((q) => q.sentence),
     recentLines,
     askedAboutFerni: Boolean(lastUser && ASKS_ABOUT_FERNI.test(lastUser.text)),

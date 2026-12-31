@@ -67,4 +67,37 @@ describe('face engine under reduced motion', () => {
     expect(calls.length).toBeGreaterThan(0);
     expect(calls.every((c) => c.options.duration === 0)).toBe(true);
   });
+
+  it('sets no blink timer at all when the face shows under reduced motion', () => {
+    setReducedMotion(true);
+    expect(setFace('warm')).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('skips a blink that comes due after reduced motion turns on mid-call', () => {
+    setReducedMotion(false);
+    expect(setFace('warm')).toBe(true);
+    expect(vi.getTimerCount()).toBe(1);
+    setReducedMotion(true);
+    vi.advanceTimersByTime(20_000);
+    expect(blinks()).toEqual([]);
+  });
+});
+
+describe('face engine while the tab is hidden', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'hidden');
+  });
+
+  it('skips blinks while the tab is hidden and blinks again once it shows', () => {
+    setReducedMotion(false);
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    expect(setFace('warm')).toBe(true);
+    vi.advanceTimersByTime(20_000);
+    expect(blinks()).toEqual([]);
+
+    Reflect.deleteProperty(document, 'hidden');
+    vi.advanceTimersByTime(20_000);
+    expect(blinks().length).toBeGreaterThan(0);
+  });
 });

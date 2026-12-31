@@ -22,7 +22,9 @@
  * @module intelligence/pondering/ponder-job
  */
 import type { Firestore } from '@google-cloud/firestore';
+import type { SaidStore } from '../../memory/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { auditCallerFacts } from './fact-audit.js';
 import { isPonderingOn, type PonderLlm, type Pondering } from './pondering.js';
 import { ponderUser, readRecentCalls, type RecentCalls } from './ponder-user.js';
 import { MAX_PER_POLL, pickDue, ponderDueAt, type DueEntry } from './ponder-schedule.js';
@@ -146,6 +148,8 @@ export interface PonderJobOptions {
   budgetMs?: number;
   /** Who has PONDERING on through their own cohort flags; injected by the job route. */
   holders?: () => Promise<string[]>;
+  /** Where NIGHTLY_FACT_AUDIT reads calls; injected by the job route. Absent: no audit. */
+  said?: SaidStore;
 }
 
 export interface PonderJobResult {
@@ -207,13 +211,14 @@ interface PassOptions {
   dryRun: boolean;
   /** No caller is started after this (epoch ms). */
   deadline: number;
+  said?: SaidStore;
 }
 
 async function ponderDue(
   { db, now, result }: Poll,
   due: readonly DueEntry[],
   ready: ReadonlyMap<string, Candidate>,
-  { llm, envFor, dryRun, deadline }: PassOptions
+  { llm, envFor, dryRun, deadline, said }: PassOptions
 ): Promise<void> {
   // One model call at a time, so the poll's cost and duration stay bounded.
   for (const { uid } of due) {
@@ -235,6 +240,13 @@ async function ponderDue(
       result.errors++;
       log.warn({ userId: uid.slice(0, 8), error: String(error) }, 'Pondering: pass failed');
     }
+    // NIGHTLY_FACT_AUDIT: read-only, so a failure costs only its log line.
+    if (said) {
+      // eslint-disable-next-line no-await-in-loop
+      await auditCallerFacts(db, uid, { said, now, env: envFor(uid) }).catch((error: unknown) =>
+        log.warn({ userId: uid.slice(0, 8), error: String(error) }, 'Fact audit: failed')
+      );
+    }
   }
 }
 
@@ -249,6 +261,7 @@ export async function runPonderingJob(
     perUserTimeoutMs = PER_USER_TIMEOUT_MS,
     budgetMs = POLL_BUDGET_MS,
     holders,
+    said,
   }: PonderJobOptions = {}
 ): Promise<PonderJobResult> {
   const result = emptyResult();
@@ -269,6 +282,12 @@ export async function runPonderingJob(
   const think = bounded(llm, perUserTimeoutMs);
   const deadline = started + budgetMs;
   const envFor = (uid: string): typeof env => (own.has(uid) ? { ...env, PONDERING: 'on' } : env);
-  await ponderDue({ db, now, result }, due, ready, { llm: think, envFor, dryRun, deadline });
+  await ponderDue({ db, now, result }, due, ready, {
+    llm: think,
+    envFor,
+    dryRun,
+    deadline,
+    said,
+  });
   return result;
 }

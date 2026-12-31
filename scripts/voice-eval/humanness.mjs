@@ -9,6 +9,7 @@
 // Text patterns are deliberately plain-word and word-bounded (see
 // substring-classifier-pitfalls): "now" must not match "know".
 import { weaveSounds } from './sounds.mjs';
+import { leadInRates, repeatedPhraseRate } from './word-habits.mjs';
 
 const DONT_KNOW =
   /\b(i don'?t know|i do not know|i'?m not (really )?sure|no idea|beats me|i dunno|i couldn'?t tell you)\b/i;
@@ -65,7 +66,8 @@ const words = (t) =>
     .toLowerCase()
     .replace(/<[^>]+>|\[[^\]]*\]/g, ' ')
     .match(/[a-z']+/g) ?? [];
-const contentWords = (t) => new Set(words(t).filter((w) => w.length >= 5 && !STOP.has(w)));
+const isContent = (w) => w.length >= 5 && !STOP.has(w);
+const contentWords = (t) => new Set(words(t).filter(isContent));
 
 const captionKey = (t) =>
   t
@@ -174,7 +176,10 @@ const nameIn = (name) =>
  */
 export function computeHumanness(runs, { callerName = 'Sam' } = {}) {
   const agent = [];
+  const calls = [];
   for (const run of runs) {
+    const call = [];
+    calls.push(call);
     const turns = turnsOf(run);
     // On a call the caller often says hello first: Ferni's first turn is then its hello.
     const greetedFirst = turnsOf(run, { greeting: true }).some((t) => t.greeting);
@@ -183,6 +188,7 @@ export function computeHumanness(runs, { callerName = 'Sam' } = {}) {
       if (turn.who !== 'agent') return;
       const before = turns[i - 1]?.who === 'user' ? turns[i - 1].text : '';
       agent.push({ text: turn.text, before, hello: firstAgent });
+      call.push({ words: words(turn.text), beforeWords: words(before) });
       firstAgent = false;
     });
   }
@@ -235,6 +241,9 @@ export function computeHumanness(runs, { callerName = 'Sam' } = {}) {
         return [...contentWords(a.text)].some((w) => theirs.has(w));
       }
     ),
+    // Lead-ins per 1,000 of Ferni's words, and reused three-word phrases (word-habits.mjs).
+    leadIns: leadInRates(agent.map((a) => words(a.text))),
+    repeatedPhraseRate: repeatedPhraseRate(calls, isContent),
   };
 }
 

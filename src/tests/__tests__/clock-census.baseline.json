@@ -436,9 +436,6 @@
     "src/tools/domains/information/relationships/storage.ts#getRelationshipsNeedingContact",
     "src/tools/domains/information/relationships/storage.ts#getUpcomingBirthdays"
   ],
-  "src/tools/domains/research/__tests__/no-invented-figures.test.ts": [
-    "src/tools/domains/research/insights-analysis.ts#createInsightsAnalysisTools"
-  ],
   "src/tools/semantic-router/advanced/__tests__/emotional-history-strip.test.ts": [
     "src/tools/semantic-router/advanced/better-than-human.ts#analyzeEmotionalArc",
     "src/tools/semantic-router/advanced/better-than-human.ts#recordEmotionalDataPoint"

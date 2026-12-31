@@ -57,6 +57,7 @@ import { personaToolset } from '../../src/agents/multi-agent/persona-toolsets.js
 import { getCanonicalPersonaId } from '../../src/personas/voice-registry.js';
 import { loadTestSet } from './test-set.mjs';
 import { countOrder, countSet } from './tool-count-set.mjs';
+import { labelGenAIClient } from '../lib/gemini-billing-labels.mjs';
 
 const [nArg, seedArg, label = 'live'] = process.argv.slice(2);
 const n = Number(nArg || 100);
@@ -180,11 +181,13 @@ process.env.PROMPT_MODE ??= 'character';
 const system = await loadSystemPrompt(process.env.TOOL_PERSONA ? PERSONA : 'ferni');
 const embedder = createVertexEmbedder();
 const manual = loadIntentManual();
-const genai = new GoogleGenAI({
-  vertexai: true,
-  project: process.env.GOOGLE_CLOUD_PROJECT || 'johnb-2025',
-  location: 'global',
-});
+const genai = labelGenAIClient(
+  new GoogleGenAI({
+    vertexai: true,
+    project: process.env.VERTEX_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT || 'johnb-2025',
+    location: 'global',
+  })
+);
 
 // The frozen, reviewed test set (test-set.mjs): the same 2,375 rows as the out/generated-test.json
 // behind the September runs, in the same order, so seeds draw the same requests.

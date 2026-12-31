@@ -12,7 +12,7 @@ import {
   type FunctionDeclarationSchemaProperty,
 } from '@google-cloud/vertexai';
 import { vertexOptions } from '../../../config/gemini-config.js';
-import { useVertexAI } from '../../../config/vertex-flag.js';
+import { useVertexAI, vertexProject } from '../../../config/vertex-flag.js';
 import { ApiKeyManager } from './api-key-manager.js';
 import { sleepMs } from './rate-limiter.js';
 import type { GenerateContentResult, SimpleFunctionDeclaration } from './types.js';
@@ -21,8 +21,7 @@ const MODEL = 'gemini-3.5-flash';
 
 const USE_VERTEX_AI = useVertexAI();
 const { VERTEX_AI_API_KEY } = process.env;
-const VERTEX_PROJECT =
-  process.env.GOOGLE_CLOUD_PROJECT || process.env.GCP_PROJECT_ID || 'johnb-2025';
+const VERTEX_PROJECT = vertexProject() || process.env.GCP_PROJECT_ID || 'johnb-2025';
 const VERTEX = vertexOptions(VERTEX_PROJECT);
 const VERTEX_API_ENDPOINT = `https://${VERTEX.apiEndpoint}/v1/projects/${VERTEX_PROJECT}/locations/${VERTEX.location}/publishers/google/models`;
 

@@ -37,6 +37,7 @@ import {
   closeFromReply,
   inBrief,
   withCheckInAnswer,
+  withTheirReason,
   type CheckInOutcome,
   type FollowUp,
   type FollowUpEvent,
@@ -152,6 +153,8 @@ export interface FollowThroughOpener {
   threads(): string[] | null;
   /** The opener's ask went out with these threads: the picked follow-up is surfaced (opener). */
   raised(threads: readonly string[]): void;
+  /** The words for a thread as the note shows it this turn: its reason added when allowed. */
+  say?(thread: string): string;
 }
 
 const INERT: FollowThroughOpener = {
@@ -189,6 +192,13 @@ export function createFollowThroughOpener(deps: {
   /** Still not forgotten: a forget asked earlier in this call applies at once. */
   const offered = (): FollowUp | null =>
     picked && !isForgotten(picked.text, forgottenInProcess(deps.userId)) ? picked : null;
+  /** The thread as said this turn: with FOLLOW_THROUGH_REASONS, their reason when still allowed. */
+  const threadOf = (f: FollowUp): string =>
+    f.why &&
+    flagOn('FOLLOW_THROUGH_REASONS') &&
+    !isForgotten(f.why, forgottenInProcess(deps.userId))
+      ? withTheirReason(f.text, f.why)
+      : f.text;
   return {
     ready,
     // On means the store is the only source: a failed or fail-closed load is [], never null,
@@ -212,6 +222,10 @@ export function createFollowThroughOpener(deps: {
             });
         })
         .catch((error: unknown) => log.warn({ error: String(error) }, 'Follow-up not surfaced'));
+    },
+    say(thread) {
+      const f = offered();
+      return f && thread === f.text ? threadOf(f) : thread;
     },
   };
 }

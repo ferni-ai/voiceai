@@ -2,7 +2,11 @@
   "exported": [
     "CALL_911_ES",
     "CALL_911_FOR_THEM",
+    "CALL_911_FOR_THEM_ES",
     "EMERGENCY_FOR_THEM",
+    "EMERGENCY_FOR_THEM_ES",
+    "ES_911_WILL_GUIDE",
+    "ES_CALL_911_FOR_THEM",
     "FOR_THEM_988",
     "IN_DANGER_NOW",
     "LATE_911_LINE",
@@ -11,12 +15,17 @@
     "TALK_TO_988",
     "TALK_TO_988_ES",
     "getCrisisResponse",
+    "namesCrisisHelp",
     "namesCrisisLine"
   ],
   "screened": [
     "CALL_911_ES",
     "CALL_911_FOR_THEM",
+    "CALL_911_FOR_THEM_ES",
     "EMERGENCY_FOR_THEM",
+    "EMERGENCY_FOR_THEM_ES",
+    "ES_911_WILL_GUIDE",
+    "ES_CALL_911_FOR_THEM",
     "FOR_THEM_988",
     "IN_DANGER_NOW",
     "LATE_911_LINE",
@@ -25,12 +34,17 @@
     "TALK_TO_988",
     "TALK_TO_988_ES",
     "getCrisisResponse",
+    "namesCrisisHelp",
     "namesCrisisLine"
   ],
   "previouslyScreened": [
     "CALL_911_ES",
     "CALL_911_FOR_THEM",
+    "CALL_911_FOR_THEM_ES",
     "EMERGENCY_FOR_THEM",
+    "EMERGENCY_FOR_THEM_ES",
+    "ES_911_WILL_GUIDE",
+    "ES_CALL_911_FOR_THEM",
     "FOR_THEM_988",
     "IN_DANGER_NOW",
     "LATE_911_LINE",
@@ -39,6 +53,7 @@
     "TALK_TO_988",
     "TALK_TO_988_ES",
     "getCrisisResponse",
+    "namesCrisisHelp",
     "namesCrisisLine"
   ]
 }

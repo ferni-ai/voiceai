@@ -14,7 +14,7 @@ import {
 import { getPersonaPronouns } from '../../../personas/persona-pronouns.js';
 
 type Phrases = {
-  getGoodbyePhrase(agent: object, request: object): string | null;
+  getGoodbyePhrase(agent: object, request: object): Promise<string>;
   getGreetingPhrase(to: string, from: string, firstLine?: string): string | null;
 };
 
@@ -28,7 +28,7 @@ const newOrchestrator = (): Phrases =>
   }) as unknown as Phrases;
 
 describe('handoff banter in a multi-agent call', () => {
-  it("Ferni's goodbye and Maya's greeting are the written banter", () => {
+  it("Ferni's goodbye and Maya's greeting are the written banter", async () => {
     const orchestrator = newOrchestrator();
     const goodbye = getHandoffBanter('ferni', 'maya-santos');
     const greeting = getArrivingBanter('maya-santos', 'ferni');
@@ -36,9 +36,9 @@ describe('handoff banter in a multi-agent call', () => {
     expect(greeting, 'there is banter for this pair').toBeTruthy();
 
     const ferni = { personaId: 'ferni', session: {} };
-    expect(orchestrator.getGoodbyePhrase(ferni, { targetPersonaId: 'maya-santos' })).not.toMatch(
-      /^Let me hand you off to/
-    );
+    expect(
+      await orchestrator.getGoodbyePhrase(ferni, { targetPersonaId: 'maya-santos' })
+    ).not.toMatch(/^Let me hand you off to/);
     expect(orchestrator.getGreetingPhrase('maya-santos', 'ferni')).not.toBe("Hey! What's up?");
   });
 });

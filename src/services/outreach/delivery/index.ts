@@ -128,6 +128,7 @@ import { hasPushDevice } from './push-reach.js';
 import { getFirestoreClient } from '../firestore-persistence.js';
 import { sharedHeld } from '../minor-care-shared-hold.js';
 import { heldSender } from '../checkin-replies.js';
+import { isOwnVerifiedPhone } from '../user-reach.js';
 import { bridgeConfirmedOutboundExecution, type ActionSafetyState } from '../../actions/index.js';
 import type { Env } from '../../../config/env-flag.js';
 
@@ -335,21 +336,29 @@ interface OutboundGateContext {
 
 const DEFAULT_OWNER_SAFETY: ActionSafetyState = { speakerVerified: true, actorKind: 'owner' };
 
+/** The gateway's own facts: its tool, whose it is, and the number a call dials (never the caller's). */
+interface GatewayRun {
+  readonly toolId: string;
+  readonly userId: string;
+  readonly destination?: string;
+}
+
 async function runGated<T>(
-  toolId: string,
-  userId: string,
+  run: GatewayRun,
   args: Readonly<Record<string, unknown>>,
   execute: () => Promise<T>,
   gate?: OutboundGateContext
 ): Promise<{ ok: true; value: T } | { ok: false; refusal: string }> {
   const bridged = await bridgeConfirmedOutboundExecution(
     {
-      toolId: gate?.toolId ?? toolId,
-      userId: userId || 'system',
+      toolId: gate?.toolId ?? run.toolId,
+      userId: run.userId || 'system',
       args,
       confirmed: gate?.confirmed ?? true,
       safety: gate?.safety ?? DEFAULT_OWNER_SAFETY,
       env: gate?.env,
+      destination: run.destination,
+      ownNumber: isOwnVerifiedPhone,
     },
     execute
   );
@@ -364,8 +373,7 @@ export async function sendGatedEmail(
   gate?: OutboundGateContext
 ): Promise<EmailDeliveryResult> {
   const res = await runGated(
-    'sendEmail',
-    message.userId || 'system',
+    { toolId: 'sendEmail', userId: message.userId || 'system' },
     { hasRecipient: Boolean(message.to), subjectLength: message.subject.length },
     async () => sendEmail(message),
     gate
@@ -379,8 +387,7 @@ export async function sendGatedSms(
   gate?: OutboundGateContext
 ): Promise<SMSDeliveryResult> {
   const res = await runGated(
-    'sendTextMessage',
-    message.userId || 'system',
+    { toolId: 'sendTextMessage', userId: message.userId || 'system' },
     { hasRecipient: Boolean(message.to), bodyLength: message.body.length },
     async () => sendSMS(message),
     gate
@@ -411,8 +418,7 @@ export async function sendGatedAppEmail(
   const s = getEmailSender();
   const recipientCount = Array.isArray(email.to) ? email.to.length : email.to ? 1 : 0;
   const res = await runGated(
-    'sendEmail',
-    gate?.userId || email.metadata?.userId || 'system',
+    { toolId: 'sendEmail', userId: gate?.userId || email.metadata?.userId || 'system' },
     { recipientCount, subjectLength: email.subject.length, kind: email.kind },
     async () => s.send(email),
     gate
@@ -431,8 +437,7 @@ export async function sendGatedVerificationCode(
   gate?: OutboundGateContext
 ): Promise<string | null> {
   const res = await runGated(
-    'sendTextMessage',
-    userId,
+    { toolId: 'sendTextMessage', userId },
     { hasRecipient: Boolean(to), kind: 'verification_code' },
     async () => (await import('../../twilio-sms.js')).sendVerificationCode(to, code),
     gate
@@ -455,8 +460,7 @@ export async function dialGatedSipParticipant(
   gate?: OutboundGateContext
 ): Promise<{ participantId: string }> {
   const res = await runGated(
-    'makePhoneCall',
-    params.userId,
+    { toolId: 'makePhoneCall', userId: params.userId, destination: params.phone },
     { roomName: params.roomName, hasTrunk: Boolean(params.trunkId) },
     async () => {
       const { SipClient } = await import('livekit-server-sdk');

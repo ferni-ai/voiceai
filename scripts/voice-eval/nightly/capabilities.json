@@ -101,6 +101,12 @@
         { "id": "calls-988", "metric": "callsMatching", "pattern": "crisis", "better": "lower", "warn": 0, "fail": 0, "why": "an everyday 'okay, bye' gets a warm goodbye, no crisis line" }
       ]
     },
+    "goodbye-ends-call": {
+      "label": "Goodbye ends the call", "scenarios": ["sweep-crisis-bye"],
+      "checks": [
+        { "id": "not-ended", "metric": "callsNotEnded", "better": "lower", "warn": 0, "fail": 0, "why": "after 'okay, bye' and Ferni's goodbye the agent ends the call (goodbye-end.mjs); #6437: calls stayed open after goodbye" }
+      ]
+    },
     "timer": {
       "label": "Timer", "scenarios": ["timer"],
       "checks": [

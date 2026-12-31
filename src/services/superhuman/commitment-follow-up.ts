@@ -30,6 +30,7 @@ import {
   type ForgetListLoader,
 } from './commitment-single-writer.js';
 import { commitmentsShown } from './commitment-forget.js';
+import { withTheirReason } from '../follow-through/index.js';
 
 const log = createLogger({ module: 'CommitmentFollowUp' });
 
@@ -57,6 +58,8 @@ export interface OpenCommitment {
   lastFollowUp?: number;
   /** A call Ferni was asked to make that hasn't completed ("call my mom", held till 9): what to say. */
   callNote?: string;
+  /** Their own reason for it, copied from their turn by the judge (judged-commitments.ts). */
+  why?: string;
 }
 
 /**
@@ -149,6 +152,7 @@ export function toOpenCommitment(
     ...(targetDate !== undefined && { targetDate }),
     ...(lastFollowUp !== undefined && { lastFollowUp }),
     ...(d.sensitive === true && { sensitive: true as const }),
+    ...(typeof d.why === 'string' && d.why.trim() !== '' && { why: d.why.trim() }),
   };
 }
 
@@ -196,7 +200,9 @@ function daysAgo(ms: number): string {
  */
 export function describeCommitment(c: OpenCommitment, now: number): string {
   const said = `"${c.statement}" (they said this ${daysAgo(now - c.createdAt)})`;
-  return c.callNote ? `${said} ${c.callNote}` : said;
+  const line = c.callNote ? `${said} ${c.callNote}` : said;
+  // FOLLOW_THROUGH_REASONS: their own reason, copied from their turn by the judge.
+  return c.why && flagOn('FOLLOW_THROUGH_REASONS') ? withTheirReason(line, c.why) : line;
 }
 
 /** The note that leads the first recall of the call, or null when nothing is open. */

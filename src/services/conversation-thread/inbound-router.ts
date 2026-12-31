@@ -17,7 +17,8 @@
 import { createLogger } from '../../utils/safe-logger.js';
 import type { PersonaId } from '../../personas/types.js';
 import type { EngagementChannel, InboundRouteDecision, ThreadMessage } from './types.js';
-import { getActiveThread, getOrCreateThread, addMessage, getMessages } from './thread-manager.js';
+import { latestMessages } from './latest-messages.js';
+import { getActiveThread, getOrCreateThread, addMessage } from './thread-manager.js';
 import { getConversationBridgeContext } from '../outreach/conversation-context-bridge.js';
 
 const log = createLogger({ module: 'InboundRouter' });
@@ -229,9 +230,9 @@ export async function handleInboundSMS(
   routeDecision: InboundRouteDecision;
   /** Asks to talk (detectTalkIntent): the webhook answers honestly, never "calling you now". */
   shouldInitiateCall: boolean;
-  /** A whole-text ask for a call now (detectCallIntent): only this may dial (SMS_CALL_ME). */
+  /** A whole-text ask for a call now (detectCallIntent): only this is offered one (SMS_CALL_ME). */
   callNow: boolean;
-  /** SMS_REPLY: the thread's texts before this one, oldest first. Absent when held. */
+  /** SMS_REPLY: the thread's messages before this one (texts, calls, emails), oldest first. Absent when held. */
   earlierTexts?: () => Promise<SmsTurn[]>;
   /** SMS_REPLY: keeps Ferni's reply to this text in the thread. Absent when held. */
   recordReply?: (text: string) => Promise<void>;
@@ -277,9 +278,9 @@ export async function handleInboundSMS(
   );
 
   const earlierTexts = async (): Promise<SmsTurn[]> => {
-    const texts = await getMessages(thread.id, EARLIER_TEXTS + 1);
+    const texts = await latestMessages(thread, EARLIER_TEXTS + 1);
     return texts
-      .filter((m) => m !== added)
+      .filter((m) => m.id !== added.id)
       .slice(-EARLIER_TEXTS)
       .flatMap(smsTurn);
   };
@@ -360,9 +361,8 @@ const CALL_ASKS = [
  * Detect if a text asks for a voice call now. With SMS_CALL_ME on this places a
  * real call, so it is precision first: only a short, whole-text ask counts. A
  * bare "ok" or "yes" (often a reply to a check-in) is not one. A word list
- * still can't read sarcasm ("sure, call me 🙄"), so this must never dial on its
- * own: SMS_CALL_ME stays off until a match only asks "Want me to call you now?"
- * and a YES places the call.
+ * still can't read sarcasm ("sure, call me 🙄"), so a match only asks "Want me
+ * to call you now?" and a YES places the call (outreach/sms-call-me.ts).
  */
 export function detectCallIntent(message: string): boolean {
   const text = message.trim();

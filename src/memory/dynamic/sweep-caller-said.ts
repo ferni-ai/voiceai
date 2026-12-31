@@ -16,7 +16,10 @@
  * the model's own label ("puppy" stored as "species = dog") and don't count against a fact.
  *
  * A word the friend brought up isn't the caller's for asking it back ("An architect? What colors
- * help with focus?").
+ * help with focus?"). Nor do the words of a question that asks to be told back what they are
+ * ("What sport did I play in school again?") make a friend's answer theirs: "played basketball"
+ * shares "played" with the question, but only the friend said basketball. The after-call world
+ * facts (intelligence/world-model/temporal/ingest.ts) go through the same check.
  *
  * @module memory/dynamic/sweep-caller-said
  */
@@ -68,6 +71,17 @@ const namesIn = (text: string): string[] =>
 const capitalised = (text: string): string[] =>
   wordsOf((text.match(/\p{Lu}[\p{L}'’-]+/gu) ?? []).join(' '));
 
+/** "What sport did I play again?", "What's my favorite film?", "Guess what I drive." */
+const ASKS_TO_BE_TOLD =
+  /\b(?:what|which|who|where|when)\b.*?(?:\b(?:did|do|am|was|have|had) i\b|\b(?:is|are|was|were) my\b|['’]s my\b).*\?$|^(?:\w+[, ]+)?guess\b.*\b(?:i|my)\b/i;
+
+/** The caller's line without the sentences that ask what they themselves said or are. */
+const withoutQuizzes = (line: string): string =>
+  line
+    .split(/(?<=[.!?])\s+/)
+    .filter((sentence) => !ASKS_TO_BE_TOLD.test(sentence.trim()))
+    .join(' ');
+
 const ABOUT_THEM = /\b(?:he|she|they|him|her|his|them|their)\b/i;
 const YOU_MEAN = /\b(?:you mean|i said|it's|name is)\b/i;
 /** Capitalised, but nobody's name. */
@@ -109,6 +123,8 @@ export function friendGuess(
   storedNames: readonly string[]
 ): (fact: NamedFact) => boolean {
   const callers: string[] = [];
+  /** `callers` less what they said only in asking to be told it. */
+  const told: string[] = [];
   const friends: string[] = [];
   const names = storedNames.flatMap(wordsOf);
   call.forEach((line, i) => {
@@ -117,20 +133,29 @@ export function friendGuess(
     const words = wordsOf(line.text);
     if (line.speaker === 'caller') {
       const stated = wordsOf(withoutQuestions(line.text));
-      callers.push(...words.filter((w) => isIn(w, stated) || !isIn(w, friends)));
-    } else (theirs ? callers : friends).push(...words);
+      const own = words.filter((w) => isIn(w, stated) || !isIn(w, friends));
+      const outsideQuizzes = wordsOf(withoutQuizzes(line.text));
+      callers.push(...own);
+      told.push(...own.filter((w) => isIn(w, outsideQuizzes)));
+    } else if (theirs) {
+      callers.push(...words);
+      told.push(...words);
+    } else friends.push(...words);
     if (!theirs && reply && answersAbout(call, i, reply.text))
       names.push(...capitalised(line.text));
   });
-  /** Holds a word of the friend's and none of `own`. */
-  const guessed = (text: string, own: readonly string[]): boolean => {
+  /** Holds a word only the friend said, and none the caller told them (or of `also`). */
+  const guessed = (text: string, also: readonly string[] = []): boolean => {
     const words = wordsOf(text);
-    return !words.some((w) => isIn(w, own)) && words.some((w) => isIn(w, friends));
+    return (
+      !words.some((w) => isIn(w, told) || isIn(w, also)) &&
+      words.some((w) => isIn(w, friends) && !isIn(w, callers))
+    );
   };
   const says = (text: string): boolean =>
     wordsOf(text).some((w) => isIn(w, callers) || isIn(w, friends));
   return (fact) =>
-    guessed(fact.entityName, [...callers, ...names]) ||
-    guessed(fact.value, callers) ||
-    (!says(fact.value) && guessed(fact.key, callers));
+    guessed(fact.entityName, names) ||
+    guessed(fact.value) ||
+    (!says(fact.value) && guessed(fact.key));
 }

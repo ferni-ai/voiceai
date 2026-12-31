@@ -9,7 +9,7 @@
  * beside it keeps the two in step.
  *   ferni_job  GEMINI_BILLING_JOB, else the entry file's name (voice-eval-judge
  *              for scripts/voice-eval/judge.mjs), else `unlabelled`
- *   ferni_env  local (scripts run on a laptop)
+ *   ferni_env  GEMINI_BILLING_ENV (`ci` in the eval gate), else local
  * Only for Vertex (aiplatform) requests:
  * the Gemini API (generativelanguage) does not take labels.
  */
@@ -40,10 +40,29 @@ export function jobFromEntry(entry) {
 export function scriptBillingLabels(env = process.env, entry = process.argv[1]) {
   const job =
     sanitizeLabelValue(env.GEMINI_BILLING_JOB || jobFromEntry(entry) || '') || 'unlabelled';
-  return { ferni_job: job, ferni_env: 'local' };
+  const ferniEnv = sanitizeLabelValue(env.GEMINI_BILLING_ENV ?? '') || 'local';
+  return { ferni_job: job, ferni_env: ferniEnv };
 }
 
 /** A Vertex generateContent request body with `labels` added; labels it already sets win. */
 export function withBillingLabels(body, labels = scriptBillingLabels()) {
   return { ...body, labels: { ...labels, ...body?.labels } };
+}
+
+/**
+ * Label every generateContent / generateContentStream call of a Vertex
+ * @google/genai client (the SDK puts `config.labels` in the request body), for
+ * scripts that build their own client. Labels a call already sets win. Returns
+ * the client. Not for an API-key client: the Gemini API rejects labels.
+ */
+export function labelGenAIClient(client, labels = scriptBillingLabels()) {
+  const models = client?.models;
+  for (const name of ['generateContent', 'generateContentStream']) {
+    const original = models?.[name];
+    if (typeof original !== 'function') continue;
+    const bound = original.bind(models);
+    models[name] = (req) =>
+      bound({ ...req, config: { ...req?.config, labels: { ...labels, ...req?.config?.labels } } });
+  }
+  return client;
 }

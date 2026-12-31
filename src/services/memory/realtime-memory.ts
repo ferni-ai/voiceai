@@ -474,11 +474,11 @@ export async function summarizeConversationAsync(
     try {
       const { summarizeWithLLM } = await import('../../memory/index.js');
       const { createSummarizationLLMCaller } = await import('../llm-utils.js');
-      const llmCaller = createSummarizationLLMCaller();
       const result = await summarizeWithLLM(
         conversationId,
         turns.map((t) => ({ role: t.role, content: t.content, timestamp: t.timestamp })),
-        llmCaller
+        createSummarizationLLMCaller(),
+        { sharedWords: false } // only the key points are used here
       );
 
       summary = (await checkedPoints(userId, result.keyPoints ?? [])).slice(0, 2).join('; ');

@@ -20,6 +20,11 @@ describe('cosineSimilarity', () => {
     expect(cosineSimilarity([0, 0], [1, 1])).toBe(0);
   });
 
+  it('scores very large and very small vectors by direction alone', () => {
+    expect(cosineSimilarity([1e100, 2e100], [2e100, 4e100])).toBeCloseTo(1, 12);
+    expect(cosineSimilarity([1e-100, 2e-100], [2e-100, 4e-100])).toBeCloseTo(1, 12);
+  });
+
   it('gives 0, not NaN, when a value is NaN or infinite', () => {
     expect(cosineSimilarity([1, Number.NaN], [1, 1])).toBe(0);
     expect(cosineSimilarity([Number.POSITIVE_INFINITY, 1], [1, 1])).toBe(0);

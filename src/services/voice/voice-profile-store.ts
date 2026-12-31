@@ -24,6 +24,8 @@ import { getLogger } from '../../utils/safe-logger.js';
 import { onVoiceRecognitionChange } from '../data-layer/hooks/better-than-human-hooks.js';
 import type { EnrollmentSample, VoiceProfile } from './voice-enrollment.js';
 import type { EmbeddingMethod } from './voice-match-trust.js';
+import { assertVoiceprintConsent, type VoiceprintConsent } from './voiceprint-consent.js';
+import { AccountErasedError, writeVoiceprint } from './voiceprint-write.js';
 import { getAdminFirestore } from '../../utils/firebase-admin-app.js';
 
 /** One voice-index entry: enough to identify a speaker without loading samples. */
@@ -112,6 +114,7 @@ interface FirestoreVoiceProfile {
   enrolledAt: Timestamp;
   updatedAt: Timestamp;
   lastVerifiedAt?: Timestamp;
+  consent?: VoiceprintConsent;
   metadata: {
     deviceTypes: string[];
     enrollmentDurationMs: number;
@@ -135,14 +138,18 @@ interface FirestoreEnrollmentSample {
   };
 }
 
+const toSample = (data: FirestoreEnrollmentSample): EnrollmentSample => ({
+  ...data,
+  collectedAt: data.collectedAt.toDate(),
+});
+
 // ============================================================================
 // Store Functions
 // ============================================================================
 
-/**
- * Save a voice profile to Firestore.
- */
+/** Save a voice profile to Firestore. Throws without recorded consent (VOICEPRINT_CONSENT). */
 export async function saveVoiceProfile(profile: VoiceProfile): Promise<void> {
+  assertVoiceprintConsent(profile);
   const db = getFirestoreInstance();
 
   // Save to memory cache (always)
@@ -169,12 +176,15 @@ export async function saveVoiceProfile(profile: VoiceProfile): Promise<void> {
       lastVerifiedAt: profile.lastVerifiedAt
         ? Timestamp.fromDate(profile.lastVerifiedAt)
         : undefined,
+      consent: profile.consent,
       metadata: profile.metadata,
     };
 
     // Save profile document
     const profileRef = db.doc(getProfilePath(profile.userId));
-    await profileRef.set(removeUndefined(firestoreProfile));
+    await writeVoiceprint(db, profile.userId, (to) =>
+      to.set(profileRef, removeUndefined(firestoreProfile))
+    );
 
     // Save samples in subcollection
     const samplesRef = db.collection(getSamplesPath(profile.userId));
@@ -191,19 +201,13 @@ export async function saveVoiceProfile(profile: VoiceProfile): Promise<void> {
     // Add new samples in batches to respect Firestore's 500-operation limit
     for (let i = 0; i < profile.embeddings.length; i += FIRESTORE_BATCH_LIMIT) {
       const chunk = profile.embeddings.slice(i, i + FIRESTORE_BATCH_LIMIT);
-      const addBatch = db.batch();
-      for (const sample of chunk) {
-        const sampleDoc: FirestoreEnrollmentSample = {
-          embedding: sample.embedding,
-          method: sample.method,
-          collectedAt: Timestamp.fromDate(sample.collectedAt),
-          durationMs: sample.durationMs,
-          quality: sample.quality,
-          context: sample.context,
-        };
-        addBatch.set(samplesRef.doc(), removeUndefined(sampleDoc));
-      }
-      await addBatch.commit();
+      const docs = chunk.map((sample): FirestoreEnrollmentSample => ({
+        ...sample,
+        collectedAt: Timestamp.fromDate(sample.collectedAt),
+      }));
+      await writeVoiceprint(db, profile.userId, (to) => {
+        for (const doc of docs) to.set(samplesRef.doc(), removeUndefined(doc));
+      });
     }
 
     // Index to semantic memory for "Better Than Human" recall
@@ -230,6 +234,7 @@ export async function saveVoiceProfile(profile: VoiceProfile): Promise<void> {
 
     log.info({ userId: profile.userId }, 'Voice profile saved');
   } catch (error) {
+    if (error instanceof AccountErasedError) memoryCache.delete(profile.userId);
     log.error({ error, userId: profile.userId }, 'Failed to save voice profile');
     throw error;
   }
@@ -266,17 +271,9 @@ export async function loadVoiceProfile(userId: string): Promise<VoiceProfile | n
     const samplesRef = db.collection(getSamplesPath(userId));
     const samplesSnapshot = await samplesRef.orderBy('collectedAt', 'desc').get();
 
-    const samples: EnrollmentSample[] = samplesSnapshot.docs.map((doc) => {
-      const sampleData = doc.data() as FirestoreEnrollmentSample;
-      return {
-        embedding: sampleData.embedding,
-        method: sampleData.method,
-        collectedAt: sampleData.collectedAt.toDate(),
-        durationMs: sampleData.durationMs,
-        quality: sampleData.quality,
-        context: sampleData.context,
-      };
-    });
+    const samples: EnrollmentSample[] = samplesSnapshot.docs.map((d) =>
+      toSample(d.data() as FirestoreEnrollmentSample)
+    );
 
     // Convert to VoiceProfile
     const profile: VoiceProfile = {
@@ -291,6 +288,7 @@ export async function loadVoiceProfile(userId: string): Promise<VoiceProfile | n
       enrolledAt: data.enrolledAt.toDate(),
       updatedAt: data.updatedAt.toDate(),
       lastVerifiedAt: data.lastVerifiedAt?.toDate(),
+      consent: data.consent,
       metadata: data.metadata,
     };
 
@@ -418,17 +416,9 @@ export async function loadAllVoiceProfiles(options?: { limit?: number }): Promis
       const samplesRef = doc.ref.collection(SAMPLES_SUBCOLLECTION);
       const samplesSnapshot = await samplesRef.get();
 
-      const samples: EnrollmentSample[] = samplesSnapshot.docs.map((sampleDoc) => {
-        const sampleData = sampleDoc.data() as FirestoreEnrollmentSample;
-        return {
-          embedding: sampleData.embedding,
-          method: sampleData.method,
-          collectedAt: sampleData.collectedAt.toDate(),
-          durationMs: sampleData.durationMs,
-          quality: sampleData.quality,
-          context: sampleData.context,
-        };
-      });
+      const samples: EnrollmentSample[] = samplesSnapshot.docs.map((d) =>
+        toSample(d.data() as FirestoreEnrollmentSample)
+      );
 
       profiles.push({
         userId: data.userId,
@@ -442,6 +432,7 @@ export async function loadAllVoiceProfiles(options?: { limit?: number }): Promis
         enrolledAt: data.enrolledAt.toDate(),
         updatedAt: data.updatedAt.toDate(),
         lastVerifiedAt: data.lastVerifiedAt?.toDate(),
+        consent: data.consent,
         metadata: data.metadata,
       });
     }
@@ -545,10 +536,13 @@ export async function updateVoiceProfileIndex(profile: VoiceProfile): Promise<vo
       updatedAt: Timestamp.fromDate(profile.updatedAt),
     };
 
-    await indexRef.set(removeUndefined(indexEntry));
+    await writeVoiceprint(db, profile.userId, (to) =>
+      to.set(indexRef, removeUndefined(indexEntry))
+    );
 
     log.debug({ userId: profile.userId }, 'Updated voice profile index');
   } catch (error) {
+    if (error instanceof AccountErasedError) indexCache.delete(profile.userId);
     log.error({ error, userId: profile.userId }, 'Failed to update voice profile index');
     // Non-critical for enrollment, but log for monitoring
   }

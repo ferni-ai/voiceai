@@ -69,14 +69,20 @@ type UserTurnCompleted = (this: unknown, info: Record<string, unknown>) => Promi
 async function userTurnCompleted(): Promise<UserTurnCompleted> {
   const mod = (await import(pathToFileURL(join(agentsDist, 'voice/agent_activity.js')).href)) as {
     AgentActivity: {
-      prototype: { userTurnCompleted: UserTurnCompleted; userTurnCompletedImpl: UserTurnCompleted };
+      prototype: {
+        userTurnCompleted: UserTurnCompleted;
+        userTurnCompletedImpl: UserTurnCompleted;
+        cancelGuardrailEvaluations: (this: unknown, evaluations?: Map<unknown, unknown>) => void;
+      };
     };
   };
   const { prototype } = mod.AgentActivity;
   // 1.9 moved the body into userTurnCompletedImpl; userTurnCompleted only adds the trace span's end
+  // (and, since 1.12, cancels the turn's eager guardrail evaluations)
   return function (this: unknown, info) {
     const self = Object.assign(this as object, {
       userTurnCompletedImpl: prototype.userTurnCompletedImpl,
+      cancelGuardrailEvaluations: prototype.cancelGuardrailEvaluations,
     });
     return prototype.userTurnCompleted.call(self, info);
   };
@@ -119,7 +125,7 @@ function activityWithPreemptive(agentSession: EventEmitter, sameContext: boolean
 }
 
 describe('preemptive: LiveKit kept or dropped the reply it started early', () => {
-  // The PREEMPTIVE_DECISION line is ours (patches/@livekit__agents@1.11.1.patch); the
+  // The PREEMPTIVE_DECISION line is ours (patches/@livekit__agents@1.12.1.patch); the
   // patch also emits it on the session, just before the commit's eou_metrics.
   it.each([
     [true, 'reused'],

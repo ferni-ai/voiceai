@@ -47,6 +47,8 @@ export interface JudgedCommitment {
   sensitive?: boolean;
   confidence: number;
   quote?: string;
+  /** Their own reason, copied from one of their turns (FOLLOW_THROUGH_REASONS). */
+  why?: string;
 }
 
 /** Whether a judged candidate is kept: a sure commitment Ferni can say back as written. */
@@ -78,6 +80,14 @@ function followUp(
 }
 
 /** The documents a call's judged candidates hold, before dedupe against the store. */
+/** The quote and their reason (FOLLOW_THROUGH_REASONS), secrets redacted; absent stays absent. */
+function redactedWords(j: JudgedCommitment): { quote?: string; why?: string } {
+  return {
+    ...(j.quote && { quote: redactSecrets(j.quote) }),
+    ...(j.why && { why: redactSecrets(j.why) }),
+  };
+}
+
 export function judgedCommitmentDocs(
   judged: readonly JudgedCommitment[],
   ctx: CaptureContext
@@ -92,7 +102,6 @@ export function judgedCommitmentDocs(
     // No account, card or routing number, PIN or code is ever stored, in any field or language;
     // a money or credential item is only raised on a call, never in a text, brief or push.
     const statement = redactSecrets(j.statement);
-    const quote = j.quote && redactSecrets(j.quote);
     const person = j.person && redactSecrets(j.person);
     docs.push({
       userId: ctx.userId,
@@ -111,7 +120,7 @@ export function judgedCommitmentDocs(
       followUpCount: 0,
       ...(person && { person, personInvolved: person }),
       ...(due && { due }),
-      ...(quote && { quote }),
+      ...redactedWords(j),
       // Raised only on a call: the span guard never calls an item safe to send (#2128).
       sensitive: true,
       ...(targetDate !== undefined && { targetDate }),

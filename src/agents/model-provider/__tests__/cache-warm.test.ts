@@ -91,6 +91,18 @@ describe('cache warm', () => {
     }
   });
 
+  it('CASUAL_DEPTH=on: also warms the main model without tools, as casual turns ask it', async () => {
+    const env = { CASCADE_CACHE_WARM: 'on', FAST_LANE_ZERO_TOOLS: 'on' };
+    const warmed = async (extra: Record<string, string>): Promise<string[][]> => {
+      const main = new FakeLLM('main');
+      const lane = new FastLaneLLM(new FakeLLM('fast'), main);
+      await warmPromptCache(sessionWith(lane), { ...env, ...extra });
+      return main.requests.map((r) => r.tools);
+    };
+    expect(await warmed({})).toEqual([['quickTimer']]);
+    expect(await warmed({ CASUAL_DEPTH: 'on' })).toEqual([['quickTimer'], []]);
+  });
+
   it('never throws when the model fails or there is no agent yet', async () => {
     await expect(
       warmPromptCache(sessionWith(new FakeLLM('main', true)), { CASCADE_CACHE_WARM: 'on' }, 1000)

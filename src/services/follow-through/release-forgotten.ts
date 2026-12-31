@@ -10,10 +10,13 @@
  * @module services/follow-through/release-forgotten
  */
 
-import { apply } from './follow-up.js';
+import { apply, type FollowUp } from './follow-up.js';
 import type { FollowUpStore } from './ports.js';
 
-/** Releases `userId`'s live follow-ups whose text `about` matches; how many it closed. */
+/**
+ * Releases `userId`'s live follow-ups whose text `about` matches; how many it closed. One whose
+ * text is fine but whose reason (`why`) matches keeps going without the reason.
+ */
 export async function releaseForgotten(
   store: Pick<FollowUpStore, 'live' | 'save'>,
   userId: string,
@@ -22,9 +25,17 @@ export async function releaseForgotten(
 ): Promise<number> {
   let closed = 0;
   for (const f of await store.live(userId)) {
-    if (!about(f.text)) continue;
+    if (!about(f.text)) {
+      if (f.why !== undefined && about(f.why)) await store.save(withoutReason(f, now), f.updatedAt);
+      continue;
+    }
     const next = apply(f, { type: 'release', reason: 'forgotten' }, now);
     if (next.success && (await store.save(next.data, f.updatedAt))) closed++;
   }
   return closed;
+}
+
+function withoutReason(f: FollowUp, now: Date): FollowUp {
+  const { why: _forgotten, ...rest } = f;
+  return { ...rest, updatedAt: now.toISOString() };
 }

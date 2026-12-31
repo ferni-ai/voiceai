@@ -32,6 +32,19 @@ export function redactAddresses(text: string): string {
   return text.replace(/[^\s<>"'(),;:@]+@[^\s<>"'(),;:@]+/g, '[address]');
 }
 
+/** Marks an answer as automatic, so an out-of-office reply doesn't answer it back for ever. */
+const AUTOMATIC = ['Auto-Submitted: auto-replied', 'X-Auto-Response-Suppress: All'];
+
+/** In-Reply-To and References from the answered message, whose headers a stranger wrote: ids only. */
+function threadHeaders({ answers }: OutgoingEmail): string[] {
+  if (!answers) return [];
+  const ids = (value: string): string[] => value.match(/<[\x21-\x3b\x3d\x3f-\x7e]{1,250}>/g) ?? [];
+  const [parent] = ids(answers.messageId);
+  if (!parent) return AUTOMATIC;
+  const chain = [...new Set([...ids(answers.references).slice(-10), parent])];
+  return [...AUTOMATIC, `In-Reply-To: ${parent}`, `References: ${chain.join(`${CRLF} `)}`];
+}
+
 /** RFC 2047 encoded-words (each under the 75-char limit), folded; ASCII passes through. */
 export function encodeHeaderText(text: string): string {
   noBreaks(text, 'header text');
@@ -109,6 +122,7 @@ export function buildMimeMessage(
     `From: ${formatAddress(from.address, from.name)}`,
     `To: ${to.length === 1 ? formatAddress(to[0] ?? '', email.toName) : to.map((a) => address(a)).join(', ')}`,
     ...(email.replyTo ? [`Reply-To: ${address(email.replyTo)}`] : []),
+    ...threadHeaders(email),
     `Subject: ${encodeHeaderText(email.subject)}`,
     `Date: ${(opts.date ?? new Date()).toUTCString()}`,
     ...Object.entries(unsubscribeHeaders(email)).map(([k, v]) => `${k}: ${v}`),

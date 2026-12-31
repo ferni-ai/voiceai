@@ -8,16 +8,26 @@
  *
  * @module memory/writer/fact-copies
  */
+import { extractSourceRefs } from '../adapters/firestore/forget-cascade-helpers.js';
 import { normalizeValue, valueKey } from '../facts/fact.js';
 import { mapDynamicFact } from './facts-dual-write.js';
 
 type Data = Readonly<Record<string, unknown>>;
 
+interface MadeFrom {
+  theirs: boolean;
+  others: boolean;
+  /** Some source, or a v1 fact's key and value, is in no noted dynamic fact. */
+  unclaimed: boolean;
+  /** It names its sources, all dynamic facts, and none of them was noted. */
+  orphaned: boolean;
+}
+
 export interface FactCopies {
   /** Note a dynamic fact, and whether it is about the person being removed. */
   add: (id: string, doc: Data, aboutThem: boolean) => void;
-  /** Whether a canonical fact came from their dynamic facts and from no one else's. */
-  isOnlyTheirs: (fact: Data) => boolean;
+  /** Whose noted dynamic facts a canonical fact came from, and which sources no one's are. */
+  madeFrom: (fact: Data) => MadeFrom;
 }
 
 /** The kind ("person" or "entity") is left out: it depends on what else the call said. */
@@ -39,15 +49,22 @@ function keysFor(id: string, doc: Data): string[] {
 export function createFactCopies(): FactCopies {
   const theirs = new Set<string>();
   const others = new Set<string>();
+  const madeFrom = (fact: Data): MadeFrom => {
+    const refs = extractSourceRefs(fact).map((ref) => `${ref.collection}:${ref.id}`);
+    const keys =
+      refs.length > 0 ? refs : [filedAs(String(fact.subjectId ?? ''), String(fact.value ?? ''))];
+    const noOnes = (k: string): boolean => !theirs.has(k) && !others.has(k);
+    return {
+      theirs: keys.some((k) => theirs.has(k)),
+      others: keys.some((k) => others.has(k)),
+      unclaimed: keys.some(noOnes),
+      orphaned: refs.length > 0 && refs.every((k) => k.startsWith('dynamic_facts:') && noOnes(k)),
+    };
+  };
   return {
     add: (id, doc, aboutThem) => {
       for (const k of keysFor(id, doc)) (aboutThem ? theirs : others).add(k);
     },
-    isOnlyTheirs: (fact) => {
-      const refs = Array.isArray(fact.sourceRefs) ? fact.sourceRefs.map(String) : [];
-      const keys =
-        refs.length > 0 ? refs : [filedAs(String(fact.subjectId ?? ''), String(fact.value ?? ''))];
-      return keys.some((k) => theirs.has(k)) && !keys.some((k) => others.has(k));
-    },
+    madeFrom,
   };
 }

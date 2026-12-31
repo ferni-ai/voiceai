@@ -82,6 +82,41 @@ describe('friendGuess', () => {
     expect(guess(first, fact('Milo', 'relation', 'brother'))).toBe(false);
   });
 
+  it.each([
+    'What sport did I play in school again?',
+    'Guess what sport I played in school.',
+    "What's my sport? What did I play in school?",
+  ])("asking to be told what they are doesn't make the friend's answer theirs: %s", (quiz) => {
+    const basketball = fact('User', 'school sport', 'played basketball in school');
+    const call = [c(quiz), p('You played basketball in school, right?'), c('Ha. Anyway.')];
+    expect(guess(call, basketball)).toBe(true);
+    expect(guess([...call, c('Basketball, for six years.')], basketball)).toBe(false);
+    expect(guess([call[0], call[1], c('Yep.')], basketball)).toBe(false);
+  });
+
+  it("nor in a what's-my question; a word they asked with stays theirs", () => {
+    const call = [c("What's my favorite film?"), p('Your favorite film is Jaws.')];
+    expect(guess(call, fact('User', 'film', 'favorite is Jaws'))).toBe(true);
+    const car = [c('What did I pay for my hatchback?'), p('Nine hundred for the hatchback.')];
+    expect(guess(car, fact('User', 'car', 'hatchback'))).toBe(false);
+  });
+
+  it('a yes to one of the words is still enough', () => {
+    const call = [p('A vegetarian?'), c('Anyway.'), p("And you're a chef?"), c('Yes.')];
+    expect(guess(call, fact('User', 'work', 'vegetarian chef'))).toBe(false);
+  });
+
+  it('what they do tell in or beside such a question is still theirs', () => {
+    const call = [
+      c('I drive a hatchback. What did I pay for my silver hatchback?'),
+      p('Nine thousand for the silver hatchback, I think.'),
+    ];
+    expect(guess(call, fact('User', 'car', 'silver hatchback'))).toBe(false);
+    expect(guess(call, fact('User', 'car', 'hatchback worth nine thousand'))).toBe(false);
+    const asked = [c('Could you find a vet for my dog?'), p('A vet visit for your dog, sure.')];
+    expect(guess(asked, fact('User', 'plan', 'vet visit for dog'))).toBe(false);
+  });
+
   it("the friend's name is still a slip when they had just named someone, or say it isn't so", () => {
     const slip = fact('Isabel', 'news', 'got engaged on Sunday');
     const named = [c('My cousin Imogen called.'), p('How lovely for Isabel!')];

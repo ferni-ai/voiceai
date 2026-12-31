@@ -229,8 +229,8 @@ function buildTurnReminder(
     safe.returningCallerTurnNote(sessionId, words, lastAgentLine(chatCtx), (w, a) =>
       statedName(w, undefined, a)
     ),
-    // ROOM_GUESTS=on: someone else is in the room on the same mic (room-guests.ts)
-    safe.roomGuestsNote(session, words, process.env, plain),
+    // ROOM_GUESTS=on: someone else on the mic; OTHERS_MAY_HEAR=on: private memories wait (not if held)
+    safe.roomNotes(session, words, process.env, plain, held),
     // NAME_CORRECTION=on: the name they gave for themselves wins over the account's
     safe.nameCorrectionNote(chatCtx, session, words, process.env, {
       verifiedOwner: sessionIsVerifiedOwner,
@@ -269,8 +269,8 @@ function buildTurnReminder(
     attempt('invite', () => inviteFor(chatCtx, session, words, options.shape === false), ''),
     // GOOD_NEWS_BIGGER=on: one question about the moment; else BIDS_TURN_TOWARD=on (never held).
     safe.newsNote(words, callerTurnsOf(chatCtx), { crisis, session, held }),
-    // CALLER_SETS_DEPTH=on: they played heavy news down; take their lead (caller-sets-depth.ts).
-    safe.callerSetsDepthNote(words, callerTurnsOf(chatCtx), { crisis: options.shape === false }),
+    // CALLER_SETS_DEPTH=on: take their lead; else CALIBRATED_CHALLENGE=on (calibrated-challenge.ts).
+    safe.depthOrChallengeNote(words, chatCtx, { crisis, held, sessionId, gated: !!options.held }),
     // DIRECTOR_ESCALATE=on: a note given twice becomes a rule, last but repair; never if held.
     held ? '' : attempt('hardRule', () => hardRuleFor(director?.hardRule?.(), internals), ''),
     // REPAIR_MODE=on: a light check on words that look misheard, last so no "no question"
@@ -317,7 +317,7 @@ function reminderText(
   const unverified = unverifiedReminder(turnNotes);
   if (unverified !== undefined) return unverified;
   const joined = [...facts, ...turnNotes].filter(Boolean).join(' ');
-  const compact = compactFastLaneReminder({ words, turnNotes, fullJoined: joined, held });
+  const compact = compactFastLaneReminder({ words, turnNotes, fullJoined: joined, held, session });
   const text = packet
     ? attempt('packet', () => packetReminder(session, words, turnNotes, facts), compact)
     : compact;

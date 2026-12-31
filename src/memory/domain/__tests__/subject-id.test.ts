@@ -1,6 +1,6 @@
 /** The key a person's facts are filed under, and read back from, in any script. Made-up names. */
 import { describe, expect, it } from 'vitest';
-import { isSubjectId, nameSlug, subjectWords } from '../subject-id.js';
+import { cutDownSlug, isSubjectId, nameSlug, subjectWords } from '../subject-id.js';
 
 const ON = { FACT_NAMES_ANY_SCRIPT: 'on' };
 
@@ -54,5 +54,18 @@ describe('reading a key back', () => {
   it('a key holds letters and digits of any script, and nothing that could break a path', () => {
     expect(['self', 'person:李明', 'entity:रेखा'].every(isSubjectId)).toBe(true);
     expect(['', 'a b', 'a/b', 'person:"x"', 'x'.repeat(201), 7].some(isSubjectId)).toBe(false);
+  });
+});
+
+describe('cutDownSlug', () => {
+  it.each([
+    ['Łukasz', { slug: 'ukasz', whole: true }],
+    ['Søren Berg', { slug: 's-ren-berg', whole: true }],
+    ['Ольга Smith', { slug: 'smith', whole: false }],
+    ['李明', null],
+    ['José', null],
+    ['Mary-Jane', null],
+  ])('%s with the names flag off', (name, cut) => {
+    expect(cutDownSlug(name)).toEqual(cut);
   });
 });

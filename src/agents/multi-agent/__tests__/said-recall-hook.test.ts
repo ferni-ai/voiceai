@@ -61,7 +61,10 @@ describe('every earlier call in the live hook', () => {
     vi.stubEnv('RECALL_EVERY_CALL', 'on');
     const { ask } = await onCall(saidStore());
     // The index loads behind the call, in no fixed time
-    await vi.waitFor(async () => expect(await ask()).toContain(`you said) "${LINE}"`), 10_000);
+    await vi.waitFor(
+      async () => expect(await ask()).toContain(`you said, not them) "${LINE}"`),
+      10_000
+    );
   });
 
   it.each(['off', undefined])('reads and saves nothing when the flag is %s', async (value) => {

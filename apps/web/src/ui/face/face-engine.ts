@@ -56,11 +56,14 @@ function ensureRenderer(): FaceRenderer | null {
 
 function scheduleBlink(): void {
   clearTimeout(blinkTimer);
-  if (!held || NO_BLINK.has(held.id)) return;
+  if (!held || NO_BLINK.has(held.id) || prefersReducedMotion()) return;
   blinkTimer = setTimeout(
     () => {
-      // Like the natural blink: none under reduced motion (motion-allowed.ts).
-      if (avatarMotionAllowed('blink')) renderer?.blink();
+      // Like the natural blink: none under reduced motion (motion-allowed.ts),
+      // and none while the tab is hidden.
+      if (avatarMotionAllowed('blink') && (typeof document === 'undefined' || !document.hidden)) {
+        renderer?.blink();
+      }
       scheduleBlink();
     },
     2600 + Math.random() * 3400

@@ -9,7 +9,7 @@
  * Custom voice: Gemini Live can replicate a voice from a 10-20s sample
  * (speech_config.voice_config.replicated_voice_config). LiveKit's Google
  * plugin hard-codes the prebuilt voice, so this relies on
- * patches/@livekit__agents-plugin-google@1.11.1.patch, which adds a
+ * patches/@livekit__agents-plugin-google@1.12.1.patch, which adds a
  * `voiceConfig` option. Replicated voices are allowlisted by Google ("select
  * customers") and require consent and rights for the sample.
  *
@@ -19,7 +19,7 @@
  *
  * Selected with VOICE_PIPELINE=gemini-native-audio. Env:
  *   NATIVE_AUDIO_PROJECT        GCP project allowlisted for replicated voices
- *                               (default GOOGLE_CLOUD_PROJECT)
+ *                               (default VERTEX_PROJECT, else GOOGLE_CLOUD_PROJECT)
  *   NATIVE_AUDIO_MODEL          default gemini-3.8-live
  *   NATIVE_AUDIO_LOCATION       default us-central1 (3.8 Live is not served in global)
  *   NATIVE_AUDIO_VOICE          prebuilt fallback voice, default Puck
@@ -30,6 +30,7 @@
  */
 
 import * as google from '@livekit/agents-plugin-google';
+import { vertexProject } from '../../config/vertex-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
   type AttachedAudioCrisisGovernor,
@@ -92,7 +93,7 @@ export function buildNativeAudioModelOptions(
   return {
     model: env.NATIVE_AUDIO_MODEL || 'gemini-3.8-live',
     vertexai: true,
-    project: env.NATIVE_AUDIO_PROJECT || env.GOOGLE_CLOUD_PROJECT,
+    project: env.NATIVE_AUDIO_PROJECT || vertexProject(env),
     location: env.NATIVE_AUDIO_LOCATION || 'us-central1',
     modalities: ['AUDIO'],
     instructions,
@@ -161,10 +162,10 @@ export class GeminiNativeAudioProvider implements ModelProvider {
     );
     const voiceConfig = await this.resolveVoiceConfig(personaId, base);
     // The allowlisted project is only for the replicated voice. Without it, run in
-    // the main project: this agent may have no Vertex access in the other one.
+    // the main Vertex project: this agent may have no Vertex access in the other one.
     const opts = voiceConfig
       ? { ...base, voiceConfig }
-      : { ...base, project: process.env.GOOGLE_CLOUD_PROJECT || base.project };
+      : { ...base, project: vertexProject() || base.project };
     log.info(
       {
         personaId,

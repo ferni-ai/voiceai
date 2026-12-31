@@ -46,8 +46,8 @@ export interface ImportTaskDeps {
   cohorts?: CohortStore;
   /** Whether this session's caller is the account's proven owner. Without one, nobody is. */
   verifiedOwner?: (sessionId: string) => boolean;
-  /** Null where there is no Firestore (local dev without credentials). Told whether tasks come in. */
-  stores?: (withTasks: boolean) => { store: FollowUpStore; sources: FollowUpSources } | null;
+  /** Null where there is no Firestore (local dev without credentials). Told which extra sources come in. */
+  stores?: (with_: ImportSources) => { store: FollowUpStore; sources: FollowUpSources } | null;
   now?: () => Date;
 }
 
@@ -55,13 +55,19 @@ export type ImportTaskOutcome =
   | { imported: true; result: ImportResult }
   | { imported: false; reason: 'flag-off' | 'not-owner' | 'no-zone' | 'no-store' };
 
+/** The sources each behind its own flag: FOLLOW_THROUGH_TASKS, FOLLOW_THROUGH_DECISIONS. */
+interface ImportSources {
+  readonly withTasks: boolean;
+  readonly withDecisions: boolean;
+  /** FOLLOW_THROUGH_REASONS: a commitment's or decision's reason rides along as `why`. */
+  readonly withReasons: boolean;
+}
+
 function firestoreStores(
-  withTasks: boolean
+  with_: ImportSources
 ): { store: FollowUpStore; sources: FollowUpSources } | null {
   const db = getFirestoreDb();
-  return db
-    ? { store: createFollowUpStore(db), sources: createFollowUpSources(db, { withTasks }) }
-    : null;
+  return db ? { store: createFollowUpStore(db), sources: createFollowUpSources(db, with_) } : null;
 }
 
 /** An account id that belongs to one real person, not a placeholder, anonymous or eval id. */
@@ -87,8 +93,12 @@ export async function importFollowUpsAfterCall(
     log.info({ sessionId: ctx.sessionId }, 'Follow-up import skipped: caller zone unknown');
     return { imported: false, reason: 'no-zone' };
   }
-  // FOLLOW_THROUGH_TASKS: open tasks join the record too.
-  const stores = (deps.stores ?? firestoreStores)(flagOn('FOLLOW_THROUGH_TASKS', env));
+  // FOLLOW_THROUGH_TASKS: open tasks join the record too; FOLLOW_THROUGH_DECISIONS: decisions due for review.
+  const stores = (deps.stores ?? firestoreStores)({
+    withTasks: flagOn('FOLLOW_THROUGH_TASKS', env),
+    withDecisions: flagOn('FOLLOW_THROUGH_DECISIONS', env),
+    withReasons: flagOn('FOLLOW_THROUGH_REASONS', env),
+  });
   if (!stores) return { imported: false, reason: 'no-store' };
   const now = (deps.now ?? (() => new Date()))();
   const result = await importFollowUps(ctx.userId, ctx.timezone, stores.sources, stores.store, now);

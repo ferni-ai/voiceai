@@ -304,7 +304,6 @@
   "src/tools/semantic-router/advanced/streaming-router.ts": 1,
   "src/tools/semantic-router/advanced/workers/embedding-worker.ts": 1,
   "src/tools/semantic-router/advanced/workers/pipeline-optimizer.ts": 1,
-  "src/tools/semantic-router/advanced/workers/thread-pool.ts": 3,
   "src/tools/semantic-router/defense/input-sanitizer.ts": 2,
   "src/tools/semantic-router/integration/active-learning-integration.ts": 1,
   "src/tools/semantic-router/integration/benchmarks.ts": 2,

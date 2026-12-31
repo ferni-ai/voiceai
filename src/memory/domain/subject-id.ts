@@ -42,6 +42,29 @@ export function isSubjectNamed(subjectId: string, name: string): boolean {
   return slug !== '' && /^\w+:/.test(subjectId) && subjectId.replace(/^\w+:/, '') === slug;
 }
 
+/**
+ * The name part of the key `name` had with the flag off, when that lost letters: "ukasz" for
+ * "Łukasz", "smith" for "Ольга Smith". `whole` when every word of the name left something in
+ * it, so it isn't just another word of theirs ("smith" may be any Smith's). Null when the key
+ * lost nothing.
+ */
+export function cutDownSlug(name: string): { slug: string; whole: boolean } | null {
+  const off = { FACT_NAMES_ANY_SCRIPT: 'off' };
+  const slug = nameSlug(name, off);
+  if (!slug || slug === nameSlug(name, { FACT_NAMES_ANY_SCRIPT: 'on' })) return null;
+  const words = name.trim().split(/\s+/);
+  return { slug, whole: words.every((word) => nameSlug(word, off) !== '') };
+}
+
+/** The name part of every key `name` is filed under, with the flag on or off: "łukasz", "ukasz". */
+export const nameKeys = (name: string): string[] => [
+  ...new Set(
+    ['on', 'off']
+      .map((FACT_NAMES_ANY_SCRIPT) => nameSlug(name, { FACT_NAMES_ANY_SCRIPT }))
+      .filter(Boolean)
+  ),
+];
+
 /** A key read back as a name: "person:sam-rivera" is "Sam Rivera". '' when nothing is left. */
 export const subjectWords = (subjectId: string): string =>
   subjectId
