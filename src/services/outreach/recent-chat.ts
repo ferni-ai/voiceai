@@ -9,8 +9,7 @@
 import { forgetFreshReadEnabled, forgottenWithin } from '../../memory/index.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { typedMessagesSince } from '../conversation-thread/index.js';
-import { detectCrisis } from '../safety/crisis-guard.js';
-import { crisisQuietNow } from '../safety/index.js';
+import { crisisQuietNow, scoreCrisisLanguage } from '../safety/index.js';
 import { textSnippet } from './recent-texts.js';
 
 const CHAT_WINDOW_MS = 24 * 3_600_000;
@@ -33,7 +32,7 @@ export async function recentChatWith(userId: string, now: Date): Promise<ChatLin
     forgottenWithin(userId, 'recent-chat', forgetFreshReadEnabled()),
   ]);
   if (quiet || !forgotten) return [];
-  if (messages.some((m) => m.role === 'user' && detectCrisis(m.content).isCrisis)) return [];
+  if (messages.some((m) => m.role === 'user' && scoreCrisisLanguage(m.content).isCrisis)) return [];
   return messages
     .filter((m) => !forgotten(m.content))
     .slice(-MAX_CHAT_MESSAGES)
