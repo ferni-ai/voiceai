@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Standalone real-audio-in -> real-audio-out Synthetic Voice Canary probe (Wave S3 / PR S3.1).
 // Exit codes: 0 = PASS, 1 = SLO/CLARITY FAIL, 2 = INFRA/AUTH ERROR. Zero PII in output.
-import { writeFileSync } from 'node:fs';
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 
@@ -20,6 +20,7 @@ import {
   waitFor,
 } from './canary-helpers.mjs';
 import { createLiveKitCanaryTransport } from './livekit-transport.mjs';
+import { formatReportSummary } from './report-summary.mjs';
 
 export { EXIT_CODES, generateTraceContext, loadCanaryTargets };
 
@@ -264,6 +265,9 @@ async function main() {
   const json = `${JSON.stringify(report, null, 2)}\n`;
   if (outPath) writeFileSync(outPath, json);
   else process.stdout.write(json);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, formatReportSummary(report));
+  }
   process.exit(report.exitCode);
 }
 
