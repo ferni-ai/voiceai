@@ -70,6 +70,13 @@ describe('theory of mind: after-call writer', () => {
     });
     expect(armed?.calls).toBe(1);
     expect(llm).toHaveBeenCalledTimes(1);
+    // Every harness prefix is skipped the same way, not only voice-eval-.
+    for (const userId of ['e2e-river-01', 'test-river-01', 'flow-test-river-01']) {
+      expect(
+        await updateTheoryOfMindAfterCall({ ...evalCall, userId }, { store, llm, env: ON })
+      ).toBeNull();
+    }
+    expect(llm).toHaveBeenCalledTimes(1);
     // A person is read whatever evalArmed says.
     await updateTheoryOfMindAfterCall({ ...evalCall, userId: 'u1' }, { store, llm, env: ON });
     expect(llm).toHaveBeenCalledTimes(2);

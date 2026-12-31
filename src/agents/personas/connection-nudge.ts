@@ -52,10 +52,11 @@ const PEOPLE =
   'mom|mum|mother|dad|father|wife|husband|partner|sister|brother|son|daughter|grandma|grandpa|grandmother|grandfather|aunt|uncle|cousin|niece|nephew|girlfriend|boyfriend|fianc[eé]e?|best friend|friend|friends|roommate|neighbor|neighbour|kids';
 /**
  * "my sister", "my best friend", "my old roommate": whole words, one optional
- * word between, never "ex", "former", "late" or "estranged" ("my ex wife").
+ * word between, never "ex", "former", "late", "estranged" or "step" ("my ex
+ * wife", "my step mom": a step-parent is never a nudge target).
  */
 const MY_PERSON = new RegExp(
-  `\\bmy\\s+(?:(?!(?:best|ex|former|late|estranged)\\b)[a-z']+\\s+)?(${PEOPLE})\\b`,
+  `\\bmy\\s+(?:(?!(?:best|ex|former|late|estranged|step)\\b)[a-z']+\\s+)?(${PEOPLE})\\b`,
   'gi'
 );
 /** A shared, happy moment with them, when toneOf finds no good news. */

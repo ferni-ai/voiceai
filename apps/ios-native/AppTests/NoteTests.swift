@@ -142,4 +142,13 @@ final class NoteTests: XCTestCase {
         model.accountChanged(from: "user-a", to: "user-b")
         XCTAssertTrue(model.closedLoops.isEmpty, "Account switch must immediately clear closed loops")
     }
+
+    /// #2868 item 33: note search reads the notes, so it's never offered while
+    /// the memory lock is on, even on a phone that can search on device.
+    func testNoteSearchIsNeverOfferedWhileTheMemoryLockIsOn() {
+        XCTAssertTrue(OnDeviceSearch.offered(available: true, locked: false))
+        XCTAssertFalse(OnDeviceSearch.offered(available: true, locked: true), "locked: no search bar")
+        XCTAssertFalse(OnDeviceSearch.offered(available: false, locked: false), "no on-device model")
+        XCTAssertFalse(OnDeviceSearch.offered(available: false, locked: true))
+    }
 }
