@@ -12,6 +12,7 @@
 import type { Firestore } from '@google-cloud/firestore';
 
 import { flagOn } from '../../config/env-flag.js';
+import { cleanForFirestore, safeSet } from '../../utils/safe-firestore.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'w7-health-ingestion' });
@@ -310,7 +311,7 @@ export function createFirestoreW7Store(db: Firestore): W7HealthStore {
         for (const summary of summaries) {
           tx.set(
             summariesCol(userId).doc(summary.date),
-            { ...summary, updatedAt: nowIso },
+            cleanForFirestore({ ...summary, updatedAt: nowIso }),
             { merge: true }
           );
         }
@@ -331,10 +332,10 @@ export function createFirestoreW7Store(db: Firestore): W7HealthStore {
     async purgeAllForUser(userId) {
       // The marker goes first: every write after it is refused (see writeAllowed and
       // setIfStillConnected), and every write before it is deleted below.
-      await db
-        .collection(IOS_SENSOR_SYNC_STATE_COLLECTION)
-        .doc(userId)
-        .set({ connected: false, disconnectedAt: new Date().toISOString() });
+      await safeSet(db.collection(IOS_SENSOR_SYNC_STATE_COLLECTION).doc(userId), {
+        connected: false,
+        disconnectedAt: new Date().toISOString(),
+      });
       const snap = await summariesCol(userId).get();
       for (const doc of snap.docs) await doc.ref.delete();
       const remainingSnap = await summariesCol(userId).get();
