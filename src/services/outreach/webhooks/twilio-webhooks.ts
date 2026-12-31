@@ -361,7 +361,7 @@ export async function handleInboundSMSWebhook(
     try {
       const stop = said?.kind === 'maybe-opt-out';
       const held = await heldSenderStrict(userId, From); // MINOR_CARE: answered, not kept
-      const routeResult = await routeInboundSMS(userId, From, Body, stop, held);
+      const routeResult = await routeInboundSMS(userId, From, Body, stop, held, crisis);
 
       log.info(
         {

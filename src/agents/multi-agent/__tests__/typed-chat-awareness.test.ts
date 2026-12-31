@@ -33,6 +33,11 @@ const { rememberCallerRecognition, rememberDispatchIdentity } =
   await import('../../voice-agent-entry/caller-recognition.js');
 await import('../../voice-agent-entry/recent-texts-owner-register.js');
 
+const { SMS_CRISIS_REPLY, SMS_CRISIS_CALLING_REPLY } =
+  await import('../../../services/outreach/sms-crisis-screen.js');
+const { SMS_AFTER_CRISIS_REPLY } =
+  await import('../../../services/outreach/sms-reply/sms-reply-text.js');
+
 const HOUR = 3_600_000;
 const message = (role: string, content: string, hoursAgo: number, channel = 'sms') => ({
   ...{ id: content, threadId: 't-1', role, channel, content },
@@ -107,6 +112,25 @@ describe('nothing is told', () => {
     h.messages.mockResolvedValue([...CHAT, message('user', 'I want to kill myself', 1)]);
     expect(await block(session)).toBe('');
   });
+
+  // A veiled text the classifier caught: its words score clean, and the crisis record was not stored.
+  const VEILED = 'I gave Biscuit to my sister, she will need a home';
+
+  it('when the crisis screen marked a text whose words read clean', async () => {
+    h.messages.mockResolvedValue([...CHAT, message('user', VEILED, 1)]);
+    expect(await block(session)).toContain('Biscuit to my sister');
+    const marked = { ...message('user', VEILED, 1), metadata: { crisisAnswered: true } };
+    h.messages.mockResolvedValue([...CHAT, marked]);
+    expect(await block(session)).toBe('');
+  });
+
+  it.each([SMS_CRISIS_REPLY, SMS_CRISIS_CALLING_REPLY, SMS_AFTER_CRISIS_REPLY])(
+    'when Ferni answered a text whose words read clean with: %s',
+    async (reply) => {
+      h.messages.mockResolvedValue([message('user', VEILED, 1), message('agent', reply, 1)]);
+      expect(await block(session)).toBe('');
+    }
+  );
 
   it.each([
     ['the crisis signals', h.crises],

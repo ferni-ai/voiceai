@@ -49,6 +49,8 @@ export interface ThreadMessage {
     triggeredChannelSwitch?: boolean;
     /** It might mean "stop texting me" ("please cancel"): ask before texting again. */
     possibleOptOut?: boolean;
+    /** The text's crisis screen answered it with the crisis reply: a call is never shown it as chat. */
+    crisisAnswered?: boolean;
   };
 }
 

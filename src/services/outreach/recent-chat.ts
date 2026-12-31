@@ -8,8 +8,8 @@
  */
 import { forgetFreshReadEnabled, forgottenWithin } from '../../memory/index.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
-import { typedMessagesSince } from '../conversation-thread/index.js';
-import { crisisQuietNow, scoreCrisisLanguage } from '../safety/index.js';
+import { typedMessagesSince, type ThreadMessage } from '../conversation-thread/index.js';
+import { crisisQuietNow, namesCrisisHelp, scoreCrisisLanguage } from '../safety/index.js';
 import { textSnippet } from './recent-texts.js';
 
 const CHAT_WINDOW_MS = 24 * 3_600_000;
@@ -22,6 +22,15 @@ export interface ChatLine {
   at: Date;
 }
 
+/**
+ * Read from the messages themselves, for when the crisis record was not stored: their words, the
+ * mark the text's crisis screen left on one, or a reply of Ferni's that points to crisis help.
+ */
+const partOfACrisis = (m: ThreadMessage): boolean =>
+  m.role === 'user'
+    ? m.metadata?.crisisAnswered === true || scoreCrisisLanguage(m.content).isCrisis
+    : namesCrisisHelp(m.content);
+
 /** The newest few lines of the last day's chat, oldest first. Rejects when a read fails. */
 export async function recentChatWith(userId: string, now: Date): Promise<ChatLine[]> {
   const db = getFirestoreDb();
@@ -32,7 +41,7 @@ export async function recentChatWith(userId: string, now: Date): Promise<ChatLin
     forgottenWithin(userId, 'recent-chat', forgetFreshReadEnabled()),
   ]);
   if (quiet || !forgotten) return [];
-  if (messages.some((m) => m.role === 'user' && scoreCrisisLanguage(m.content).isCrisis)) return [];
+  if (messages.some(partOfACrisis)) return [];
   return messages
     .filter((m) => !forgotten(m.content))
     .slice(-MAX_CHAT_MESSAGES)
