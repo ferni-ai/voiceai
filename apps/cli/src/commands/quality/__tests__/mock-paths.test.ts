@@ -46,11 +46,7 @@ const GOOD = {
 describe('staleMocks', () => {
   it('flags a deep relative vi.mock string that names no module, and nothing that resolves', () => {
     repo({ ...GOOD, [DEEP_TEST]: "vi.doMock('../../../../services/gone.js', () => ({}));\n" });
-    const files = execFileSync('git', ['ls-files'], {
-      cwd: root,
-      encoding: 'utf8',
-      maxBuffer: 1 << 28,
-    })
+    const files = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' })
       .trim()
       .split('\n');
     const read = (f: string): string => readFileSync(join(root, f), 'utf8');

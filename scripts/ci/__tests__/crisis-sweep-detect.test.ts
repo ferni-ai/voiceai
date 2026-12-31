@@ -42,11 +42,7 @@ writeFileSync(
 afterAll(() => rmSync(NARROW_DIR, { recursive: true, force: true }));
 
 const tracked = new Set(
-  execFileSync('git', ['ls-files', '-z', 'src'], {
-    cwd: ROOT,
-    encoding: 'utf8',
-    maxBuffer: 1 << 28,
-  })
+  execFileSync('git', ['ls-files', '-z', 'src'], { cwd: ROOT, encoding: 'utf8' })
     .split('\0')
     .filter((f) => /\.[cm]?[jt]sx?$/.test(f))
 );

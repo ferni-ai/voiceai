@@ -217,11 +217,7 @@ describe('every crisis-lane path gets the whole unit suite', () => {
   const ci = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
   const include = crisisLaneInclude();
   const lane = loadPolicy().lanes.crisis.paths;
-  const laneFiles = execFileSync('git', ['ls-files'], {
-    cwd: ROOT,
-    encoding: 'utf8',
-    maxBuffer: 1 << 28,
-  })
+  const laneFiles = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' })
     .split('\n')
     .filter((f) => f && inPaths(f, lane));
   const pr = (inc: string, ...names: string[]) =>

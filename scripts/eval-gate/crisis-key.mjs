@@ -42,11 +42,7 @@ export async function importClosure(root, entry = 'scripts/eval-gate/model.ts') 
 /** Tracked files that suites.mjs says can move the crisis suite. */
 export function trackedInputs(root) {
   const patterns = [...EVERY_SUITE, ...SUITE_PATHS.crisis_classifier];
-  return execFileSync('git', ['ls-files', '-z'], {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 1 << 28,
-  })
+  return execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
     .split('\0')
     .filter((f) => f && patterns.some((re) => re.test(f)));
 }
