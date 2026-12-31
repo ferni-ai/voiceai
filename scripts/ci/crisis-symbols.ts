@@ -52,7 +52,7 @@ export const LEGACY_SYMBOLS = 'scripts/ci/autonomy-crisis-symbols.generated.json
 const symbolsAt = (root: string, sha: string): CrisisSymbols =>
   symbolsAtCommit(root, sha, symbolsInRepo(), LEGACY_SYMBOLS);
 const git = (root: string, args: string[]): string =>
-  execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe' });
+  execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe', maxBuffer: 1 << 28 });
 const SOURCE = /\.(?:[cm]?[jt]sx?)$/;
 const TEST = /(?:^|\/)__tests__\/|\.(?:test|spec)\.[cm]?[jt]sx?$/;
 
