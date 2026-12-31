@@ -58,6 +58,7 @@ function createMemoryW7Store(): W7HealthStore & {
       for (const s of summaries) userRows.set(s.date, s);
       rows.set(userId, userRows);
       syncedUsers.add(userId);
+      return true;
     },
     async pruneBeforeDate(userId, cutoffDate) {
       const userRows = rows.get(userId);
@@ -160,6 +161,7 @@ describe('W7 iOS Sensor Pack ingestion guard and privacy invariants', () => {
     await store.upsertDailyTotals(
       'user-sam-rivera',
       [{ date: '2026-10-20', stepCount: 3200 }],
+      FIXED_NOW.toISOString(),
       FIXED_NOW.toISOString()
     );
 
@@ -199,6 +201,19 @@ describe('W7 iOS Sensor Pack ingestion guard and privacy invariants', () => {
     expect(purge).toEqual({ status: 'purged', deletedSummaries: 1, remaining: 0 });
     expect(store.rows.has('user-sam-rivera')).toBe(false);
     expect(store.syncedUsers.has('user-sam-rivera')).toBe(false);
+  });
+
+  it('answers partial, not purged, when a day is still there after the delete', async () => {
+    const store = createMemoryW7Store();
+    const leaky: W7HealthStore = {
+      ...store,
+      purgeAllForUser: async () => ({ deletedSummaries: 2, remaining: 1 }),
+    };
+    expect(await disconnectAndPurgeW7Health('user-sam-rivera', leaky)).toEqual({
+      status: 'partial',
+      deletedSummaries: 2,
+      remaining: 1,
+    });
   });
 
   it('registers W7 health summaries and sync state in GDPR erasure and export catalogs', () => {

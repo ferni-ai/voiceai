@@ -317,7 +317,7 @@ describe('Ambient Surfaces HTTP routes (flag-off parity and zero-PII logging)', 
               return snap;
             },
           }),
-          delete: async () => void deleted.push(`${name}/${id}`),
+          set: async () => void deleted.push(`marker ${name}/${id}`),
         }),
       }),
     };
@@ -332,7 +332,28 @@ describe('Ambient Surfaces HTTP routes (flag-off parity and zero-PII logging)', 
     ).toBe(true);
     expect(mock.status()).toBe(200);
     expect(mock.body()).toEqual({ status: 'purged', deletedSummaries: 2, remaining: 0 });
-    expect(deleted).toEqual(['2026-12-08', '2026-12-09', 'ios_sensor_sync_state/uid-1']);
+    expect(deleted).toEqual(['marker ios_sensor_sync_state/uid-1', '2026-12-08', '2026-12-09']);
+
+    // A day still there after the delete is an error, not a 200.
+    days = [doc('2026-12-10')];
+    const stuck = days;
+    fakeDb.current = {
+      collection: () => ({
+        doc: () => ({
+          collection: () => ({ get: async () => ({ docs: stuck }) }),
+          set: async () => undefined,
+        }),
+      }),
+    };
+    const partial = createMockResponse();
+    await handleAmbientSurfacesRoutes(
+      createMockRequest('DELETE', null),
+      partial.res,
+      '/api/ambient-mode/sensors/w7-health',
+      'uid-1'
+    );
+    expect(partial.status()).toBe(500);
+    expect(partial.body()).toMatchObject({ status: 'partial', remaining: 1 });
   });
 
   it('logs >= 1 hit on ambient-surfaces-routes with zero PII during an approved dispatch', async () => {
