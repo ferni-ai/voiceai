@@ -21,7 +21,7 @@ import { nonAccountPrefixOf } from '../../../utils/synthetic-user.js';
 import type { ContextInjection } from '../types.js';
 
 /** The answer when they ask whether this call is kept */
-export const NOT_KEPT_LINE =
+const NOT_KEPT_LINE =
   "Your words on this call aren't kept. If you're ever in danger, I'll help right away, and if you're signed in, a short note that it came up, what kind and when, is kept so I can check on you.";
 
 const NOTE: ContextInjection = {

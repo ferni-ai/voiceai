@@ -7,7 +7,12 @@ vi.mock('../../../../services/integrations/index.js', () => ({
 }));
 
 const { buildServiceAvailabilityInjection } = await import('../service-availability.js');
-const { keepsNothingNote, NOT_KEPT_LINE } = await import('../keeps-nothing-note.js');
+const { keepsNothingNote } = await import('../keeps-nothing-note.js');
+/** The set answer, as the note quotes it */
+const NOT_KEPT_LINE =
+  /If they ask whether this call is kept, say: "([^"]+)"/.exec(
+    keepsNothingNote('ephemeral:x')?.content ?? ''
+  )?.[1] ?? '';
 const { clearNonVolatileInjectionCache } = await import('../cache.js');
 
 const ctx = (userId: string) => ({ services: { userId } }) as never;
