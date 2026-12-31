@@ -286,6 +286,7 @@ describe('no Maps caller reads a key env name directly', () => {
   it('every src file that calls a Maps host imports googleMapsKey', () => {
     const root = join(__dirname, '../../../../..');
     const files = execFileSync('git', ['ls-files', '--', 'src/*.ts'], {
+      maxBuffer: 1 << 28,
       cwd: root,
       encoding: 'utf8',
     })

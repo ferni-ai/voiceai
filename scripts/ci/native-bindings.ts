@@ -270,7 +270,11 @@ function realIo(root: string): Io {
     targetDir,
     platform: platformOf(process.platform, process.arch),
     tracked: (dir) =>
-      execFileSync('git', ['ls-files', '--', dir], { cwd: root, encoding: 'utf8' })
+      execFileSync('git', ['ls-files', '--', dir], {
+        maxBuffer: 1 << 28,
+        cwd: root,
+        encoding: 'utf8',
+      })
         .split('\n')
         .filter(Boolean),
     read: (p) => readFileSync(join(root, p)),

@@ -19,7 +19,11 @@ const BANNED = /\b(detectConfirmationIntent|handleActionApprovalIntent)\b/;
 const isTest = (path: string): boolean => /(__tests__\/|\.test\.ts$|^src\/tests\/)/.test(path);
 
 function offenders(): string[] {
-  const files = execFileSync('git', ['ls-files', '-z', 'src'], { cwd: ROOT, encoding: 'utf8' })
+  const files = execFileSync('git', ['ls-files', '-z', 'src'], {
+    maxBuffer: 1 << 28,
+    cwd: ROOT,
+    encoding: 'utf8',
+  })
     .split('\0')
     .filter((path) => /\.(ts|tsx|js|mjs|cjs)$/.test(path) && !isTest(path));
   return files.filter((path) => BANNED.test(readFileSync(join(ROOT, path), 'utf8')));

@@ -188,6 +188,7 @@ export function trackedVerdict(realRoot: string, rel: string): Verdict | null {
   const parts = normalize(rel).split(sep).filter(Boolean);
   if (parts.some((part) => part.toLowerCase() === '.git')) return 'REFUSED (git dir)';
   const listed = execFileSync('git', ['--literal-pathspecs', 'ls-files', '-z', '--', rel], {
+    maxBuffer: 1 << 28,
     cwd: realRoot,
     encoding: 'utf8',
   }).split('\0');

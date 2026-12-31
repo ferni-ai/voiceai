@@ -84,7 +84,11 @@ const PINNED = [
 const EXCLUDED: Record<string, string> = {};
 
 const lsFiles = (...dirs: string[]) =>
-  execFileSync('git', ['ls-files', '-z', ...dirs], { cwd: ROOT, encoding: 'utf8' })
+  execFileSync('git', ['ls-files', '-z', ...dirs], {
+    maxBuffer: 1 << 28,
+    cwd: ROOT,
+    encoding: 'utf8',
+  })
     .split('\0')
     .filter(Boolean);
 const text = (f: string) => readFileSync(join(ROOT, f), 'utf8');

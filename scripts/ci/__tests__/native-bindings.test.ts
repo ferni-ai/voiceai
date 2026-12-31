@@ -72,7 +72,11 @@ function io(root: string, over: Partial<Io> = {}): Io {
     targetDir: join(sharedCache(), 'target'),
     platform: 'darwin-arm64',
     tracked: (dir) =>
-      execFileSync('git', ['ls-files', '--', dir], { cwd: root, encoding: 'utf8' })
+      execFileSync('git', ['ls-files', '--', dir], {
+        maxBuffer: 1 << 28,
+        cwd: root,
+        encoding: 'utf8',
+      })
         .split('\n')
         .filter(Boolean),
     read: (p) => readFileSync(join(root, p)),

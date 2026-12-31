@@ -58,7 +58,11 @@ describe('crisis symbols', () => {
     expect(inTwoFiles(committedFiles)).toEqual([]);
     // Every file is a crisis module's own, or the retired names'.
     const modules = new Set(
-      execFileSync('git', ['ls-files', 'src'], { cwd: ROOT, encoding: 'utf8' }).split('\n')
+      execFileSync('git', ['ls-files', 'src'], {
+        maxBuffer: 1 << 28,
+        cwd: ROOT,
+        encoding: 'utf8',
+      }).split('\n')
     );
     const strays = [...committedFiles].filter(
       ([owner, names]) => owner !== RETIRED && !modules.has(owner) && names.exported.length > 0

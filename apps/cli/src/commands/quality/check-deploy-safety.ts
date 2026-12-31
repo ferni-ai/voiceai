@@ -217,6 +217,7 @@ function getStagedFiles(): string[] {
 function getAllFiles(): string[] {
   try {
     const output = execSync('git ls-files --cached --others --exclude-standard', {
+      maxBuffer: 1 << 28,
       encoding: 'utf-8',
       cwd: PROJECT_ROOT,
     });

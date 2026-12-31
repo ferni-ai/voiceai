@@ -60,7 +60,7 @@ export function repoScannerTests(paths: string[], read: (path: string) => string
 }
 
 function main(): void {
-  const tracked = execFileSync('git', ['ls-files'], { encoding: 'utf8' })
+  const tracked = execFileSync('git', ['ls-files'], { maxBuffer: 1 << 28, encoding: 'utf8' })
     .split('\n')
     .filter(Boolean);
   const files = repoScannerTests(tracked, (p) => readFileSync(p, 'utf8'));

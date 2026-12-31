@@ -26,7 +26,11 @@ describe('CODEOWNERS', () => {
   });
 
   it('every tracked file in a crisis or evaluator lane is owned by the owner', () => {
-    const tracked = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' })
+    const tracked = execFileSync('git', ['ls-files'], {
+      maxBuffer: 1 << 28,
+      cwd: ROOT,
+      encoding: 'utf8',
+    })
       .split('\n')
       .filter(Boolean);
     const inLane = tracked.filter(

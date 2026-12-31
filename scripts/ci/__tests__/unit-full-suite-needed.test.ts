@@ -68,7 +68,11 @@ describe('which changed files make vitest --changed run the whole unit suite', (
     ) => (path: string) => boolean;
     const srcData = picomatch('**/src/**/*.{md,json,yaml,yml,txt,csv}', { dot: true });
     const isTrigger = picomatch(await loadTriggers(root), { dot: true });
-    const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
+    const tracked = execFileSync('git', ['ls-files', '-z'], {
+      maxBuffer: 1 << 28,
+      cwd: root,
+      encoding: 'utf8',
+    })
       .split('\0')
       .filter((file) => file !== '');
     const left = tracked.filter(
