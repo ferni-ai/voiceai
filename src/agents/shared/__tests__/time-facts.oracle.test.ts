@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { sentWhen } from '../../multi-agent/sent-when.js';
+import { sentWhen } from '../../multi-agent/recent-texts-awareness.js';
 import { packetReminder } from '../../personas/context-packet/turn-packet.js';
 import { localClockContext } from '../local-clock.js';
 import { timeContext } from '../time-context.js';

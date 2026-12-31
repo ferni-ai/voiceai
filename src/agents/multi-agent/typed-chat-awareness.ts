@@ -9,7 +9,6 @@
  */
 import { withTimeout } from '../../utils/async.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { sentWhen } from './sent-when.js';
 
 const log = createLogger({ module: 'typed-chat-awareness' });
 
@@ -19,6 +18,8 @@ const READ_TIMEOUT_MS = 300;
 export async function typedChatBlock(
   sessionId: string,
   userId: string,
+  /** How long ago a message was, in words (recent-texts-awareness.ts sentWhen). */
+  sentWhen: (at: Date, now: Date) => string,
   now: Date = new Date()
 ): Promise<string> {
   try {

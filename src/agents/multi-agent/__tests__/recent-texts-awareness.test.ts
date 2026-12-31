@@ -17,8 +17,8 @@ vi.mock('../../../services/superhuman/wins.js', () => ({
   markWinSurfaced: vi.fn(async () => undefined),
 }));
 
-const { sentWhen } = await import('../sent-when.js');
-const { recentTextsBlock, takeRecentTextFacts } = await import('../recent-texts-awareness.js');
+const { recentTextsBlock, sentWhen, takeRecentTextFacts } =
+  await import('../recent-texts-awareness.js');
 const { aboutForgotten } = await import('../../../memory/recall/forget-every-reader.js');
 const { setOutboundCallContext } =
   await import('../../../intelligence/context-builders/external/outbound-call-context.js');
