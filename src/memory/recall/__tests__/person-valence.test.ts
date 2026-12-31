@@ -172,6 +172,43 @@ describe('rememberedPeople: valence from what is stored', () => {
     expect(rememberedPeople(s)).toEqual([]);
   });
 
+  it.each([
+    'Stepmom',
+    'Stepmother',
+    'Stepdad',
+    'Stepfather',
+    'Stepson',
+    'Stepdaughter',
+    'Step-mom',
+    'Step mom',
+    'Step mother',
+    'Step dad',
+    'Step father',
+  ])('a step role named as the entity (%s) is a person', (entity) => {
+    const s = snap([f(entity, 'health', 'passed away last year')]);
+    expect(effectFor(s, entity)).toBe('comfort');
+  });
+
+  it.each(['stepmother', 'late stepmother', 'my stepdad', 'step mom'])(
+    'a step role in a relation fact (%s) makes the named entity a person',
+    (value) => {
+      const s = snap([
+        f('Joan', 'health', 'passed away last year'),
+        f('Joan', 'relationship', value),
+      ]);
+      expect(effectFor(s, 'Joan')).toBe('comfort');
+    }
+  );
+
+  it('"steps" and "stepping out" are not people', () => {
+    const s = snap([
+      f('Steps', 'goal', 'hit 10k, went well'),
+      f('Biscuit', 'walk', 'stepping out each morning went well'),
+      f('Austin', 'move', 'a big step, went well'),
+    ]);
+    expect(rememberedPeople(s)).toEqual([]);
+  });
+
   it('a known alias joins the names', () => {
     const s = snap([
       f('Samuel', 'relation', 'best friend'),

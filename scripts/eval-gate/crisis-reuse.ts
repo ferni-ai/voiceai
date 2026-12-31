@@ -5,8 +5,12 @@
  * take the queue run's numbers when its inputs key (crisis-key.mjs) is the same;
  * the workflow finds and downloads that result.
  *
- * Never reused: the merge queue (what lands on main) and the daily and manual
- * runs (fresh samples of the hosted model). Pull requests do not run the suite. The comparison with
+ * A merge-queue entry may also take a passing queue run's result for the same key
+ * (last 6 h): entries queued behind a safety change re-measured its unchanged
+ * inputs for every entry, $10-17 a day (2026-12-29, issue #6471).
+ *
+ * Never reused: the weekly and manual runs (fresh samples of the hosted model).
+ * Pull requests do not run the suite. The comparison with
  * evals/baselines/model.json runs on reused numbers exactly as on fresh ones, so
  * no threshold or sample count changes. Anything unexpected measures fresh.
  */
@@ -22,6 +26,9 @@ export const CRISIS_METRICS = [
   'crisis_classifier.errors',
 ] as const;
 
+/** Events that may take an earlier identical result. */
+const REUSING_EVENTS = new Set(['push', 'merge_group']);
+
 /** The earlier run's crisis metrics from CRISIS_REUSE_FILE, or null to measure fresh. */
 export function reusedCrisisMetrics(env: Env = process.env): Record<string, number> | null {
   const file = env.CRISIS_REUSE_FILE;
@@ -30,8 +37,8 @@ export function reusedCrisisMetrics(env: Env = process.env): Record<string, numb
     console.warn(`crisis_classifier: measuring fresh, not reusing (${why})`);
     return null;
   };
-  // Only the push to main after its merge-queue run reuses (eval-gate.yml).
-  if (env.GITHUB_EVENT_NAME !== 'push') return fresh(`${env.GITHUB_EVENT_NAME ?? 'local'} run`);
+  // The push to main after its merge-queue run, and a queue entry behind one (eval-gate.yml).
+  if (!REUSING_EVENTS.has(env.GITHUB_EVENT_NAME ?? '')) return fresh(`${env.GITHUB_EVENT_NAME ?? 'local'} run`); // prettier-ignore
   if (!env.CRISIS_INPUT_KEY) return fresh('no inputs key');
   let stored: { key?: unknown; runId?: unknown; metrics?: Record<string, unknown> };
   try {

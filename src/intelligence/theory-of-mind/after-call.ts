@@ -60,7 +60,8 @@ export interface AfterCallDeps {
   llm?: (prompt: string) => Promise<string>;
   /**
    * Whether this eval caller's own override turned THEORY_OF_MIND on (the nightly
-   * arm). An eval caller (voice-eval- uid) is read only then, so everyday eval
+   * arm). A synthetic caller (voice-eval-, e2e-, test- and the other harness
+   * prefixes in utils/synthetic-user.ts) is read only then, so everyday eval and test
    * calls on dev don't pay for the reading.
    */
   evalArmed?: boolean;
@@ -114,7 +115,7 @@ export async function updateTheoryOfMindAfterCall(
   if (!theoryOfMindMode(deps.env)) return null;
   const callerTurns = input.turns.filter((t) => t.role === 'user').length;
   if (!input.userId || callerTurns < MIN_CALLER_TURNS) return null;
-  if (syntheticOwnerPrefix(input.userId) === 'voice-eval-' && deps.evalArmed !== true) return null;
+  if (syntheticOwnerPrefix(input.userId) !== null && deps.evalArmed !== true) return null;
   try {
     return await withTimeout(update(input, deps), AFTER_CALL_TIMEOUT_MS, 'theory-of-mind');
   } catch (error) {
