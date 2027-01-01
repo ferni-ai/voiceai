@@ -28,7 +28,28 @@ const PEOPLE = `(?:${[
 const PAST_VERB = `(?:${[
   '\\w+ed|drove|went|got|took|ran|made|saw|sat|ate|built|found|had|rode|swam|sang|flew',
   'left|met|caught|came|stayed|spent|slept|grew|threw|wrote|bought|fell|hid|stole|won|lost',
+  'taught|kept|broke|wore|fought|drank|sold|sent|held|stood|woke|began|chose|bit|dug|hung|led',
+  'shot|sank|struck|tore|wept|became|gave|paid|dealt|knelt|leapt|lit|quit|brought|sought|blew',
+  'drew|froze|shook|spoke|stuck|swung',
 ].join('|')})`;
+/** Report and thought verbs: "I've decided", "I'd realized" is a thought, not a story retold. */
+const THOUGHT = `(?:${[
+  'decided|noticed|reali[sz]ed|wondered|hoped|learned|figured|guessed|imagined|assumed|wished',
+  'wanted|needed|believed|supposed|expected|considered|remembered|pictured|suspected|doubted',
+  'admitted|mentioned|asked|promised|warned|explained|worried',
+].join('|')})`;
+/** Past participles of story verbs; not "known", "heard", "said", "told", "felt" or "thought". */
+const PARTICIPLE = `(?:${[
+  'gone|done|seen|had|driven|ridden|swum|flown|eaten|grown|taken|given|written|broken|fallen',
+  `gotten|spoken|chosen|stolen|frozen|worn|begun|sung|drunk|(?!${THOUGHT}\\b|\\w*eed\\b)\\w+ed`,
+].join('|')})`;
+/** "Been" before a thought: "I'd been thinking", "I'd been told". */
+const BEEN_THOUGHT = '(?:thinking|wondering|hoping|meaning|guessing|told|asked)';
+/**
+ * "I'd driven", "we'd never seen", "I'd been working": not "I'd come" or "I'd need". No
+ * "I've" form: the present perfect ("I've missed you since last winter") is about now.
+ */
+const PAST_PERFECT = `(?:'d| had)(?: (?:never|once|just|already))? (?:been(?! ${BEEN_THOUGHT}\\b)|${PARTICIPLE})\\b`;
 
 /** First-person past narration beyond SELF_STORY. */
 const PAST_NARRATION = new RegExp(
@@ -45,18 +66,24 @@ const PAST_NARRATION = new RegExp(
   'i'
 );
 
-/** A time marker: a story only when a clause of his has a first-person past subject. */
+/**
+ * A time marker: a story only when a clause of his has a first-person past subject. Not after
+ * "since": "since last winter" says how long, not when.
+ */
 const TIME_MARKER = new RegExp(
   [
-    `\\bone time\\b`,
-    `\\b(?:years|ages|decades) ago\\b`,
-    `\\b(?:last|this one|one) ${SEASON}\\b`,
+    `(?<!\\bsince )\\bone time\\b`,
+    `(?<!\\bsince )\\b(?:years|ages|decades) ago\\b`,
+    `(?<!\\bsince )\\b(?:last|this one|one) ${SEASON}\\b`,
   ].join('|'),
   'i'
 );
-/** "I worked", "we drove", "my dad was", "my sister and I fixed": not "I think" or "I hope". */
+/**
+ * "I worked", "we drove", "my dad was", "my sister and I fixed", "I'd driven": not "I think"
+ * or "I hope".
+ */
 const FIRST_PERSON_PAST = new RegExp(
-  `\\b(?:I|we|my (?:\\w+ )?${PEOPLE}(?: and I)?)\\s+(?:${PAST_VERB}|was|were|used to)\\b`,
+  `\\b(?:I|we|my (?:\\w+ )?${PEOPLE}(?: and I)?)(?:\\s+(?:${PAST_VERB}|was|were|used to)\\b|${PAST_PERFECT})`,
   'i'
 );
 

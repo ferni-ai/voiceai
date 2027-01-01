@@ -49,6 +49,22 @@ const HIS_STORIES = [
   'One time we drove all the way to the coast.',
   'Years ago I was a cook in a diner.',
   'Years ago we used to camp by the lake.',
+  // An irregular past or a perfect form after the subject.
+  'Years ago, I taught kids to swim.',
+  'Last winter I broke my arm.',
+  'One time my dad gave me a knife.',
+  'Years ago we froze in a tent.',
+  'One time I spoke at a funeral.',
+  'One time we sold lemonade on the corner.',
+  "One time I'd driven all night.",
+  "Years ago I'd never seen snow.",
+  "One time we'd gone camping.",
+  "One time I'd been working all night.",
+  "Years ago I'd loved that diner.",
+  "Years ago I'd been sick for a month.",
+  "Last winter we'd been snowed in for days.",
+  // "Since" right before the marker is what the check reads: here "that" sits between them.
+  'Ever since that one time I got lost in Osaka, I carry a map.',
 ];
 
 /** Lines that are not his stories with the flag on. */
@@ -83,6 +99,40 @@ const NOT_HIS = [
   'Last winter, I hope you stayed warm.',
   'Years ago, I remember you said, you lived in Ohio.',
   'Years ago, you told me I was shy.',
+  // Report and thought verbs are not a story, in the past or the perfect.
+  'Years ago, I thought you lived in Ohio.',
+  'One time, I knew you were nervous.',
+  'Years ago, I said you would.',
+  'Last winter, I felt you were sad.',
+  'One time I heard you sing.',
+  "One time I'd say you were right.",
+  "One time I'd come along.",
+  "One time I'd need a map.",
+  "Years ago I'd known you.",
+  "One time I'd heard that.",
+  "Last winter I'd told you.",
+  "Last winter I've been wondering about you.",
+  "Years ago I'd been thinking you lived in Ohio.",
+  "One time I'd been told you were sick.",
+  "Years ago I've decided to quit.",
+  "One time I'd realized you were right.",
+  "Last winter I've noticed you were tired.",
+  "I'd been hoping to see you since last winter.",
+  // The present perfect is about now, not a story, even beside a time marker.
+  "Years ago I've been to Osaka.",
+  "I've missed you since last winter.",
+  "We've talked a lot since last winter.",
+  "I've had a cold since last winter.",
+  "I've been here for you since last winter.",
+  "One time, I've been told, you sang.",
+  // "Since last winter" says how long, not when: not a story, in the past perfect or the past.
+  "I'd been worried about you since last winter.",
+  "I'd been here for you since last winter.",
+  'I was worried about you since last winter.',
+  "I'd been nervous about you ever since one time you fell.",
+  "I'd been a fan of yours since years ago.",
+  // A known cost of the check: a real story told with "ever since one time" no longer counts.
+  'Ever since one time I got lost in Osaka, I carry a map.',
 ];
 
 describe('with SELF_STORY_PAST_NARRATION on', () => {
@@ -122,7 +172,7 @@ const MAIN_SELF_STORY =
 describe("flag off is main's SELF_STORY", () => {
   it('reads every line above exactly as main did', () => {
     const PROBE_LINES = [...HIS_STORIES, ...NOT_HIS];
-    expect(PROBE_LINES).toHaveLength(64);
+    expect(PROBE_LINES).toHaveLength(108);
     for (const env of [{}, { SELF_STORY_PAST_NARRATION: 'off' }]) {
       const got = PROBE_LINES.map((line) => tellsOwnStory(line, env));
       expect(got).toEqual(PROBE_LINES.map((line) => MAIN_SELF_STORY.test(line)));
