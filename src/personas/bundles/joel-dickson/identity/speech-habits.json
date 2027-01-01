@@ -1,0 +1,14 @@
+{
+  "$comment": "This teammate's own spoken habits, at most two, and how often each is fine per 1,000 of their words by the caller's mood (calm, warm, low = struggling). identity/voice.md describes the same habits in words. A habit used past its rate in a call is a tic.",
+  "markers": [
+    {
+      "text": "ha",
+      "kind": "laugh",
+      "perThousandWords": {
+        "calm": 1.5,
+        "warm": 2,
+        "low": 0
+      }
+    }
+  ]
+}
