@@ -4,6 +4,7 @@
  * @module tools/domains/calendar/smart-calendar-crud-handlers
  */
 
+import { flagOn } from '../../../config/env-flag.js';
 import {
   formatDayOverviewForSpeech,
   formatEventForSpeech,
@@ -20,8 +21,18 @@ import { userTimeZone } from '../../../utils/caller-time-zone.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { formatStoredLocalTime, zonedWallTimeToUtc } from '../../../utils/time-zone.js';
 import type { ToolContext } from '../../registry/types.js';
+import { guardedLocation, guardedTitle } from './title-guard/index.js';
 
 const log = getLogger();
+
+/**
+ * An event title as the model hears it. Anyone who sends an invite writes the
+ * title, so with CALENDAR_TITLE_GUARD on it goes through the title guard
+ * (title-guard/index.ts); off, it is quoted as stored.
+ */
+function spokenTitle(title: string, guarded: boolean): string {
+  return guarded ? guardedTitle(title) : title;
+}
 
 export async function executeGetCalendarToday(ctx: ToolContext): Promise<string> {
   const { userId } = ctx;
@@ -34,8 +45,15 @@ export async function executeGetCalendarToday(ctx: ToolContext): Promise<string>
     return 'Your calendar is clear today. No meetings scheduled.';
   }
 
+  const guarded = flagOn('CALENDAR_TITLE_GUARD');
   const events = overview.events.filter((e) => !e.isAllDay);
-  const eventDescriptions = events.map((e) => formatEventForSpeech(e));
+  const eventDescriptions = events.map((e) =>
+    formatEventForSpeech({
+      ...e,
+      title: spokenTitle(e.title, guarded),
+      location: guarded && e.location ? guardedLocation(e.location) || undefined : e.location,
+    })
+  );
 
   let response = `You have ${overview.totalMeetings} meeting${overview.totalMeetings !== 1 ? 's' : ''} today. `;
   if (overview.firstEvent) {
@@ -44,7 +62,7 @@ export async function executeGetCalendarToday(ctx: ToolContext): Promise<string>
       minute: '2-digit',
       hour12: true,
     });
-    response += `First up at ${firstTime}: ${overview.firstEvent.title}. `;
+    response += `First up at ${firstTime}: ${spokenTitle(overview.firstEvent.title, guarded)}. `;
   }
   if (overview.isOverloaded) response += "Heads up, it's a packed day. ";
   if (overview.hasBackToBack) response += 'You have some back-to-back meetings. ';
