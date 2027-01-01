@@ -15,13 +15,6 @@ export const PENDING_4619: Record<string, string[]> = {
   'src/tools/domains/cameo/index.ts': ['context', 'context', 'finalThought'],
   'src/tools/domains/caregiver/index.ts': ['careRole', 'lastBreak', 'caregivingDuration'],
   'src/tools/domains/coming-out/index.ts': ['whoToTell', 'fromWho'],
-  'src/tools/domains/communication/communication-coaching.ts': [
-    'scenario',
-    'otherPerson',
-    'situation',
-    'sender',
-    'context',
-  ],
   'src/tools/domains/communication/superhuman-tools/llm-tools.ts': ['topic', 'aboutPerson'],
   'src/tools/domains/community/index.ts': [
     'interests',
