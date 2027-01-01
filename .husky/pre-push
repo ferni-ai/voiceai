@@ -9,7 +9,8 @@
 #
 #   Blocks: a branch stacked on another unmerged branch (STACKED_OK="<reason>"
 #           to override), more than SIZE_FAIL reviewable lines
-#           (PUSH_SIZE_OK="<reason>"), new architecture or quality-ratchet
+#           (PUSH_SIZE_OK="<reason>"), lines that may hold real people's data
+#           (REAL_DATA_OK="<reason>"), new architecture or quality-ratchet
 #           regressions (fix them; no override), and pushing the checked-out
 #           branch with uncommitted changes, which hides it from those checks
 #           (PUSH_UNCHECKED_OK="<reason>").
@@ -95,6 +96,19 @@ while read -r _local_ref local_sha remote_ref _remote_sha; do
   # --- Behind main -------------------------------------------------------------
   behind=$(git rev-list --count "$local_sha"..origin/main)
   (( behind > 0 )) && warn "$behind commits behind origin/main; CI will test stale code. Rebase or merge main."
+
+  # --- Real people's data (the repo is public) ---------------------------------
+  # Added lines and commit messages: phone numbers outside 555-01xx, personal
+  # email addresses, lines that say they came off a call.
+  # scripts/ci/real-data-scan.ts; PR Flow reruns it.
+  if ! node --experimental-strip-types "$repo_root/scripts/ci/real-data-scan.ts" --range "origin/main..$local_sha"; then
+    if [[ -n "${REAL_DATA_OK:-}" ]]; then
+      warn "real-data scan findings pushed anyway (override: $REAL_DATA_OK)."
+    else
+      fail "lines above may hold real people's data. Make them up, or mark a false positive with real-data-ok."
+      echo "       Override: REAL_DATA_OK=\"<why these are not real>\" git push ..."
+    fi
+  fi
 
   # --- Architecture and quality ratchet (≈8 s) ---------------------------------
   # They read the working tree, so they run only when it is exactly what's being
