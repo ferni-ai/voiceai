@@ -72,6 +72,7 @@ const VALUE_OVERRIDES: Readonly<Record<string, readonly FlagValue[]>> = Object.f
   CALL_TELEMETRY: Object.freeze<FlagValue[]>(['off', 'on', 'reports']), // call-telemetry-store.ts
   // crisis-classifier-only(-live).ts; live is held (logs, changes nothing) outside tests
   CRISIS_CLASSIFIER_HEAVY_FEELINGS: ON_OFF, // crisis-heavy-feelings.ts, === 'on'
+  CRISIS_CLASSIFIER_NERVE_IDIOMS: ON_OFF, // crisis-nerve-idioms.ts, trimmed lower case === 'on'
   CRISIS_CLASSIFIER_ONLY_CHECKIN: OFF_SHADOW,
   CRISIS_CLASSIFIER_SECOND_READ: WITH_SHADOW, // crisis-classifier-v3.ts
   CRISIS_CLASSIFIER_TASK_PLACE: ON_OFF, // crisis-task-place.ts, trimmed lower case === 'on'

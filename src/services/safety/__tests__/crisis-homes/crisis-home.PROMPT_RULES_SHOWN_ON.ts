@@ -51,6 +51,17 @@ export const PROMPT_RULES_SHOWN_ON: Readonly<Record<string, readonly MemoryOnlyR
       ],
     },
   ],
+  CRISIS_CLASSIFIER_NERVE_IDIOMS: [
+    {
+      file: 'src/services/safety/__tests__/crisis-nerve-idioms.test.ts',
+      rows: [
+        'leaves every prompt unchanged with the flag off',
+        'adds the rule right after the everyday rules, and only with them on',
+        'restores crisis when the rules read none on words from the risk list',
+        'keeps a crisis read when the plain read fails, and never lets none stand alone',
+      ],
+    },
+  ],
   SEXUAL_READ_ADULT_CLASSES: [
     {
       file: 'src/agents/personas/__tests__/sexual-boundary.test.ts',
