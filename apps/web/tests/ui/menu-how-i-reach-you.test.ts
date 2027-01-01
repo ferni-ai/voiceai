@@ -68,7 +68,9 @@ describe('menu: How I reach you', () => {
     expect(row.querySelector('.settings-menu__hint')?.textContent).toBe(
       'Your number, and whether I text, call or leave a note in the app'
     );
-    expect(row.getAttribute('aria-label')).toBe('How I reach you');
+    // Named by its visible words, label first (WCAG 2.5.3): no aria-label to drift from them
+    expect(row.hasAttribute('aria-label')).toBe(false);
+    expect(row.textContent?.replace(/\s+/g, ' ').trim().startsWith('How I reach you')).toBe(true);
     // Visible without opening a section
     expect(row.closest('.settings-menu__section-content')).toBeNull();
   });

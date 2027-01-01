@@ -33,8 +33,10 @@ function renderMenuItem(
     ? `<span class="settings-menu__text"><span class="settings-menu__label">${label}</span><span class="settings-menu__hint">${hint}</span></span>`
     : `<span class="settings-menu__label">${label}</span>`;
 
+  // With a hint the visible words name the button (WCAG 2.5.3, label in name).
+  const name = hint ? '' : `aria-label="${label}" `;
   return `
-    <button aria-label="${label}" class="settings-menu__item ${pinnedClass} ${extraClasses}" data-action="${action}" data-pinnable="true">
+    <button ${name}class="settings-menu__item ${pinnedClass} ${extraClasses}" data-action="${action}" data-pinnable="true">
       <span class="settings-menu__icon">${icon}</span>
       ${body}
     </button>
@@ -63,7 +65,7 @@ function renderReachMeItem(): string {
   const hint = t('menu.items.howIReachYouHint');
   return `
     <div class="settings-menu__section settings-menu__section--reach-me">
-      <button aria-label="${label}" class="settings-menu__item settings-menu__item--reach-me" data-action="contact-settings">
+      <button class="settings-menu__item settings-menu__item--reach-me" data-action="contact-settings">
         <span class="settings-menu__icon">${ICONS.phone}</span>
         <span class="settings-menu__text">
           <span class="settings-menu__label">${label}</span>
