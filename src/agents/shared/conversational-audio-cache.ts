@@ -314,7 +314,9 @@ const reactionWarms = new Map<string, { at: number; done: Promise<number> }>();
  * share one run. Resolves to the number of clips newly rendered.
  */
 export async function warmPersonaReactions(personaId: string): Promise<number> {
-  const prev = reactionWarms.get(personaId);
+  const acks = toolAckClipTexts(); // a caller's TOOL_ACK_CLIP=on warms again (cohort flags)
+  const key = acks.length > 0 ? `${personaId}+acks` : personaId;
+  const prev = reactionWarms.get(key);
   if (prev && Date.now() - prev.at < REACTION_RETRY_MS) return prev.done;
   const voiceId = getVoiceIdForPersona(personaId);
   if (!voiceId) return 0; // no voice of its own (Seth with his gate closed): nothing to render
@@ -324,12 +326,11 @@ export async function warmPersonaReactions(personaId: string): Promise<number> {
   const takes = backchannelTakeTexts([...reactions, ...voiced]);
   const done = Promise.all([
     ...reactions.map(async (text) => cachePhrase(text, voiceId, 'backchannel')),
-    // TOOL_ACK_CLIP: "Let me look." / "On it." in this persona's voice (none with it off).
-    ...toolAckClipTexts().map(async (text) => cachePhrase(text, voiceId, 'backchannel')),
+    ...acks.map(async (text) => cachePhrase(text, voiceId, 'backchannel')),
     ...voiced.map(async (text) => cachePhrase(text, voiceId, 'backchannel', renderVoicedTake)),
     ...takes.map(async (text) => cachePhrase(text, voiceId, 'backchannel', renderBackchannelTake)),
   ]).then((results) => results.filter((r) => r === 'generated').length);
-  reactionWarms.set(personaId, { at: Date.now(), done });
+  reactionWarms.set(key, { at: Date.now(), done });
   return done;
 }
 
