@@ -288,6 +288,7 @@ describe('no Maps caller reads a key env name directly', () => {
     const files = execFileSync('git', ['ls-files', '--', 'src/*.ts'], {
       cwd: root,
       encoding: 'utf8',
+      maxBuffer: 1 << 28,
     })
       .split('\n')
       .filter((f) => f && !f.includes('__tests__') && !f.endsWith('.test.ts'));

@@ -47,7 +47,9 @@ const MESSAGE =
 /** Tracked files plus untracked ones git doesn't ignore, so a file not yet added still counts. */
 function repoFiles(): string[] {
   const args = ['ls-files', '-z', '--cached', '--others', '--exclude-standard', 'src', 'scripts'];
-  return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean);
+  return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 })
+    .split('\0')
+    .filter(Boolean);
 }
 
 function heldOutOffenders(files: readonly string[]): string[] {

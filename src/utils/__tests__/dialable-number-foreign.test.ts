@@ -42,6 +42,7 @@ describe('the dial paths keep a foreign number as written', () => {
   it('no dial path builds +1 by hand from stripped digits', () => {
     const files = execSync("git grep -l \"startsWith('1') ?\" -- 'src/**/*.ts'", {
       encoding: 'utf8',
+      maxBuffer: 1 << 28,
     })
       .split('\n')
       .filter((f) => f && !f.includes('__tests__'));
