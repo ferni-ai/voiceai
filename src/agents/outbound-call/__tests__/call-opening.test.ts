@@ -5,7 +5,12 @@ import {
   type CallOpeningPorts,
   type FirstWords,
 } from '../call-opening.js';
-import { outboundOpener, type OutboundParties } from '../../../services/outreach/opening-line.js';
+import {
+  outboundOpener,
+  partiesOf,
+  reasonOnceConfirmed,
+  type OutboundParties,
+} from '../../../services/outreach/opening-line.js';
 
 const dad: OutboundParties = { recipientName: 'Doug', sponsorName: 'Seth', personal: true };
 
@@ -232,5 +237,110 @@ describe('the voicemail, in their words', () => {
       voicemailInstructions(checkin, purpose)
     );
     expect(voicemailInstructions(checkin, purpose)).toContain(NOT_URGENT);
+  });
+});
+
+// OPENER_SAYS_THE_REASON: a mailbox can be shared, so with the flag on a personal voicemail
+// says who called for whom and asks for a call back; it never says why or what the user said.
+// partiesOf carries the reason only with the flag on. Fictional people and purposes only.
+describe('the voicemail, with OPENER_SAYS_THE_REASON', () => {
+  const ON = { OPENER_SAYS_THE_REASON: 'on' };
+  const OFF = {};
+  const PURPOSES = [
+    'tell her thanks for the casserole',
+    'tell her the biopsy came back clear',
+    "remind her about Sunday's dinner at the lake house",
+    'say happy birthday',
+  ];
+  // Not "thanks": the message ends "Thanks, bye!" in every case.
+  const PURPOSE_WORDS = /casserole|biopsy|sunday|lake house|birthday|remind|neighbor/i;
+  const call = (purpose: string, extra: Record<string, unknown> = {}) => ({
+    recipientName: 'Linda',
+    userName: 'Sam',
+    callType: 'personal',
+    objective: 'deliver_message',
+    purpose,
+    ...extra,
+  });
+  const SHAPES: Array<Record<string, unknown>> = [
+    {},
+    { recipientName: 'mom' },
+    { recipientName: undefined },
+    { objective: 'general' },
+    { objective: 'check_in' },
+    { kind: 'family_checkin', openingLine: "Good morning Linda, it's Ferni." },
+    { fullContext: true, background: 'she brought a casserole', relationship: 'neighbor' },
+  ];
+
+  it('never carries the purpose, with or without the their-words message', () => {
+    for (const purpose of PURPOSES) {
+      for (const shape of SHAPES) {
+        const parties = partiesOf(call(purpose, shape), ON);
+        for (const intent of [undefined, { objective: 'deliver_message' }]) {
+          const text = voicemailInstructions(parties, purpose, intent);
+          const label = `${purpose} ${JSON.stringify(shape)} ${JSON.stringify(intent)}`;
+          expect(text, label).not.toContain(purpose);
+          expect(text, label).not.toMatch(PURPOSE_WORDS);
+          expect(text, label).toMatch(/call or text Sam back/);
+          // A family check-in's intro names no AI on purpose (main's check-in honesty rule)
+          if (!parties.checkin) expect(text, label).toMatch(/\bAI\b/);
+        }
+      }
+    }
+  });
+
+  it('is these exact words, personal and named', () => {
+    expect(voicemailInstructions(partiesOf(call(PURPOSES[0] ?? ''), ON), PURPOSES[0] ?? '')).toBe(
+      [
+        'This is a voicemail, not a conversation, and the greeting has finished.',
+        'Ignore the opener instruction. Leave ONE short, warm message, under 20 seconds, then stop.',
+        `Start with exactly: "Hi Linda, it's Ferni, Sam's AI friend." Then, in your own natural words:`,
+        '- That Sam asked you to call, and they can call or text Sam back when they get a chance.',
+        '- Nothing about why Sam called or anything Sam said: someone else may hear this mailbox.',
+        '- "Thanks, bye!"',
+        "No questions (it's a recording), no numbers they don't already have, nothing private.",
+        "Don't call endCall; the call ends by itself after your message.",
+      ].join('\n')
+    );
+  });
+
+  it("flag off is main's voicemail, purpose included", () => {
+    for (const purpose of PURPOSES) {
+      for (const shape of SHAPES) {
+        const parties = partiesOf(call(purpose, shape), OFF);
+        expect(parties.reason).toBeUndefined();
+        const text = voicemailInstructions(parties, purpose);
+        expect(text, `${purpose} ${JSON.stringify(shape)}`).toContain(purpose);
+      }
+    }
+  });
+
+  it("a business call's voicemail keeps main's words with the flag on", () => {
+    const c = call('confirm the table for two', { callType: 'restaurant' });
+    expect(voicemailInstructions(partiesOf(c, ON), 'confirm the table for two')).toBe(
+      voicemailInstructions(partiesOf(c, OFF), 'confirm the table for two')
+    );
+  });
+
+  // partiesOf gives only a personal call a reason, so each reader's own `personal` check (the
+  // voicemail, the opener, confirmsFirst) is what keeps another caller on main's business words.
+  it("a business call keeps main's words even when its parties carry a reason", () => {
+    const purpose = 'confirm the table for two';
+    for (const callType of ['business', 'healthcare', 'restaurant']) {
+      for (const recipientName of ['Linda', 'mom', undefined]) {
+        const main = partiesOf(call(purpose, { callType, recipientName }), OFF);
+        const withReason = { ...main, reason: { objective: 'deliver_message', purpose } };
+        const label = `${callType} ${recipientName}`;
+        expect(withReason.personal, label).toBe(false);
+        expect(outboundOpener(withReason), label).toBe(outboundOpener(main));
+        expect(reasonOnceConfirmed(withReason), label).toBeUndefined();
+        for (const intent of [undefined, { objective: 'deliver_message' }]) {
+          const text = voicemailInstructions(withReason, purpose, intent);
+          expect(text, label).toBe(voicemailInstructions(main, purpose, intent));
+          expect(text, label).toContain(`why Sam wanted to reach them: ${purpose}`);
+          expect(text, label).not.toContain('Nothing about why Sam called');
+        }
+      }
+    }
   });
 });

@@ -161,6 +161,9 @@ export async function afterOpener(heard: FirstWords, ports: CallOpeningPorts): P
  * With `intent` (CALL_VOICEMAIL_THEIR_WORDS) a personal call that isn't a family
  * check-in passes on the user's words as they meant them and says "nothing
  * urgent" only when it isn't (voicemail-message.ts); without it, main's message.
+ * With OPENER_SAYS_THE_REASON on (parties carry a reason), a personal voicemail
+ * says only who called for whom and asks for a call back: a mailbox can be
+ * shared, so it never hears why the user called or what they said.
  */
 export function voicemailInstructions(
   parties: OutboundParties,
@@ -169,10 +172,26 @@ export function voicemailInstructions(
 ): string {
   const hello = parties.recipientName ? `Hi ${parties.recipientName}` : 'Hi';
   const sponsor = parties.sponsorName ?? 'the person who asked you to call';
-  return [
+  const start = [
     'This is a voicemail, not a conversation, and the greeting has finished.',
     'Ignore the opener instruction. Leave ONE short, warm message, under 20 seconds, then stop.',
     `Start with exactly: "${hello}, ${ferniIntro(parties)}." Then, in your own natural words:`,
+  ];
+  const end = [
+    '- "Thanks, bye!"',
+    "No questions (it's a recording), no numbers they don't already have, nothing private.",
+    "Don't call endCall; the call ends by itself after your message.",
+  ];
+  if (parties.reason && parties.personal) {
+    return [
+      ...start,
+      `- That ${sponsor} asked you to call, and they can call or text ${sponsor} back when they get a chance.`,
+      `- Nothing about why ${sponsor} called or anything ${sponsor} said: someone else may hear this mailbox.`,
+      ...end,
+    ].join('\n');
+  }
+  return [
+    ...start,
     ...(intent && parties.personal && !parties.checkin
       ? voicemailInTheirWords(parties, sponsor, purpose, intent)
       : [
@@ -180,8 +199,6 @@ export function voicemailInstructions(
           `- In one sentence, why ${sponsor} wanted to reach them: ${purpose}.`,
         ]),
     `- No need to call you back; they can just call or text ${sponsor}.`,
-    '- "Thanks, bye!"',
-    "No questions (it's a recording), no numbers they don't already have, nothing private.",
-    "Don't call endCall; the call ends by itself after your message.",
+    ...end,
   ].join('\n');
 }
