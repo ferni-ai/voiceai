@@ -80,7 +80,7 @@ const VOLATILE_PATTERNS: ReadonlyArray<{
   {
     category: 'prosody_cue',
     pattern:
-      /\[(?:PROSODY(?:_CUE|_STATE)?|Acoustic prosody|Audio-direct turn cue|Acoustic reflex|Conversational rhythm|Acoustic scene|Opening voice register|Room speaker voiceprint|Situational briefing|Live assistant update)\b|\bAcoustic prosody\s*\(/gi,
+      /\[(?:PROSODY(?:_CUE|_STATE)?|Acoustic prosody|Audio-direct turn cue|Acoustic reflex|Conversational rhythm|Acoustic scene|Opening voice register|Room speaker voiceprint|Situational briefing|Live assistant update|Connection pacing|Personal calibration|Native audio-in attached)\b|\bAcoustic prosody\s*\(/gi,
   },
   {
     category: 'speculative_hint',
