@@ -110,6 +110,11 @@ export async function evaluateTrigger(trigger: OutreachTriggerPayload): Promise<
       };
     }
 
+    // CRISIS_QUIET_HOLDS_OUTREACH: checked again at send time, so a trigger queued before a
+    // crisis and drained after it is held too (an unreadable window holds).
+    const { outreachCrisisQuiet } = await import('../services/outreach/outreach-crisis-quiet.js');
+    if (await outreachCrisisQuiet(trigger.userId)) return { shouldSend: false, reason: 'Quiet' };
+
     // Check rate limits (using counters.outreachToday)
     if (state.counters.outreachToday >= state.preferences.maxPerDay) {
       return {

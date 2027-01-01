@@ -54,6 +54,13 @@ export const OWNER_CALL_HOLD: Readonly<Record<string, readonly MemoryOnlyRow[]>>
         'on: goes out when no crisis is in the window',
       ],
     },
+    {
+      file: 'src/workers/__tests__/outreach-worker-crisis-quiet.test.ts',
+      rows: [
+        'on: a trigger queued before a crisis is held at send time',
+        'on: sends when no crisis is in the window',
+      ],
+    },
   ],
   // The app's ring (voip-ring-push.ts reads the window through crisisQuietNow). With the
   // ring on, a crisis inside its window holds the ring: 7 days with the hold above off, the shared
