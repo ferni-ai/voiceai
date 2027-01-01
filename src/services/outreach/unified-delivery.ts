@@ -19,6 +19,7 @@ import { resolveFirebaseProjectId } from '../../utils/firebase-admin-app.js';
 import * as gatedDelivery from './delivery/index.js';
 import type { GeneratedContent, OutreachType } from './llm-content-generator.js';
 import { heldSender } from './checkin-replies.js';
+import { outreachCrisisQuiet } from './outreach-crisis-quiet.js';
 
 const log = createLogger({ module: 'UnifiedDelivery' });
 
@@ -147,13 +148,12 @@ export async function getChannelStatus(): Promise<ChannelStatus> {
 // DELIVERY FUNCTIONS
 // ============================================================================
 
-/**
- * Deliver outreach through the specified channel
- */
+/** Deliver outreach; CRISIS_QUIET_HOLDS_OUTREACH holds it in the quiet window (no reply goes here). */
 export async function deliver(request: DeliveryRequest): Promise<DeliveryResult> {
   const { userId, channel, content, phone, email, outreachType, triggerId } = request;
 
   log.info({ userId, channel, outreachType }, 'Delivering outreach');
+  if (await outreachCrisisQuiet(userId)) return { success: false, channel, error: 'quiet' };
 
   try {
     switch (channel) {
