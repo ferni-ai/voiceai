@@ -7,7 +7,8 @@
  *
  * The recall hook (multi-agent/memory-recall-hook.ts) notes them once the
  * call's recall snapshot loads, from person-valence.ts rememberedPeople: every
- * person whose remembered facts read `comfort`. The nudge reads them by call id
+ * person whose remembered facts read `comfort`, under their name and under the role a
+ * relationship fact gives them ("Linda", relationship mother: "linda", "mom", "mother"). The nudge reads them by call id
  * and fails closed: a call with no loaded snapshot never nudges.
  *
  * @module agents/personas/remembered-losses
@@ -24,6 +25,8 @@ const SAME = [
   ['dad', 'father', 'papa', 'daddy'],
   ['grandma', 'grandmother', 'granny', 'nana'],
   ['grandpa', 'grandfather', 'granddad', 'grandad'],
+  ['stepmother', 'stepmom'],
+  ['stepfather', 'stepdad'],
   ['wife', 'spouse'],
   ['husband', 'spouse'],
 ];
@@ -31,6 +34,30 @@ const SAME = [
 function withSame(name: string): string[] {
   const n = name.toLowerCase();
   return [n, ...SAME.filter((group) => group.includes(n)).flat()];
+}
+
+/** Role words a relationship fact may give a named person ("Linda | relationship = mother"). */
+const ROLES = new Set([
+  ...SAME.flat(),
+  ...['sister', 'brother', 'son', 'daughter', 'aunt', 'uncle', 'cousin', 'partner'],
+]);
+const ROLE_KEY = /relation|role/i;
+
+/**
+ * The role words a relationship fact gives this person, found anywhere in its value:
+ * "late mother", "mother (deceased)" and "mother-in-law" all give "mother". A step role
+ * gives its base role too ("stepmother": "stepmother" and "mother"), since the nudge reads
+ * "my step mom" as "mom". Over-blocking a living relative only costs one nudge.
+ */
+function rolesOf(snapshot: RecallSnapshot, names: readonly string[]): string[] {
+  const own = new Set(names.map((n) => n.toLowerCase()));
+  return snapshot.facts
+    .filter((f) => own.has(f.entity.trim().toLowerCase()) && ROLE_KEY.test(f.key))
+    .flatMap((f) => f.value.toLowerCase().split(/[^a-z]+/))
+    .flatMap((word) => {
+      const base = word.startsWith('step') ? word.slice(4) : '';
+      return [word, base].filter((w) => ROLES.has(w));
+    });
 }
 
 /** Note the call's remembered losses, lower-case, with each role's other words. */
@@ -41,7 +68,7 @@ export function noteRememberedLosses(
   if (!sessionId) return;
   const names = rememberedPeople(snapshot)
     .filter((p) => p.effect === 'comfort')
-    .flatMap((p) => p.names.flatMap(withSame));
+    .flatMap((p) => [...p.names, ...rolesOf(snapshot, p.names)].flatMap(withSame));
   losses.delete(sessionId);
   losses.set(sessionId, new Set(names));
   if (losses.size > KEPT) {

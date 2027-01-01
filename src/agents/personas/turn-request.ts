@@ -269,8 +269,8 @@ function buildTurnReminder(
     attempt('invite', () => inviteFor(chatCtx, session, words, options.shape === false), ''),
     // GOOD_NEWS_BIGGER=on: one question about the moment; else BIDS_TURN_TOWARD=on (never held).
     safe.newsNote(words, callerTurnsOf(chatCtx), { crisis, session, held }),
-    // CALLER_SETS_DEPTH=on: they played heavy news down; take their lead (caller-sets-depth.ts).
-    safe.callerSetsDepthNote(words, callerTurnsOf(chatCtx), { crisis: options.shape === false }),
+    // CALLER_SETS_DEPTH=on: take their lead; else CALIBRATED_CHALLENGE=on (calibrated-challenge.ts).
+    safe.depthOrChallengeNote(words, chatCtx, { crisis, held, sessionId, gated: !!options.held }),
     // DIRECTOR_ESCALATE=on: a note given twice becomes a rule, last but repair; never if held.
     held ? '' : attempt('hardRule', () => hardRuleFor(director?.hardRule?.(), internals), ''),
     // REPAIR_MODE=on: a light check on words that look misheard, last so no "no question"

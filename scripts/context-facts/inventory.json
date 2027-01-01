@@ -108,12 +108,6 @@
     "sources": ["clock"]
   },
   {
-    "name": "callerSetsDepthNote",
-    "file": "src/agents/personas/caller-sets-depth.ts",
-    "kinds": ["world-facts"],
-    "sources": ["flag"]
-  },
-  {
     "name": "commitmentInviteNote",
     "file": "src/agents/personas/commitment-invite.ts",
     "kinds": ["world-facts"],
