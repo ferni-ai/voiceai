@@ -63,3 +63,4 @@ export {
   type HeldSource,
   type HoldingView,
 } from './holding.js';
+export { pickOpenerFollowUp } from './pick-opener.js';
