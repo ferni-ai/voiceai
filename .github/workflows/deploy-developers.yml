@@ -83,7 +83,7 @@ jobs:
           echo "Live before deploy: ferni-developers@$version" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Deploy to Firebase (ferni-developers)
-        uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0.11.0, the commit v0 points to
+        uses: FirebaseExtended/action-hosting-deploy@29553fc0f0df023a63adbadd02d89f8e4011932a # v0.11.0, the commit v0 points to
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
