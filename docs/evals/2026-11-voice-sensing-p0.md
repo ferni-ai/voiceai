@@ -189,6 +189,8 @@ diarizer (P3) had already set 0 dB overlap windows aside as unsure.
   overlapped windows are split or set aside), with 4 s windows and the
   WeSpeaker model as the first candidate to re-run P0 against. That is a
   new P0 run with this rule unchanged, not a pass today.
+- That run is in [2026-12-voice-sensing-p0-overlap.md](2026-12-voice-sensing-p0-overlap.md): still
+  a FAIL under this rule, accurate on windows with one voice.
 
 ## Rule critique
 
