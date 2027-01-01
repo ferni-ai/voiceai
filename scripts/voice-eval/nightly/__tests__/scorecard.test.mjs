@@ -632,6 +632,11 @@ describe('a judge change restarts the judge trend (Pro -> Flash low, 2026-12-27)
   it('names the judge from the verdicts, with the thinking level', () => {
     expect(judgeOf(night(0.3, FLASH, 'LOW'))).toBe('gemini-3.5-flash/LOW');
     expect(judgeOf(night(0.3, LEGACY_JUDGE))).toBe(LEGACY_JUDGE);
+    // Told the call's date (call-date.mjs), a judge scores higher: a different judge for a trend.
+    expect(judgeOf([{ judge: { model: FLASH, thinking: 'LOW', callDate: true } }])).toBe(
+      'gemini-3.5-flash/LOW/dated'
+    );
+    expect(judgeOf([{ judge: { model: FLASH, callDate: false } }])).toBe(FLASH);
     expect(judgeOf([{ base: 'x', scenario: 's' }])).toBeNull();
   });
 

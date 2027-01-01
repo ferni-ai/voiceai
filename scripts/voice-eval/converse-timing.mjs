@@ -137,3 +137,12 @@ export const callerAudioOfRun = (run) => run?.callerAudio ?? callerAudioOf(run?.
 /** One line for a report: why a call's timing numbers are not shown. */
 export const timingInvalidNote = (audio) =>
   `${TIMING_INVALID}: caller audio sent at up to ${audio.maxRatio}x real time (limit ${audio.limit}x), so the agent heard fragments`;
+
+/** LiveKit DisconnectReason values that end a call on purpose: we left, the agent's side removed
+ *  the caller, deleted the room or closed it. */
+const ENDED_ON_PURPOSE = new Set([1, 4, 5, 10]);
+
+/** Whether the caller lost its connection mid-call, so what was recorded isn't a whole call. The
+ *  room reconnects by itself, and only then reports this. On 2026-12-25 a dropped caller (reason 9)
+ *  played its lines to nobody and the call was judged as Ferni staying silent. */
+export const callerDropped = (reason) => !ENDED_ON_PURPOSE.has(reason);

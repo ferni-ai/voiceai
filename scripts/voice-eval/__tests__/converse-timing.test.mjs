@@ -2,7 +2,13 @@
 // itself needs a live room, so the last test checks that it uses these helpers.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { GREETING_WAIT_MS, audioMsOf, callerLine, peakOf } from '../converse-timing.mjs';
+import {
+  GREETING_WAIT_MS,
+  audioMsOf,
+  callerDropped,
+  callerLine,
+  peakOf,
+} from '../converse-timing.mjs';
 import { SILENT_PEAK, callerSilent, callerStalled } from '../predicates/index.mjs';
 
 const src = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
@@ -36,9 +42,18 @@ describe('converse timing', () => {
     expect(GREETING_WAIT_MS).toBe(Number(m[1].replace(/_/g, '')));
     expect(GREETING_WAIT_MS).toBe(90000);
   });
+  it('tells a lost connection from a call someone ended', () => {
+    // LiveKit DisconnectReason: 9 signal close, 3 server shutdown, 14 connection timeout.
+    for (const lost of [0, 2, 3, 6, 9, 14, undefined]) expect(callerDropped(lost)).toBe(true);
+    // 1 we left, 4 removed, 5 room deleted, 10 room closed.
+    for (const ended of [1, 4, 5, 10]) expect(callerDropped(ended)).toBe(false);
+  });
   it('is what converse.mjs uses', () => {
     const c = src('../converse.mjs');
     expect(c).toContain('await waitAgentDone(GREETING_WAIT_MS)');
     expect(c).toContain('userSpeech.push(callerLine(line.start, line.end, buf))');
+    expect(c).toMatch(
+      /RoomEvent\.Disconnected, \(reason\) => \{\s+if \(!callerDropped\(reason\)\) return;[\s\S]+?process\.exit\(1\)/
+    );
   });
 });

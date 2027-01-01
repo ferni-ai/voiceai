@@ -243,11 +243,11 @@ export function judgeCheck(check, value, prevValue) {
 export const JUDGE_METRICS = new Set(['judgeMean', 'judgedWith', 'inventedShare']);
 /** Every nightly was judged by Pro until 2026-12-27; a scorecard from before then names no judge. */
 export const LEGACY_JUDGE = 'gemini-3.1-pro-preview';
-/** The night's judge from its verdicts: "model" or "model/thinking", several joined by "+". */
+/** The night's judge from its verdicts: "model[/thinking][/dated]" (call-date.mjs), joined by "+". */
 export function judgeOf(runs) {
   const seen = runs
     .filter((r) => r.judge?.model)
-    .map((r) => (r.judge.thinking ? `${r.judge.model}/${r.judge.thinking}` : r.judge.model));
+    .map(({ judge: j }) => [j.model, j.thinking, j.callDate && 'dated'].filter(Boolean).join('/'));
   return seen.length ? [...new Set(seen)].sort().join('+') : null;
 }
 
