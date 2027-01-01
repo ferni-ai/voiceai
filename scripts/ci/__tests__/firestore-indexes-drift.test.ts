@@ -79,8 +79,6 @@ describe('firestore index drift', () => {
         'composite audit_log (COLLECTION): status ASCENDING, canUndo ASCENDING, executedAt DESCENDING',
         // the admin BTH telemetry query (getCapabilityTelemetry), not deployed yet
         'composite bth_production_events (COLLECTION): capability ASCENDING, timestamp ASCENDING',
-        // the no-report watch sweep (call-result-watchdog.ts, CALL_RESULT_WATCHDOG), not deployed yet
-        'composite call_result_watchdogs (COLLECTION_GROUP): status ASCENDING, dueAt ASCENDING',
         'composite causal_timeseries (COLLECTION): variable ASCENDING, timestamp ASCENDING',
         'composite concierge_requests (COLLECTION): userId ASCENDING, status ASCENDING, createdAt DESCENDING',
         // the wisdom reads' filtered lists (wisdom-intelligence-services.ts): prod 11-16..23
@@ -100,7 +98,6 @@ describe('firestore index drift', () => {
         'composite paradoxes (COLLECTION): status ASCENDING, recordedAt DESCENDING',
         'composite publisher_errors (COLLECTION): publisherId ASCENDING, timestamp DESCENDING',
         'composite publisher_usage (COLLECTION): publisherId ASCENDING, date ASCENDING',
-        'composite scheduled_calls (COLLECTION_GROUP): status ASCENDING, updatedAt ASCENDING',
         'composite scheduled_outreach (COLLECTION): status ASCENDING, updatedAt ASCENDING',
         'composite sessions (COLLECTION): userId ASCENDING, startTime DESCENDING',
         'composite visual_memories (COLLECTION): deletedAt ASCENDING, createdAt DESCENDING',
@@ -254,19 +251,19 @@ describe('firestore index drift', () => {
 describe('declared but not live (#4609)', () => {
   it('a declared composite the listing lacks and nothing pends fails, naming each one', () => {
     const drift = computeDrift(indexFile(), prod(), {}, []);
-    expect(drift.missing).toHaveLength(31);
+    expect(drift.missing).toHaveLength(29);
     const out = report('(default)', 'fixture', drift);
     expect(out.ok).toBe(false);
     expect(out.text).toContain(
       'x composite waitlist (COLLECTION): status ASCENDING, seatExpiresAt ASCENDING'
     );
-    expect(out.text).toContain('FAIL: 31 declared index(es) are not live in (default)');
+    expect(out.text).toContain('FAIL: 29 declared index(es) are not live in (default)');
   });
 
   it('the same gap on PENDING_INDEXES passes, in prod and in dev', () => {
     const p = computeDrift(indexFile(), prod(), {}, prodPending);
     expect([p.missing, p.stalePending]).toEqual([[], []]);
-    expect(p.pendingCreates).toHaveLength(31);
+    expect(p.pendingCreates).toHaveLength(29);
     expect(report('(default)', 'fixture', p).ok).toBe(true);
     const d = computeDrift(indexFile(), dev(), devAllow, devPending);
     expect([d.missing, d.stalePending]).toEqual([[], []]);
@@ -300,7 +297,7 @@ describe('declared but not live (#4609)', () => {
 
   it('a pending entry that is live by now fails as stale, so the list cannot outlive the gap', () => {
     const drift = computeDrift(indexFile(), deployed(prod(), '(default)'), {}, prodPending);
-    expect(drift.stalePending).toHaveLength(31);
+    expect(drift.stalePending).toHaveLength(29);
     const out = report('(default)', 'fixture', drift);
     expect(out.ok).toBe(false);
     expect(out.text).toContain('FAIL: update PENDING_INDEXES');
