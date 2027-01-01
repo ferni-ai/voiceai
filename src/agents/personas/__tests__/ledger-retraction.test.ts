@@ -38,6 +38,15 @@ describe('planRetractions', () => {
     ]);
   });
 
+  it('with the own-facts rules, also names a present job his biography never gives him', async () => {
+    const leak = { id: 'f', fact: 'Ferni works night shifts as a nurse.' };
+    const ask = async () => 'NONE';
+    expect(await planRetractions([leak], [], BIO, 'Ferni', ask, false)).toEqual([]);
+    expect(await planRetractions([leak], [], BIO, 'Ferni', ask, true)).toEqual([
+      { ...leak, reason: 'not-in-biography' },
+    ]);
+  });
+
   it('retracts nothing from a clean ledger', async () => {
     const facts = [{ id: 'e', fact: 'Ferni is reading an old history book about the silk road.' }];
     expect(await planRetractions(facts, [], BIO, 'Ferni', async () => 'NONE')).toEqual([]);

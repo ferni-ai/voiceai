@@ -3,6 +3,8 @@
  * dev probe's refusal and count-only output. Every fact and name here is invented.
  */
 import { describe, expect, it, vi } from 'vitest';
+import { biographyCore } from '../../../src/agents/personas/life-ledger.js';
+import { LABELLED_AFTER } from '../labelled-facts-after.js';
 import { LABELLED } from '../labelled-facts.js';
 import { readFileSync } from 'node:fs';
 import {
@@ -68,6 +70,47 @@ describe('scoreFilter', () => {
     const item = { fact: 'Ferni is an only child', callerNames: [], truth: 'caller-leak' as const };
     expect((await scoreFilter([item], BIOGRAPHY, NO_MODEL))[0]!.dropped).toBeNull();
     expect((await scoreFilter([item], BIOGRAPHY, RULES_OUT_FIRST))[0]!.dropped).toBe('biography');
+  });
+});
+
+describe('SELF_MEMORY_OWN_FACTS before and after (#4763), no model', () => {
+  it('the set written after the rules is distinct and has every truth', () => {
+    expect(new Set(LABELLED_AFTER.map((l) => l.fact)).size).toBe(LABELLED_AFTER.length);
+    expect(LABELLED_AFTER.filter((l) => LABELLED.some((m) => m.fact === l.fact))).toEqual([]);
+    for (const truth of ['his-life', 'caller-leak', 'not-his-life'] as const) {
+      expect(LABELLED_AFTER.filter((l) => l.truth === truth).length).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it.each([
+    [
+      'labelled set',
+      false,
+      LABELLED,
+      { correctDrops: 16, wrongDrops: 6, misses: 12, correctKeeps: 12 },
+    ],
+    [
+      'labelled set',
+      true,
+      LABELLED,
+      { correctDrops: 23, wrongDrops: 0, misses: 5, correctKeeps: 18 },
+    ],
+    [
+      'after set',
+      false,
+      LABELLED_AFTER,
+      { correctDrops: 5, wrongDrops: 3, misses: 11, correctKeeps: 9 },
+    ],
+    [
+      'after set',
+      true,
+      LABELLED_AFTER,
+      { correctDrops: 13, wrongDrops: 0, misses: 3, correctKeeps: 12 },
+    ],
+  ] as const)('%s, rules on=%s, against his real biography', async (_t, own, items, want) => {
+    const biography = await biographyCore('ferni');
+    expect(biography).toContain('Wyoming');
+    expect(tally(await scoreFilter(items, biography, NO_MODEL, own))).toEqual(want);
   });
 });
 
