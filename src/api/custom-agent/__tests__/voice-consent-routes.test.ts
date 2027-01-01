@@ -55,6 +55,8 @@ function deps(): VoiceConsentDeps {
       attachUpload: async () => undefined,
       spendOnClone: async () => 'no_consent',
       releaseClone: async () => undefined,
+      forgetReaderPrint: async () => undefined,
+      eraseForAgent: async () => 0,
     },
     transcribe: vi.fn(async () => 'my name is someone else'),
     now: () => Date.UTC(2026, 11, 12, 15),

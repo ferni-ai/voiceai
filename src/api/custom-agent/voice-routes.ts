@@ -27,8 +27,10 @@ import { sendJson, getQualityFeedback } from './helpers.js';
 import {
   openConsentGate,
   refusedClone,
-  refusedSamples,
+  sampleToKeep,
+  type SampleToKeep,
   releaseFailedClone,
+  forgetReaderPrint,
 } from './voice-consent-gate.js';
 
 const log = createLogger({ module: 'CustomAgentVoiceRoutes' });
@@ -46,6 +48,18 @@ function refusedVoiceClone(res: ServerResponse, route: 'upload' | 'clone'): bool
   return true;
 }
 
+/** The sample as stored: a checked sample is the WAV that was checked, never the upload itself. */
+function fileToStore(
+  kept: SampleToKeep,
+  body: VoiceUploadBody
+): { audio: Buffer<ArrayBuffer>; mimeType: string; filename: string } {
+  const at = Date.now();
+  if (kept.checked)
+    return { audio: kept.audio, mimeType: 'audio/wav', filename: `voice-sample-${at}.wav` };
+  const mimeType = body.mimeType || 'audio/webm';
+  return { audio: kept.audio, mimeType, filename: body.filename || `voice-sample-${at}.webm` };
+}
+
 /**
  * POST /api/custom-agents/:agentId/voice/upload - Upload voice sample
  */
@@ -61,7 +75,8 @@ export async function handleVoiceUpload(
     maxBytes: base64JsonBodyBytes(MAX_FILE_SIZE_BYTES),
   });
 
-  if (!body.audio) {
+  // A string, so decoding it below can't throw on a number or object
+  if (typeof body.audio !== 'string' || !body.audio) {
     sendJson(res, 400, { error: 'Audio data is required' });
     return true;
   }
@@ -72,13 +87,12 @@ export async function handleVoiceUpload(
     return true;
   }
   const gate = openConsentGate(res, body.consentId);
-  if (!gate || (await refusedSamples(res, gate, userId, agentId))) return true;
+  const kept =
+    gate && (await sampleToKeep(res, gate, userId, agentId, Buffer.from(body.audio, 'base64')));
+  if (!gate || !kept) return true;
 
   try {
-    // Decode base64 audio
-    const audioBuffer = Buffer.from(body.audio, 'base64');
-    const mimeType = body.mimeType || 'audio/webm';
-    const filename = body.filename || `voice-sample-${Date.now()}.webm`;
+    const { audio: audioBuffer, mimeType, filename } = fileToStore(kept, body);
 
     // Process the upload for quality analysis
     const uploadResult = await processVoiceUpload(
@@ -167,6 +181,7 @@ export async function handleVoiceClone(
     sendJson(res, 500, { error: 'Failed to create voice clone' });
     return true;
   }
+  await forgetReaderPrint(gate, userId);
 
   try {
     // Build voice object with real Cartesia voice ID

@@ -8,6 +8,7 @@
  * @module services/custom-agent/domain/voice-consent-record
  */
 
+import { samplesRefusal, type SpeakerPrint, type SpeakerRefusal } from './consent-speaker.js';
 import type { ConsentStatement } from './voice-consent.js';
 
 export interface VoiceConsentRecord {
@@ -24,6 +25,8 @@ export interface VoiceConsentRecord {
   verifiedAt?: number;
   /** What was heard on the passing reading: the statement, kept as the record of consent. */
   transcript?: string;
+  /** The reader's speaker print, kept when TWIN_CONSENT_SPEAKER_MATCH is on (consent-speaker.ts). */
+  speakerPrint?: SpeakerPrint | null;
   /** The voice samples recorded under this consent (the latest upload). */
   uploadId?: string;
   /** When a voice was cloned from it: one consent makes one clone. */
@@ -76,4 +79,20 @@ export function cloneRefusal(
   if (now - record.verifiedAt > CONSENT_SESSION_MS) return 'consent_stale';
   if (uploadId !== undefined && record.uploadId !== uploadId) return 'wrong_sample';
   return null;
+}
+
+/**
+ * Why samples may not be recorded under `record` now: the consent rules (cloneRefusal),
+ * then, when `samples` is given (the speaker check is on), whether every voiced window of
+ * the samples matches the reader. `samples` null means no print could be made, which refuses.
+ */
+export function sampleRefusal(
+  record: VoiceConsentRecord | null,
+  agentId: string,
+  now: number,
+  samples?: readonly SpeakerPrint[] | null
+): CloneRefusal | SpeakerRefusal | null {
+  const consent = cloneRefusal(record, agentId, now);
+  if (consent || samples === undefined) return consent;
+  return samplesRefusal(record?.speakerPrint, samples);
 }

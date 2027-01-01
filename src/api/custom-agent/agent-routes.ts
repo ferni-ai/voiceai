@@ -16,6 +16,7 @@ import {
 import type { CreateCustomAgentRequest } from '../../types/custom-agent-api.js';
 import { eraseCustomAgent } from '../../services/custom-agent/index.js';
 import { sendJson } from './helpers.js';
+import { eraseAgentConsents } from './voice-consent-gate.js';
 import { withoutJournalEcho, withStoreJournal } from './journal-view.js';
 import { activationErrors, readAgentUpdate } from './agent-update-policy.js';
 
@@ -128,6 +129,8 @@ export async function handleDeleteAgent(
   agentId: string
 ): Promise<boolean> {
   const { found } = await eraseCustomAgent(userId, agentId);
+  // Also when the agent is already gone, so consents an older delete left behind go too
+  await eraseAgentConsents(userId, agentId);
 
   if (!found) {
     sendJson(res, 404, { error: 'Agent not found' });

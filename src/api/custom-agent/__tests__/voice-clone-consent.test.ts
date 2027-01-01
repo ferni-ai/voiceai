@@ -59,6 +59,9 @@ vi.mock('../../../services/stores/voice-consent-store.js', async () => {
       releaseClone: async (_uid: string, id: string) => {
         consents.set(id, { ...consents.get(id), usedAt: null });
       },
+      forgetReaderPrint: async (_uid: string, id: string) => {
+        consents.set(id, { ...consents.get(id), speakerPrint: null });
+      },
     }),
   };
 });
@@ -100,6 +103,8 @@ const SAMPLE = Buffer.alloc(300_000, 7).toString('base64');
 
 const cartesiaCalls = (): unknown[][] =>
   fetchSpy.mock.calls.filter(([url]) => String(url).startsWith('https://api.cartesia.ai'));
+
+const READER_PRINT = { vector: [1, 0, 0], method: 'neural' };
 
 const STATEMENT = {
   text: 'My name is Dana Example.',
@@ -189,6 +194,8 @@ describe('voice cloning with TWIN_VOICE_CONSENT on', () => {
     const cloned = await clone({ consentId: 'consent-1', uploadId: uploaded.body.uploadId });
     expect(cloned.status).toBe(200);
     expect(cartesiaCalls()).toHaveLength(1);
+    // The reader's speaker print is kept no longer than the clone needs it
+    expect(consents.get('consent-1')?.speakerPrint).toBeNull();
 
     expect(await clone({ consentId: 'consent-1', uploadId: uploaded.body.uploadId })).toEqual({
       status: 403,
@@ -198,13 +205,15 @@ describe('voice cloning with TWIN_VOICE_CONSENT on', () => {
   });
 
   it('gives the consent back when Cartesia fails, so the same samples can be tried again', async () => {
-    passedConsent();
+    passedConsent({ speakerPrint: READER_PRINT });
     const uploaded = await upload({ consentId: 'consent-1' });
     vi.stubEnv('NODE_ENV', 'production'); // outside production a failed call is simulated
     fetchSpy.mockResolvedValueOnce(new Response('{"error":"busy"}', { status: 503 }));
     const failed = await clone({ consentId: 'consent-1', uploadId: uploaded.body.uploadId });
     expect(failed.status).toBe(500);
     expect(cartesiaCalls()).toHaveLength(1);
+    // No clone yet, so the print stays for new samples under the same consent
+    expect(consents.get('consent-1')?.speakerPrint).toEqual(READER_PRINT);
 
     const retried = await clone({ consentId: 'consent-1', uploadId: uploaded.body.uploadId });
     expect(retried.status).toBe(200);

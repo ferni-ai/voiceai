@@ -17,6 +17,7 @@ import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import {
   claimOutcome,
   cloneRefusal,
+  sampleRefusal,
   type VoiceConsentRecord,
 } from '../custom-agent/domain/voice-consent-record.js';
 import type { VoiceConsentStore } from '../custom-agent/ports/voice-consent-store.js';
@@ -71,13 +72,19 @@ export function firestoreVoiceConsentStore(db: Firestore): VoiceConsentStore {
       });
     },
 
-    async markVerified(uid, id, verifiedAt, transcript) {
-      await updateUnlessErased(db, uid, id, { status: 'verified', verifiedAt, transcript });
+    async markVerified(uid, id, verifiedAt, transcript, speakerPrint) {
+      await updateUnlessErased(db, uid, id, {
+        status: 'verified',
+        verifiedAt,
+        transcript,
+        speakerPrint,
+      });
     },
 
-    async sampleRefusal(uid, id, agentId, now) {
+    async sampleRefusal(uid, id, agentId, now, samplePrints) {
       const snap = await consents(db, uid).doc(id).get();
-      return cloneRefusal(snap.exists ? (snap.data() as VoiceConsentRecord) : null, agentId, now);
+      const record = snap.exists ? (snap.data() as VoiceConsentRecord) : null;
+      return sampleRefusal(record, agentId, now, samplePrints);
     },
 
     async attachUpload(uid, id, uploadId) {
@@ -102,6 +109,22 @@ export function firestoreVoiceConsentStore(db: Firestore): VoiceConsentStore {
         await refuseErased(db, tx, uid);
         if ((await tx.get(ref)).exists) tx.update(ref, cleanForFirestore({ usedAt: null }));
       });
+    },
+
+    async forgetReaderPrint(uid, id) {
+      await updateUnlessErased(db, uid, id, { speakerPrint: null });
+    },
+
+    async eraseForAgent(uid, agentId) {
+      const snap = await consents(db, uid).where('agentId', '==', agentId).get();
+      // A consent with a purpose (a voiceprint) is the person's own, not the agent's: it stays
+      const docs = snap.docs.filter(
+        (doc) => !(doc.data() as VoiceConsentRecord).statement?.purpose
+      );
+      const batch = db.batch();
+      docs.forEach((doc) => batch.delete(doc.ref));
+      if (docs.length) await batch.commit();
+      return docs.length;
     },
   };
 }
