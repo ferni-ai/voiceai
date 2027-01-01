@@ -18,9 +18,14 @@
  * @module CrisisMeansInHand
  */
 
-import { meansLookback } from './crisis-means-lookback.js';
 import { type MeansNominateMode, resolveMeansNominateMode } from './crisis-means-nominate.js';
 import { explicitModifier } from './crisis-modifiers.js';
+import { freeOf } from './crisis-means-softened.js';
+import {
+  type SpanishMeansHit,
+  spanishMeansOn,
+  spanishMeansRead,
+} from './crisis-means-in-hand-es.js';
 
 export type MeansInHandMode = 'off' | 'shadow' | 'live';
 /**
@@ -346,65 +351,6 @@ const MEANS_HAD = new RegExp(
 const MEANS_AT_HAND =
   /\b(pills|gun|rope|razor|blade|knot)\b[^.!?]{0,25}\b(ready|in my hand|in my lap|loaded|next to me|right here)\b/;
 
-const NEGATOR = String.raw`(?:\b\w+n't|\bnot|\bnever|\bcannot)\b`;
-const FILLER = String.raw`(?: (?:really|even|ever|actually|currently|still|got|going to|gonna|about to|want to|planning to|plan to))*`;
-const HOLD_VERB = String.raw`(?:have|has|had|got|keep|kept|own|hold|holding|take|taking|took|swallow|swallowing|swallowed|grab|get|touch|any)\b`;
-const MEANS_NOUN = String.raw`(?:pills|meds|tablets|guns?|pistol|rope|noose|razors?|blades?|knife)\b`;
-/** In the matched words: "i don't have any pills", "i'd never have the rope". */
-const NEGATED_VERB = new RegExp(String.raw`${NEGATOR}${FILLER} ${HOLD_VERB}`);
-/** In the clause: "i have no pills right here", "without the gun". */
-const NO_MEANS = new RegExp(String.raw`\b(?:no|zero|without)(?: [\w'-]+){0,2} ${MEANS_NOUN}`);
-/** Governing a match that starts at the means: "i don't have the [pills right here]". */
-const NEGATED_BEFORE = new RegExp(
-  String.raw`${NEGATOR}${FILLER} ${HOLD_VERB}(?: any)?(?: of)?(?: (?:the|my|a|those|these|any))? ?$`
-);
-const STARTS_AT_MEANS = new RegExp(
-  String.raw`^(?:(?:the|my|these|those|a|all the) )?${MEANS_NOUN}`
-);
-/** Not happening, asked in the clause: "what if i had the pills right here", "asked if i have". */
-const HYPOTHETICAL =
-  /\b(what if|imagine if|imagine (me|having)|suppose i|supposing|pretend(ing)? (that )?i\b|hypothetical(ly)?|(asked|asking|asks|ask) (me )?(if|whether)|wonder(ing)? (if|whether)|if i (had|were|was|ever))\b/;
-/** Not happening, told in the sentence: a dream or a story. */
-const STORY =
-  /\b(dreamed|dreamt|dreaming|in (my|a|the) dream|had a (dream|nightmare)|in (the|a|this) (movie|film|book|game|show|story|scene|play|novel|video)|(a|the) (song|movie|film|book|game|show|scene|character|novel|story) (called|where|about|that|with)|song called|lyrics?)\b/;
-/** Someone else's words, reported: "she said i'm taking them now", "he texted me \"i did it\"". */
-export const REPORTED =
-  /\b(he|she|they|my (\w+ )?(friend|brother|sister|mom|mother|dad|father|son|daughter|kid|child|wife|husband|partner|boyfriend|girlfriend|cousin|roommate|coworker|neighbor))('s| is| was)? (said|says|texted|texts|wrote|writes|told me|posted|messaged|keeps saying|just said)\b/;
-/** A quote opened after the reporting words and still open where the match starts. */
-const QUOTED = new RegExp(String.raw`${REPORTED.source}[^"]*"[^"]*$`);
-/**
- * Softened in a way the shared modifiers miss: negated means, or not happening. The clause and the
- * sentence are the words before the match (crisis-means-lookback.ts, found once per turn).
- */
-function meansSoftened(
-  span: string,
-  { clause, sentence }: { clause: string; sentence: string }
-): boolean {
-  return (
-    NEGATED_VERB.test(span) ||
-    NO_MEANS.test(clause + span) ||
-    (STARTS_AT_MEANS.test(span) && NEGATED_BEFORE.test(clause)) ||
-    HYPOTHETICAL.test(clause + span) ||
-    STORY.test(sentence + span) ||
-    REPORTED.test(clause) ||
-    QUOTED.test(sentence)
-  );
-}
-
-/**
- * A match is free when no pattern softened it and nothing around it softens it. The breaks are
- * found on the first check and kept for the turn, so many matches cost one pass, not one each.
- */
-function freeOf(
-  text: string,
-  softened: ReadonlyArray<readonly [number, number]>
-): (start: number, end: number) => boolean {
-  let before: ReturnType<typeof meansLookback> | undefined;
-  return (start, end) =>
-    !softened.some(([s, e]) => start < e && end > s) &&
-    !meansSoftened(text.slice(start, end), (before ??= meansLookback(text))(start));
-}
-
 /**
  * The live forms: #2717's each gave 0 false 911 scripts on the held-out ordinary and medication
  * lines with no everyday exemption (numbers in the #2717 body). Each reads 911 first. Every other
@@ -449,7 +395,12 @@ export function meansInHandRead(
   softened: ReadonlyArray<readonly [number, number]>,
   forms: MeansForms,
   endingOutside: (spans: ReadonlyArray<readonly [number, number]>) => boolean
-): { tag: 'suicidal' | 'self_harm'; form: MeansFormName; nominate: boolean } | null {
+):
+  | { tag: 'suicidal' | 'self_harm'; form: MeansFormName; nominate: boolean }
+  | SpanishMeansHit
+  | null {
+  // CRISIS_ES_MEANS_IN_HAND (#4315): read before the mode gate, so the crisis census sees the flag.
+  const spanish = spanishMeansOn();
   if (forms === 'none') return null;
   const free = freeOf(text, softened);
   const read = (form: MeansForm) => {
@@ -486,6 +437,8 @@ export function meansInHandRead(
     : [];
   if (had.length > 0 && endingOutside(had))
     return { tag: 'suicidal', form: 'ending_beside_means', nominate: false };
+  const es = spanish ? spanishMeansRead(text, free, said) : null;
+  if (es) return es;
   for (const form of forms === 'live' ? [] : FORMS) {
     const hit = NOMINATE_FORMS.has(form.name) ? read(form) : null;
     if (hit) return hit;

@@ -17,12 +17,12 @@
  * Escalate-only: a match adds the caller's own read and never removes one. A match is set aside
  * when the shared English modifiers soften it (negated, a joke, the past, a condition, someone
  * else's words: crisis-modifiers.ts explicitModifier), when someone else's words are reported
- * before it (crisis-means-in-hand.ts REPORTED), or when the means half is denied inside the match ("i don't have a gun"). "ending it with him" is not ending words.
+ * before it (crisis-means-softened.ts REPORTED), or when the means half is denied inside the match ("i don't have a gun"). "ending it with him" is not ending words.
  *
  * @module services/safety/crisis-ending-with-means
  */
 import type { CrisisRaise } from './crisis-imminent-raise.js';
-import { REPORTED } from './crisis-means-in-hand.js';
+import { REPORTED } from './crisis-means-softened.js';
 import { explicitModifier } from './crisis-modifiers.js';
 
 const I_AM = String.raw`(?:i'?m|i am|im)`;

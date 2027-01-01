@@ -140,9 +140,15 @@ export function toneOf(text: string): Tone {
   return null;
 }
 
-/** Roles the extractor uses as entity names: "Mom | surgery = next week". */
+/**
+ * Roles the extractor uses as entity names: "Mom | surgery = next week".
+ * Step roles are whole words too ("stepmom", "step-dad", "step mom"); "steps"
+ * and "stepping out" are not people.
+ */
+const STEP = 'mom|mum|mother|dad|father|parent|son|daughter|sister|brother';
 const ROLE = w(
-  'mom|mum|mother|dad|father|wife|husband|partner|spouse|sister|brother|son|daughter|grandma|grandpa|grandmother|grandfather|aunt|uncle|cousin|niece|nephew|girlfriend|boyfriend|fianc[eé]e?|friend|best friend|boss|coworker|colleague|roommate|neighbor'
+  `step-?(?:${STEP})|step (?:${STEP})|` +
+    'mom|mum|mother|dad|father|wife|husband|partner|spouse|sister|brother|son|daughter|grandma|grandpa|grandmother|grandfather|aunt|uncle|cousin|niece|nephew|girlfriend|boyfriend|fianc[eé]e?|friend|best friend|boss|coworker|colleague|roommate|neighbor'
 );
 const SELF = /^(?:speaker|user|me)$/i;
 const ALIAS_KEY = /^(?:nickname|alias|goes by|also known as|known as|called|short name)$/i;

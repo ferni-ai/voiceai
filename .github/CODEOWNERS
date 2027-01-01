@@ -81,6 +81,7 @@
 /src/agents/multi-agent/turn-intelligence.ts @sethdford
 /src/agents/personas/action-claim-guard.ts @sethdford
 /src/agents/personas/action-claims.ts @sethdford
+/src/agents/personas/calibrated-challenge.ts @sethdford
 /src/agents/personas/call-under-way.ts @sethdford
 /src/agents/personas/claim-keeps-help.ts @sethdford
 /src/agents/personas/emergency-claim.ts @sethdford
@@ -100,6 +101,7 @@
 /src/agents/personas/turn-holds.ts @sethdford
 /src/agents/personas/understanding-rules.ts @sethdford
 /src/agents/processors/injection-builders/safety-coaching-builders.ts @sethdford
+/src/agents/good-news-callback.ts @sethdford
 /src/agents/remembered-fact-store-register.ts @sethdford
 /src/agents/shared/call-farewell.ts @sethdford
 /src/agents/shared/call-wrap-up.ts @sethdford
@@ -314,6 +316,8 @@
 /src/tools/domains/telephony/owner-contact.ts @sethdford
 /src/tools/handoff/transfer-aliases.ts @sethdford
 /src/tools/registry/held-write.ts @sethdford
+/src/tools/registry/registered-create.ts @sethdford
+/src/tools/registry/safety-tool-throw.ts @sethdford
 /src/utils/phrase-match.ts @sethdford
 /src/utils/write-hold.ts @sethdford
 /src/agents/multi-agent/beyond-frontier-human-behaviors.ts @sethdford

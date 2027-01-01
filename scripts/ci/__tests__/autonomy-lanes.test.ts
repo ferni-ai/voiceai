@@ -182,7 +182,10 @@ describe('classify', () => {
   });
 
   it('every call path decided above is a tracked file, so none of them is a typo', () => {
-    const tracked = execFileSync('git', ['ls-files', '--', ...CALL_PATHS], { encoding: 'utf8' })
+    const tracked = execFileSync('git', ['ls-files', '--', ...CALL_PATHS], {
+      encoding: 'utf8',
+      maxBuffer: 1 << 28,
+    })
       .split('\n')
       .filter(Boolean);
     expect(tracked.sort()).toEqual([...CALL_PATHS].sort());
@@ -272,7 +275,10 @@ describe('classify', () => {
 
   it('every #5049 path decided above is a tracked file, so none of them is a typo', () => {
     const all = [...PERSON_MODEL_PATHS, ...SCHEDULER_PATHS];
-    const tracked = execFileSync('git', ['ls-files', '--', ...all], { encoding: 'utf8' })
+    const tracked = execFileSync('git', ['ls-files', '--', ...all], {
+      encoding: 'utf8',
+      maxBuffer: 1 << 28,
+    })
       .split('\n')
       .filter(Boolean);
     expect(tracked.sort()).toEqual([...all].sort());

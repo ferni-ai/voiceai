@@ -52,6 +52,27 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
+describe('earlier messages for a text', () => {
+  const earlier = [
+    { from: 'person', text: 'got the offer from the Denver office' },
+    { from: 'agent', text: 'How do the tomatoes look?' },
+  ] as const;
+
+  it('leaves out one about a topic they asked Ferni to forget', async () => {
+    const { firestoreForgetStore } = await import('../../../../memory/recall/forget.js');
+    const { resetForgetTopicsSource } =
+      await import('../../../../memory/recall/forget-topics-source.js');
+    const topics = vi.spyOn(firestoreForgetStore, 'topics').mockResolvedValue(['Denver job']);
+    resetForgetTopicsSource();
+    vi.stubEnv('FORGET_EVERY_READER', 'on');
+    expect(await defaultSmsReplyReads.remembered('uid-sam', earlier)).toEqual([earlier[1]]);
+    vi.stubEnv('FORGET_EVERY_READER', 'off');
+    expect(await defaultSmsReplyReads.remembered('uid-sam', earlier)).toEqual([...earlier]);
+    topics.mockRestore();
+    resetForgetTopicsSource();
+  });
+});
+
 describe('recall for a text', () => {
   it('a health fact never reaches the note; the dog does', async () => {
     facts.push(fact('health_condition', 'asthma flares'), fact('pet', 'Biscuit the dog'));
