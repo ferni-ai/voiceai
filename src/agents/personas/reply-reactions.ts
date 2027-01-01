@@ -56,7 +56,7 @@ export function agrees(reply: string): boolean {
   return AGREES.test(reply);
 }
 
-interface ReactionTally {
+export interface ReactionTally {
   /** Replies the caller answered. */
   scored: number;
   landed: number;
@@ -66,7 +66,7 @@ interface ReactionTally {
 }
 
 /** Each reply against the caller turn after it. */
-function tallyReactions(moveLog: Pick<MoveLog, 'entries'>): ReactionTally {
+export function tallyReactions(moveLog: Pick<MoveLog, 'entries'>): ReactionTally {
   const t: ReactionTally = { scored: 0, landed: 0, missed: 0, agreedOnly: 0 };
   const { entries } = moveLog;
   for (let i = 0; i + 1 < entries.length; i++) {
