@@ -15,7 +15,10 @@ import { createHash } from 'crypto';
 import type { IncomingMessage, ServerResponse } from 'http';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import {
+  buildMonthPatterns,
   buildPersonModel,
+  keepMonthPatterns,
+  monthPatternsDue,
   PERSON_MODEL_VERSION,
   renderPersonModel,
   type PersonModel,
@@ -69,6 +72,8 @@ export interface PersonModelJobDeps {
   read: (uid: string) => Promise<StoredPersonModel | null>;
   load: (uid: string) => Promise<PersonModelInputs | null>;
   save: (uid: string, model: PersonModel, inputHash: string) => Promise<Saved>;
+  /** PERSON_MODEL_MONTH_PATTERNS: up to 180 days of summaries, read at most weekly. */
+  loadMonths?: (uid: string) => Promise<Array<Record<string, unknown>>>;
   /** MINOR_CARE: a test's hold reader; unset, the one the route loads (fails closed). */
   held?: BackgroundHoldReader;
 }
@@ -104,15 +109,33 @@ function personModelInputHash(inputs: PersonModelInputs, now: Date): string {
 
 const short = (uid: string): string => uid.slice(0, 8);
 
+/** The weekly section: carried over while under a week old, else rebuilt from the long read. */
+async function withMonthPatterns(
+  deps: PersonModelJobDeps,
+  model: PersonModel,
+  prior: StoredPersonModel | null,
+  inputs: PersonModelInputs & { forgotten: string[] },
+  now: Date
+): Promise<void> {
+  const carried = prior?.monthPatterns;
+  if (carried && !monthPatternsDue(carried.prov, now)) {
+    model.monthPatterns = keepMonthPatterns(carried, inputs.forgotten);
+    return;
+  }
+  if (!deps.loadMonths) return;
+  const { timezone, forgotten } = inputs;
+  model.monthPatterns = buildMonthPatterns(await deps.loadMonths(inputs.userId), { timezone, forgotten, now }); // prettier-ignore
+}
+
 /** One person: build, render, compare, and (unless dry) store. */
 async function buildOne(
   deps: PersonModelJobDeps,
   uid: string,
   stored: StoredPersonModel | null,
-  now: Date,
-  dryRun: boolean,
+  run: { now: Date; dryRun: boolean; env: Env },
   late: () => boolean
 ): Promise<Omit<UserOutcome, 'user'>> {
+  const { now, dryRun } = run;
   const skip = (reason: SkipReason) => ({ outcome: 'skipped' as const, reason });
   if (!isMemberIdentity(uid)) return skip('not-member');
   if (await backgroundHeld(uid, deps.held)) return skip('minor-care');
@@ -125,6 +148,8 @@ async function buildOne(
   const inputHash = personModelInputHash(inputs, now);
   if (stored?.inputHash === inputHash) return skip('unchanged');
   const model = buildPersonModel(inputs, now);
+  if (flagOn('PERSON_MODEL_MONTH_PATTERNS', run.env))
+    await withMonthPatterns(deps, model, stored, { ...inputs, forgotten: inputs.forgotten }, now);
   model.rendered = renderPersonModel(model, { now, forgottenTopics: inputs.forgotten });
   const { people, unfinished, rendered } = model;
   const counts = { chars: rendered.length, people: people.value.length, openItems: unfinished.value.openLoops.length }; // prettier-ignore
@@ -162,7 +187,7 @@ export async function runPersonModelJob(
     else {
       started++;
       let late = false; // the run gave up on this person: their build must not write after
-      const work = buildOne(deps, uid, prior, now, dryRun, () => late);
+      const work = buildOne(deps, uid, prior, { now, dryRun, env }, () => late);
       try {
         // eslint-disable-next-line no-await-in-loop -- one person at a time keeps Firestore load flat
         out = await withTimeout(work, opts.perUserTimeoutMs ?? PER_USER_TIMEOUT_MS);
@@ -197,6 +222,7 @@ async function defaultDeps(): Promise<PersonModelJobDeps> {
     read: (uid) => store.readPersonModel(db, uid),
     load: (uid) => store.loadPersonModelInputs(db, uid),
     save: (uid, model, hash) => store.savePersonModel(db, uid, model, hash),
+    loadMonths: (uid) => store.loadMonthSummaries(db, uid),
   };
 }
 

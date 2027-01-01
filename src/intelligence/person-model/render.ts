@@ -20,6 +20,7 @@ import { isForgotten, isSensitiveThread } from '../../memory/index.js';
 import { daysBetween } from '../world-model/dates/timex.js';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { oneLine } from './line-guard.js';
+import { monthPatternLines } from './month-patterns.js';
 import { leansOnFerni, RELIANCE_LINE } from './reliance.js';
 import { freshness, type Person, type PersonModel, type Provenance } from './types.js';
 import { DAY, hasContactData, local, ms } from './util.js';
@@ -32,6 +33,8 @@ const USE_RULE = [
   "Use this awareness naturally. Don't announce what you know - just BE a friend who remembers.",
   "Reference past context when relevant, but don't force it. Let the conversation flow.",
 ].join('\n');
+
+const OVER_MONTHS = 'Over the months (bring one up only if it fits, never as a count):';
 
 const INTRO = 'Private notes about this caller, for you only. Never read them out or quote them.';
 
@@ -203,6 +206,7 @@ export function renderPersonModel(model: PersonModel, opts: RenderOptions): stri
     { heading: 'People in their life:', lines: people(c) },
     { heading: 'What you promised them:', lines: promised(c) },
     { heading: 'Tone:', lines: tone(c) },
+    { heading: OVER_MONTHS, lines: monthPatternLines(model.monthPatterns, now, c.fit) },
   ];
   // A section with no lines left after every filter is not rendered.
   const sections = blocks
