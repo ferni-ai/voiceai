@@ -178,6 +178,16 @@ function tooManyDigits(text: string): boolean {
   return other > 0 && !oneAmount && other + shapeDigits >= 4;
 }
 
+/**
+ * Whether the text names a number or money past a clock time or a date: any digit outside
+ * "5pm", "14:30" or "March 3", number words worth two digits or more ("fifty", "five
+ * hundred"), or a currency sign or word. Read by ordinary-commitment.ts.
+ */
+export function namesNumberOrMoney(text: string): boolean {
+  const masked = canon(text).replace(CLOCK, '§').replace(DAY_OF_MONTH, '§');
+  return /\p{N}/u.test(masked) || spokenDigits(masked) >= 2 || CURRENCY.test(masked);
+}
+
 /** Whole-word, in any script. */
 const words = (list: string): RegExp =>
   new RegExp(`(?<![\\p{L}\\p{N}])(?:${list})(?![\\p{L}\\p{N}])`, 'iu');

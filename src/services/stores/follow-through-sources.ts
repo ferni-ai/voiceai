@@ -29,7 +29,13 @@
 import type { Firestore } from '@google-cloud/firestore';
 import type { FollowUpSources, SourceItem } from '../follow-through/index.js';
 import { firestoreCommitmentStore, toOpenCommitment } from '../superhuman/commitment-follow-up.js';
-import { judgedRowText, singleWriterFor } from '../superhuman/commitment-single-writer.js';
+import {
+  JUDGED_SOURCE,
+  judgedRowText,
+  singleWriterFor,
+} from '../superhuman/commitment-single-writer.js';
+import { plainlyOrdinary } from '../superhuman/ordinary-commitment.js';
+import { flagOn, type Env } from '../../config/env-flag.js';
 import { hasSecret } from '../superhuman/commitment-span-guard.js';
 import { readCallSummaries } from '../../memory/storage/call-summaries.js';
 import { forgottenTopicsOrNull } from '../../memory/recall/forget.js';
@@ -87,7 +93,8 @@ async function openCommitments(
     // A judged row's resolved statement may not name the person: check its person too.
     if (!c || isForgotten(judgedOnly ? judgedRowText(d.data) : c.statement, forgotten)) return [];
     // A money or credential item is raised only on a call, never in a follow-through text.
-    if (c.sensitive) return [];
+    // With JUDGED_ORDINARY_FOLLOW_UPS, a judged one stamped plainly ordinary joins the record.
+    if (c.sensitive && !ordinaryJudgedRow(d.data)) return [];
     return [
       {
         kind: 'commitment' as const,
@@ -98,6 +105,19 @@ async function openCommitments(
       },
     ];
   });
+}
+
+/**
+ * A judged row the writer stamped plainly ordinary, checked again here against the same fixed
+ * rule (ordinary-commitment.ts), with JUDGED_ORDINARY_FOLLOW_UPS on. Seth, 2026-12-29: ordinary
+ * promises from calls may show in the app and get a text; money and credentials never.
+ */
+function ordinaryJudgedRow(data: Record<string, unknown>, env: Env = process.env): boolean {
+  if (!flagOn('JUDGED_ORDINARY_FOLLOW_UPS', env)) return false;
+  if (data.source !== JUDGED_SOURCE || data.ordinary !== true) return false;
+  // Writer's stamp AND a re-check of every field that could be shown (statement, summary, quote,
+  // person, why): this can only refuse a row the writer stamped, never stamp one it refused.
+  return plainlyOrdinary(true, [judgedRowText(data)]);
 }
 
 /**
