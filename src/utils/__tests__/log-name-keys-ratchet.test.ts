@@ -29,13 +29,6 @@ const PENDING_4590: Calls = {
   'src/api/scheduled-jobs/brand-jobs.ts': ['userName: story.userName'],
   'src/api/user-routes.ts': ['name: body.userName'],
   'src/services/identity/contacts/contacts-management.ts': ['name: contact.displayName'],
-  'src/services/identity/sponsored-identity.ts': [
-    'displayName: identity.displayName',
-    'displayName: identity.displayName',
-    'displayName: identity.displayName',
-    'displayName: identity.displayName',
-    'displayName: identity.displayName',
-  ],
   'src/services/identity/user-identification.ts': [
     'displayName: identity.displayName',
     'userName: authContext.userName',
@@ -61,11 +54,6 @@ const PENDING_4590: Calls = {
  * contact's name may log it as the contact's identity. Pending #4596.
  */
 const PENDING_THIRD_PARTY: Calls = {
-  'src/agents/shared/tool-executors/communication-executor.ts': [
-    'contactName: contactName',
-    'contactName: contactName',
-    'contactName: contactName',
-  ],
   'src/services/outreach/relationship-adapter.ts': ['nickname: nickname'],
   'src/services/predictive-insights/relationship-health.ts': ['personName: personName'],
   'src/services/predictive-insights/social-connection.ts': ['personName: personName'],
@@ -77,12 +65,6 @@ const PENDING_THIRD_PARTY: Calls = {
   ],
   'src/tools/domains/communication/superhuman-tools/apology-effectiveness.ts': [
     'contactName: record.contactName',
-    'contactName: contactName',
-  ],
-  'src/tools/domains/communication/superhuman-tools/communication-archaeology.ts': [
-    'contactName: contactName',
-    'contactName: contactName',
-    'contactName: contactName',
     'contactName: contactName',
   ],
   'src/tools/domains/communication/superhuman-tools/communication-debt.ts': [
