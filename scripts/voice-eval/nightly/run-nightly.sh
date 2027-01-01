@@ -355,6 +355,27 @@ do_parity() {
   done
 }
 
+# Judge vs blind human scores, per dimension (judge-calibration.mjs): numbers only, appended to
+# REPORT.md and COMMENT.md. The labels hold what people said about real calls, so they live with
+# the evidence. Without them the report says every judge dimension is uncalibrated. Changes no exit.
+do_calibration() {
+  local labels=${NIGHTLY_JUDGE_LABELS:-$HOME/Documents/voiceai-evidence/judge-labels/labels.json}
+  local judge m
+  judge=$(node -e 'try{console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).judge??"")}catch{console.log("")}' -- "$OUT/scorecard.json")
+  if [ -f "$labels" ]; then
+    node "$HERE/judge-calibration.mjs" --labels "$labels" --nights "${NIGHTLY_JUDGE_NIGHTS:-$(dirname "$OUT")}" \
+      ${judge:+--judge "$judge"} --out "$OUT" >> "$OUT/calibration.log" 2>&1 || { log "judge calibration failed (see calibration.log)"; return 0; }
+  else
+    printf '## Judge calibration\n\nNo human labels on this machine (NIGHTLY_JUDGE_LABELS): every judge dimension is uncalibrated.\n' \
+      > "$OUT/JUDGE-CALIBRATION.md"
+  fi
+  for m in REPORT.md COMMENT.md; do
+    [ -f "$OUT/$m" ] && printf '\n<details><summary>Judge calibration</summary>\n\n%s\n\n</details>\n' \
+      "$(cat "$OUT/JUDGE-CALIBRATION.md")" >> "$OUT/$m"
+  done
+  return 0
+}
+
 finish() {
   trap '' INT TERM
   # shellcheck disable=SC2086 # pid list
@@ -411,3 +432,4 @@ step canaries "gate-canaries.mjs: every release gate FAILs its planted night (el
 done
 arm_on && { step arm "arm-report.mjs $OUT/arm/off vs on ($ARM_FLAGS) -> REPORT.md, COMMENT.md" do_arm_report \
   || log "arm report failed (see arm/report.log)"; }
+step calibration "judge-calibration.mjs: judge vs blind human scores per dimension -> REPORT.md, COMMENT.md" do_calibration
