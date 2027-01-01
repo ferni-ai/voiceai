@@ -3,7 +3,7 @@
  * only the clip player's format, the shipped clips all load, and the picker
  * plays every clip before repeating and never one twice in a row.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -122,6 +122,26 @@ describe('loadPresenceClips', () => {
     writeFileSync(join(dir, 'b.wav'), wav({ rate: 48_000 }));
     writeFileSync(join(dir, 'notes.txt'), 'not audio');
     expect(loadPresenceClips([dir])).toHaveLength(1);
+  });
+
+  it('reads private-sounds/ first, then the repo copy, then the image copy', () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'private-sounds-'));
+    try {
+      const dirs = presenceClipDirs('whistles', cwd);
+      expect(dirs).toEqual([
+        join(cwd, 'private-sounds', 'whistles'),
+        join(cwd, 'src', 'agents/integrations/assets', 'whistles'),
+        join(cwd, 'dist', 'agents/integrations/assets', 'whistles'),
+      ]);
+      mkdirSync(dirs[0] as string, { recursive: true });
+      mkdirSync(dirs[1] as string, { recursive: true });
+      writeFileSync(join(dirs[0] as string, 'private.wav'), wav({ samples: 8 }));
+      writeFileSync(join(dirs[1] as string, 'repo.wav'), wav({ samples: 4 }));
+      const clips = loadPresenceClips(dirs);
+      expect(clips.map((c) => c.byteLength)).toEqual([16]);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
   });
 
   it('falls through to the next folder, and to nothing', () => {

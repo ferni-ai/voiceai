@@ -223,6 +223,8 @@ memory-[0-9]*.json
 
 # Commit the deploy-agent chain writes for the agent image (src/config/build-sha.ts)
 .build-sha
+# Licensed sound clips kept out of the public repo (scripts/fetch-private-sounds.sh)
+/private-sounds/
 
 # Build and session output found committed (untracked 2026-10-18 repo retro).
 # Each is generated on demand and nothing reads it from git.

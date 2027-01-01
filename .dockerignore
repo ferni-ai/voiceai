@@ -199,3 +199,7 @@ apps/archive/
 # Written by the deploy-agent chain; .gitignore excludes it and lk agent deploy
 # applies .gitignore to its upload, so re-include it here (later patterns win).
 !.build-sha
+# lk applies .gitignore to its upload: re-include the fetched private clips
+!private-sounds
+!private-sounds/**
+private-sounds/originals
