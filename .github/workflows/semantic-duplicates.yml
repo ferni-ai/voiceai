@@ -6,6 +6,10 @@ name: Possible duplicates
 
 on:
   pull_request:
+    # Once per PR, not once per push: the check is advisory, a cold run takes 13-30 minutes, and
+    # running it on every push held runners the merge queue needed. A later push keeps the first
+    # comment; close and reopen the PR to refresh it.
+    types: [opened, reopened]
     paths: ['src/**', 'apps/**', 'scripts/**']
   schedule:
     # Daily at 06:53 UTC (staggered off ci.yml's 06:41 slot)
