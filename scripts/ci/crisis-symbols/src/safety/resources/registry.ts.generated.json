@@ -1,0 +1,23 @@
+{
+  "exported": [
+    "ResourceSelection",
+    "ResourceSelectionInput",
+    "assertResourcesFresh",
+    "resolveResourceRegion",
+    "selectResourcesFor"
+  ],
+  "screened": [
+    "ResourceSelection",
+    "ResourceSelectionInput",
+    "assertResourcesFresh",
+    "resolveResourceRegion",
+    "selectResourcesFor"
+  ],
+  "previouslyScreened": [
+    "ResourceSelection",
+    "ResourceSelectionInput",
+    "assertResourcesFresh",
+    "resolveResourceRegion",
+    "selectResourcesFor"
+  ]
+}

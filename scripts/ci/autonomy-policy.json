@@ -3,6 +3,7 @@
   "lanes": {
     "crisis": {
       "paths": [
+        "src/safety/**",
         "src/services/safety/**",
         "src/agents/safety/**",
         "src/tools/domains/crisis/**",

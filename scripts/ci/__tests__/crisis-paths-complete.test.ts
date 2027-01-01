@@ -44,6 +44,7 @@ const TEST = /(?:^|\/)__tests__\/|\.(?:test|spec)\.[cm]?[jt]sx?$/;
  * turn-crisis and the SMS crisis screen.
  */
 const CRISIS_MODULE_PATHS = [
+  'src/safety/**',
   'src/services/safety/**',
   'src/agents/safety/**',
   'src/utils/minor-care.ts',
