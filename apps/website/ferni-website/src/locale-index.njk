@@ -9,35 +9,112 @@ eleventyExcludeFromCollections: true
 {% set locale = localeData.code %}
 {% set dir = localeData.direction %}
 {% set t = translations[locale] or translations.en %}
-
+{% set pageTitle = (t.hero.headline + ' ' + t.hero.headlineAccent + ' | Ferni') %}
 <!DOCTYPE html>
 <html lang="{{ locale }}" dir="{{ dir }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{ t.hero.headline }} {{ t.hero.headlineAccent }} | Ferni</title>
-  <link rel="stylesheet" href="/css/styles.css">
+  <title>{{ pageTitle }}</title>
+  <meta name="description" content="{{ t.hero.subhead }} {{ t.hero.subheadLine2 }}">
+  <link rel="canonical" href="https://ferni.ai/{{ locale }}/">
+  {% for localeItem in locales %}
+  {% if localeItem.default %}
+  <link rel="alternate" hreflang="{{ localeItem.code }}" href="https://ferni.ai/">
+  <link rel="alternate" hreflang="x-default" href="https://ferni.ai/">
+  {% else %}
+  <link rel="alternate" hreflang="{{ localeItem.code }}" href="https://ferni.ai/{{ localeItem.code }}/">
+  {% endif %}
+  {% endfor %}
+  <meta property="og:title" content="{{ pageTitle }}">
+  <meta property="og:description" content="{{ t.hero.subhead }} {{ t.hero.subheadLine2 }}">
+  <meta property="og:image" content="https://ferni.ai/images/og-image.jpg">
+  <meta property="og:url" content="https://ferni.ai/{{ locale }}/">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#fafaf9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#14110e" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/images/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/svg+xml" href="/images/favicon.svg">
+  {% include "partials/fonts.njk" %}
+  <link rel="stylesheet" href="/css/tokens.css?v=20261005">
+  <link rel="stylesheet" href="/css/_tokens.css?v=20261219">
+  <link rel="stylesheet" href="/css/components.css?v=20251224">
+  <link rel="stylesheet" href="/css/sections/sota-showcase.css?v=20261219">
+  <link rel="stylesheet" href="/css/dark-mode.css?v=20261005" media="(prefers-color-scheme: dark)">
   {% if dir == 'rtl' %}
   <link rel="stylesheet" href="/css/rtl.css">
   {% endif %}
 </head>
-<body>
-  <main>
-    <h1>{{ t.hero.headline }} <span>{{ t.hero.headlineAccent }}</span></h1>
-    <p>{{ t.hero.subhead }}</p>
-    <p>{{ t.hero.subheadLine2 }}</p>
+<body class="locale-shell">
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+  <header class="locale-nav">
+    <a href="/" class="locale-brand">Ferni</a>
+    <a href="{{ site.appUrl }}" class="btn btn--primary btn--sm">{{ t.hero.cta.talkNow or t.hero.cta.primary }}</a>
+  </header>
 
-    <div>
-      <a href="{{ site.appUrl }}">{{ t.hero.cta.primary }}</a>
-      <a href="tel:{{ site.phoneRaw }}">{{ t.hero.cta.secondary }}</a>
-    </div>
+  <main id="main-content" class="locale-main">
+    <section class="locale-hero">
+      <div class="locale-hero__orb" aria-hidden="true">
+        <svg viewBox="0 0 100 100" width="56" height="56">
+          <ellipse cx="36" cy="48" rx="8" ry="11" fill="#ffffff"/>
+          <ellipse cx="64" cy="48" rx="8" ry="11" fill="#ffffff"/>
+        </svg>
+      </div>
+      <h1 class="locale-hero__title">{{ t.hero.headline }} <span class="locale-hero__accent">{{ t.hero.headlineAccent }}</span></h1>
+      <p class="locale-hero__lead">{{ t.hero.subhead }} {{ t.hero.subheadLine2 }}</p>
+      <div class="locale-actions">
+        <a href="{{ site.appUrl }}" class="btn btn--primary btn--lg">{{ t.hero.cta.talkNow or t.hero.cta.primary }}</a>
+        <a href="tel:{{ site.phoneRaw }}" class="btn btn--secondary btn--lg">{{ t.hero.cta.secondary }}</a>
+      </div>
+      <p class="hero__note">Ferni is software, not a person. <a href="/what-ferni-is/">What Ferni is</a></p>
+    </section>
 
-    <h2>{{ t.superpowers.memory.title }}</h2>
-    <p>{{ t.superpowers.memory.tagline }}</p>
-    <p>{{ t.superpowers.memory.description }}</p>
+    <section aria-labelledby="locale-superpowers">
+      <h2 id="locale-superpowers">{{ t.superpowers.memory.title }}</h2>
+      <div class="locale-grid">
+        <article class="locale-card">
+          <h3>{{ t.superpowers.memory.title }}</h3>
+          <p>{{ t.superpowers.memory.description }}</p>
+        </article>
+        <article class="locale-card">
+          <h3>{{ t.superpowers.presence.title }}</h3>
+          <p>{{ t.superpowers.presence.description }}</p>
+        </article>
+        <article class="locale-card">
+          <h3>{{ t.superpowers.team.title }}</h3>
+          <p>{{ t.superpowers.team.description }}</p>
+        </article>
+        <article class="locale-card">
+          <h3>{{ t.superpowers.understanding.title }}</h3>
+          <p>{{ t.superpowers.understanding.description }}</p>
+        </article>
+      </div>
+    </section>
 
-    <h2>{{ t.team.sectionTitle }}</h2>
-    <p>{{ t.team.sectionSubtitle }}</p>
+    <section aria-labelledby="locale-team">
+      <h2 id="locale-team">{{ t.team.sectionTitle }}</h2>
+      <p class="locale-hero__lead">{{ t.team.sectionSubtitle }}</p>
+      <div class="locale-grid">
+        {% for member in site.team %}
+        {% set mt = t.team[member.id] %}
+        <article class="locale-card">
+          <h3>{{ member.name }} · {{ (mt and mt.role) or member.role }}</h3>
+          <p>{{ (mt and mt.bio) or member.bio }}</p>
+        </article>
+        {% endfor %}
+      </div>
+    </section>
   </main>
+
+  <footer class="locale-footer">
+    <span>&copy; {{ "" | year }} Ferni.</span>
+    <nav aria-label="Footer">
+      <a href="/what-ferni-is/">What Ferni is</a> ·
+      <a href="/privacy/">Privacy</a> ·
+      <a href="/terms/">Terms</a> ·
+      <a href="/">English</a>
+    </nav>
+  </footer>
 </body>
 </html>

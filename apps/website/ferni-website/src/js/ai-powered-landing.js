@@ -455,7 +455,7 @@
             <div class="memory-demo__date">IN 3 MONTHS</div>
             <div class="memory-demo__card memory-demo__card--ferni">
               <div class="memory-demo__speaker">
-                <div class="memory-demo__avatar"><svg class="ferni-eyes-svg" viewBox="0 0 100 100"><ellipse cx="36" cy="50" rx="10" ry="12" fill="white"/><circle cx="33" cy="45" r="2.5" fill="white" opacity="0.9"/><ellipse cx="64" cy="50" rx="10" ry="12" fill="white"/><circle cx="61" cy="45" r="2.5" fill="white" opacity="0.9"/></svg></div>
+                <div class="memory-demo__avatar"><svg class="ferni-eyes-svg" viewBox="0 0 100 100"><ellipse cx="36" cy="50" rx="10" ry="12" fill="white"/><ellipse cx="64" cy="50" rx="10" ry="12" fill="white"/></svg></div>
                 Ferni remembers
               </div>
               <ul class="memory-demo__insights">
@@ -518,7 +518,7 @@
       this.tooltip.className = 'ferni-hover-preview';
       this.tooltip.setAttribute('role', 'tooltip');
       this.tooltip.innerHTML = `
-        <div class="ferni-hover-preview__avatar"><svg class="ferni-eyes-svg" viewBox="0 0 100 100"><ellipse cx="36" cy="50" rx="10" ry="12" fill="white"/><circle cx="33" cy="45" r="2.5" fill="white" opacity="0.9"/><ellipse cx="64" cy="50" rx="10" ry="12" fill="white"/><circle cx="61" cy="45" r="2.5" fill="white" opacity="0.9"/></svg></div>
+        <div class="ferni-hover-preview__avatar"><svg class="ferni-eyes-svg" viewBox="0 0 100 100"><ellipse cx="36" cy="50" rx="10" ry="12" fill="white"/><ellipse cx="64" cy="50" rx="10" ry="12" fill="white"/></svg></div>
         <div class="ferni-hover-preview__content"></div>
       `;
       document.body.appendChild(this.tooltip);
@@ -712,7 +712,7 @@
       askBox.className = 'smart-faq';
       askBox.innerHTML = `
         <div class="smart-faq__header">
-          <div class="smart-faq__avatar"><svg class="ferni-eyes-svg" viewBox="0 0 100 100"><ellipse cx="36" cy="50" rx="10" ry="12" fill="white"/><circle cx="33" cy="45" r="2.5" fill="white" opacity="0.9"/><ellipse cx="64" cy="50" rx="10" ry="12" fill="white"/><circle cx="61" cy="45" r="2.5" fill="white" opacity="0.9"/></svg></div>
+          <div class="smart-faq__avatar"><svg class="ferni-eyes-svg" viewBox="0 0 100 100"><ellipse cx="36" cy="50" rx="10" ry="12" fill="white"/><ellipse cx="64" cy="50" rx="10" ry="12" fill="white"/></svg></div>
           <h3 class="smart-faq__title">Ask me anything</h3>
         </div>
         <div class="smart-faq__input-area">

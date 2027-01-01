@@ -1,0 +1,51 @@
+{# Loads /js/sota-showcase.js (hero eye gaze, team voice auditions, memory chips)
+   only once a visitor can use it: when the team or platforms section nears the
+   viewport, or on the first pointer, key or touch input (the hero's eyes follow
+   the pointer). A load that never scrolls or interacts skips the script.
+   A click on an audition, memory chip or restore button that lands before the
+   script has run also loads it, and is replayed once it has. #}
+<script>
+(function () {
+  var TARGETS = '[data-voice-audition], [data-memory-chip], [data-memory-restore]';
+  var INPUTS = ['pointermove', 'pointerdown', 'keydown', 'touchstart'];
+  var earlyClicks = [];
+  var requested = false;
+  var observer = null;
+
+  function holdEarlyClick(event) {
+    var target = event.target instanceof Element ? event.target.closest(TARGETS) : null;
+    if (!target) return;
+    earlyClicks.push(target);
+    load(); // a click with no pointer, key or touch input first (assistive tech) still loads it
+  }
+
+  function replayEarlyClicks() {
+    document.removeEventListener('click', holdEarlyClick, true);
+    earlyClicks.splice(0).forEach(function (el) { el.click(); });
+  }
+
+  function load() {
+    if (requested) return;
+    requested = true;
+    INPUTS.forEach(function (type) { document.removeEventListener(type, load, true); });
+    if (observer) observer.disconnect();
+    var script = document.createElement('script');
+    script.src = '/js/sota-showcase.js';
+    script.onload = function () {
+      // Before DOMContentLoaded the script defers its own setup to that event.
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', replayEarlyClicks);
+      else replayEarlyClicks();
+    };
+    script.onerror = function () { document.removeEventListener('click', holdEarlyClick, true); };
+    document.head.appendChild(script);
+  }
+
+  document.addEventListener('click', holdEarlyClick, true);
+  INPUTS.forEach(function (type) { document.addEventListener(type, load, { capture: true, passive: true }); });
+  if (!('IntersectionObserver' in window)) { load(); return; }
+  observer = new IntersectionObserver(function (entries) {
+    if (entries.some(function (entry) { return entry.isIntersecting; })) load();
+  }, { rootMargin: '200px 0px' });
+  document.querySelectorAll('#team, #platforms').forEach(function (section) { observer.observe(section); });
+})();
+</script>
