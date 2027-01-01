@@ -298,6 +298,8 @@ describe('updateMemory: only the one fact quoted exactly', () => {
     expect(reply).toMatch(/old one could not be cleared/i);
     expect(reply).not.toMatch(/no need to mention/i);
     expect(reply).toMatch(/tell them/i);
+    expect(reply).toMatch(/may still come up/i); // the old fact can still be recalled
+    expect(reply).toMatch(/offer to try again/i);
     expect(await recalled()).toContain('my sister Dana lives in Boston');
   });
 
