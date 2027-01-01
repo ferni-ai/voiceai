@@ -69,7 +69,7 @@ This is the working document for tracking the context-builders rationalization. 
 | `semantic-intelligence-integration` | ✅ Active | `superhuman/semantic-intelligence-integration.ts` | |
 | `generated-insights` | ✅ Active | `superhuman/generated-insights.ts` | |
 
-### PERSONA Category (23 ACTIVE)
+### PERSONA Category (22 ACTIVE)
 | Builder | Status | File Location | Notes |
 |---------|--------|---------------|-------|
 | `twin-profile-context` | ✅ Active | `twin-profile-context.ts` | |
@@ -88,7 +88,6 @@ This is the working document for tracking the context-builders rationalization. 
 | `alex-communication-insights` | ✅ Active | `personas/alex-communication-insights/index.ts` | |
 | `joel-dickson-insights` | ✅ Active | `personas/joel-dickson-insights/index.ts` | |
 | `better-than-human-direct` | ✅ Active | `better-than-human-direct.ts` | |
-| `conversational-superpowers` | ✅ Active | `conversational-superpowers.ts` | |
 | `conversation-forward` | ✅ Active | `session/conversation-forward.ts` | |
 | `alive-awareness` | ✅ Active | `awareness/alive-awareness.ts` | |
 | `inner-world-injector` | ✅ Active | `inner-world-injector.ts` | |
@@ -225,7 +224,7 @@ This is the working document for tracking the context-builders rationalization. 
 | EMOTIONAL | 3 | 1 | 4 |
 | VOICE | 6 | 0 | 6 |
 | MEMORY | 13 | 4 | 17 |
-| PERSONA | 23 | 0 | 23 |
+| PERSONA | 22 | 0 | 22 |
 | COACHING | 8 | 0 | 8 |
 | COGNITIVE | 10 | 0 | 10 |
 | ENGAGEMENT | 8 | 0 | 8 |
@@ -234,7 +233,7 @@ This is the working document for tracking the context-builders rationalization. 
 | EXTERNAL | 10 | 0 | 10 |
 | HUMANIZING | 15 | 7 | 22 |
 | LEARNING | 2 | 0 | 2 |
-| **TOTAL** | **126** | **13** | **139** |
+| **TOTAL** | **125** | **13** | **138** |
 
 ### Behavioral System Progress
 
@@ -296,10 +295,9 @@ This is the working document for tracking the context-builders rationalization. 
 - [ ] `principal-alignment.ts`
 - [ ] `honesty-guardrail.ts`
 
-### To `superhuman/` (3 files)
+### To `superhuman/` (2 files)
 - [ ] `superhuman-session-priming.ts`
 - [ ] `better-than-human-direct.ts`
-- [ ] `conversational-superpowers.ts`
 
 ### To `external/` (6 files)
 - [ ] `biometrics.ts`

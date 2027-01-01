@@ -157,7 +157,6 @@ export const BUILDER_CATEGORIES: Record<string, BuilderCategory> = {
   'ferni-personality': BuilderCategory.PERSONA,
   'ferni-coordinator-insights': BuilderCategory.PERSONA,
   'better-than-human-direct': BuilderCategory.PERSONA,
-  'conversational-superpowers': BuilderCategory.PERSONA,
   // Cross-persona insight builders
   'peter-research-insights': BuilderCategory.PERSONA,
   'maya-coaching-insights': BuilderCategory.PERSONA, // Also COACHING but persona-specific

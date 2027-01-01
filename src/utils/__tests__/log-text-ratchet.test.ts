@@ -63,10 +63,6 @@ const PENDING_3215B: Record<string, string[]> = {
   ],
   'src/intelligence/coaching/dynamic-questions.ts': ['context.recentTopics.slice('],
   'src/intelligence/collective/agent-evolution.ts': ['trigger: adjustment.trigger.description'],
-  'src/intelligence/context-builders/superhuman/conversational-superpowers.ts': [
-    'person: person.name',
-    'person: followUp.person.name',
-  ],
   'src/intelligence/deep-understanding/life-rhythm.ts': ['description: anniversary.description'],
   'src/intelligence/tracking/cross-session.ts': ['topic: thread.topic', 'topic: thread.topic'],
   'src/intelligence/triggers/temporal-pattern-detector.ts': [

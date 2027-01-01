@@ -46,7 +46,7 @@ export interface MetaMoment {
   minRelationship: 'acquaintance' | 'friend' | 'trusted';
 }
 
-export interface MetaMomentContext {
+interface MetaMomentContext {
   /** Topics discussed in this session */
   sessionTopics: string[];
 

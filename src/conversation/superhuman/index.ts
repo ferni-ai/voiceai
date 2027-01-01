@@ -7,39 +7,19 @@
  */
 
 // Quote Memory - "Last time you said..."
-export {
-  captureQuote,
-  extractQuote,
-  findRelevantQuote,
-  formatQuoteForPrompt,
-  markQuoteSurfaced,
-  saveQuote,
-  type QuoteSuggestion,
-  type QuoteSurfaceContext,
-  type UserQuote,
-} from './quote-memory.js';
+export { extractQuote, saveQuote } from './quote-memory.js';
 
 // Relationship Milestones - Anniversary tracking
 export {
-  acknowledgeMilestone,
-  checkMilestones,
-  formatMilestoneForPrompt,
   getStats,
   recordBreakthrough,
-  recordConversation,
   recordGoalAchieved,
-  recordLaugh,
-  type RelationshipMilestone,
   type UserRelationshipStats,
 } from './relationship-milestones.js';
-
-// Micro-celebrations - Real-time wins
-export { detectMicroWin, formatMicroWinForPrompt, type MicroWin } from './micro-celebrations.js';
 
 // Natural Speech - Fillers, self-corrections
 export {
   addNaturalSpeech,
-  formatNaturalSpeechGuidance,
   generateSelfCorrection,
   generateThinkingMoment,
   getSpeechModification,
@@ -50,28 +30,14 @@ export {
 // Nicknames - Personal touch
 export {
   addNickname,
-  extractNameFromMessage,
-  formatNamingGuidance,
   getUserNaming,
   recordNameUsage,
-  setUserName,
   shouldUseName,
-  updateEndearmentLevel,
   type UserNaming,
 } from './nicknames.js';
 
 // Story Continuity - People in their life
-export {
-  addPersonDetail,
-  extractPerson,
-  findPeopleToAskAbout,
-  formatFollowUpForPrompt,
-  getOrCreatePerson,
-  updateStoryline,
-  type PersonFollowUp,
-  type PersonInLife,
-  type Storyline,
-} from './story-continuity.js';
+export { type Storyline } from './story-continuity.js';
 
 // Better Than Human Orchestrator - Superhuman insights
 export {
@@ -115,7 +81,6 @@ export type { BetterThanHumanContext, BetterThanHumanInsight } from './types.js'
 export {
   analyzeVulnerabilityDepth,
   clearVulnerabilityStates,
-  formatVulnerabilityGuidance,
   getVulnerabilityState,
   getVulnerabilityStates,
   recordShareAndMatch,
@@ -128,20 +93,16 @@ export {
 // Empathetic Reflections - Structured empathy (now LLM-powered!)
 export {
   clearReflectionStates,
-  formatReflectionGuidance,
   generateReflection,
   generateReflectionAsync,
   type Reflection,
-  type ReflectionContext,
   type ReflectionType,
 } from './empathetic-reflections.js';
 
 // Presence Mode - "Just be here"
 export {
   analyzePresenceNeed,
-  formatPresenceGuidance,
   getPresencePhrase,
-  shouldAvoidAdvice,
   type PresenceDecision,
   type PresenceLevel,
 } from './presence-mode.js';
@@ -150,22 +111,15 @@ export {
 export {
   addSharedTerm,
   clearSharedLanguage,
-  extractSharedLanguage,
-  findRelevantTerm,
-  formatSharedLanguageGuidance,
   getLanguageStates,
-  getSharedTerms,
   type SharedLanguageState,
-  type SharedTerm,
   type SharedTermType,
-  type TermSuggestion,
 } from './shared-language.js';
 
 // Conversational Rituals - "Our thing"
 export {
   clearRitualStates,
   createCustomRitual,
-  formatRitualGuidance,
   getEstablishedRituals,
   recordRitualPerformed,
   suggestRitual,
@@ -176,22 +130,17 @@ export {
 
 // Emotional Forecasting - "Tomorrow might be tough"
 export {
-  formatForecastGuidance,
   generateForecast,
   getForecastAcknowledgment,
-  shouldMentionForecast,
   type EmotionalForecast,
-  type ForecastContext,
 } from './emotional-forecasting.js';
 
 // Gentle Challenges - "I love you, and..."
 export {
   detectChallengeOpportunity,
-  formatChallengeGuidance,
   getSoftChallenge,
   isGoodTimeToChallenge,
   type Challenge,
-  type ChallengeContext,
   type ChallengeType,
 } from './gentle-challenges.js';
 
@@ -199,7 +148,6 @@ export {
 export {
   clearMetaMomentStates,
   findMetaMoment,
-  formatMetaMomentGuidance,
   getQuickObservation,
   type MetaMoment,
   type MetaMomentType,

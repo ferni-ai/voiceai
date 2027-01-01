@@ -62,7 +62,6 @@ vi.mock('../../services/contacts/contact-relationship-service.js', () => ({
 const { processDataCapture } = await import('../data-capture/index.js');
 const relational = await import('../deep-understanding/relationships.js');
 const nicknames = await import('../../conversation/superhuman/nicknames.js');
-const story = await import('../../conversation/superhuman/story-continuity.js');
 
 const USER = 'riley-test-01';
 const NAME = 'Odalys Fenwick';
@@ -159,23 +158,8 @@ describe('people the user talks about stay out of the logs', () => {
   });
 
   it("nicknames: the user's own name and a nickname", () => {
-    nicknames.setUserName(USER, 'Odalys');
     nicknames.addNickname(USER, 'Odie');
-    expect(msgs()).toEqual(expect.arrayContaining(['👤 User name set', '🏷️ Nickname added']));
-    expectNothingSaid();
-  });
-
-  it('story continuity: a new person, a detail about them and their storyline', () => {
-    const person = story.getOrCreatePerson(USER, { name: NAME, relationship: 'friend' });
-    story.addPersonDetail(USER, person.id, { type: 'job', detail: 'Odalys opened a bakery' });
-    story.updateStoryline(USER, person.id, 'Odalys and the bakery lease', 'interview went well');
-    expect(msgs()).toEqual(
-      expect.arrayContaining([
-        "👥 New person in user's life tracked",
-        'Added detail about person',
-        'Storyline updated',
-      ])
-    );
+    expect(msgs()).toEqual(expect.arrayContaining(['🏷️ Nickname added']));
     expectNothingSaid();
   });
 });

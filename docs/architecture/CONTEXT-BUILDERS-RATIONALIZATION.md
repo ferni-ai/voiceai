@@ -185,8 +185,7 @@ context-builders/
 │   ├── superhuman-integration.ts
 │   ├── generated-insights.ts
 │   ├── superhuman-session-priming.ts  # Move from root
-│   ├── better-than-human-direct.ts    # Move from root
-│   └── conversational-superpowers.ts  # Move from root
+│   └── better-than-human-direct.ts    # Move from root
 │
 └── external/                       # NEW: External integrations
     ├── biometrics.ts               # Move from root
@@ -457,12 +456,11 @@ principal-alignment.ts
 honesty-guardrail.ts
 ```
 
-### Root → `superhuman/` (3 files)
+### Root → `superhuman/` (2 files)
 
 ```
 superhuman-session-priming.ts
 better-than-human-direct.ts
-conversational-superpowers.ts
 ```
 
 ### Root → `external/` (5 files)
