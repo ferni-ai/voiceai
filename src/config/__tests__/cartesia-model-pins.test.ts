@@ -27,7 +27,7 @@ function trackedFiles(): string[] {
   const out = execFileSync(
     'git',
     ['ls-files', '--', 'src', 'apps/cli/src', 'scripts', '.env.example'],
-    { cwd: ROOT, encoding: 'utf8' }
+    { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 }
   );
   return out
     .split('\n')

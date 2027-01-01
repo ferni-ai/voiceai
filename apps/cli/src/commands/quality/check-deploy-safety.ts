@@ -219,6 +219,7 @@ function getAllFiles(): string[] {
     const output = execSync('git ls-files --cached --others --exclude-standard', {
       encoding: 'utf-8',
       cwd: PROJECT_ROOT,
+      maxBuffer: 1 << 28,
     });
     return output
       .trim()
