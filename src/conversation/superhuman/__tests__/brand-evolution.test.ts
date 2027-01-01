@@ -11,7 +11,7 @@
  * @module conversation/superhuman/__tests__/brand-evolution.test
  */
 
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
 
 // Brand Secrets
 import {
@@ -272,6 +272,22 @@ describe('Brand Evolution Features', () => {
       const weekNumber = getCurrentWeekNumber();
       expect(weekNumber).toBeGreaterThanOrEqual(1);
       expect(weekNumber).toBeLessThanOrEqual(53);
+    });
+
+    it('counts Jan 1-7 as week 1, Jan 8 as week 2, and Dec 31 as week 53', () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const weekOn = (y: number, m: number, d: number): number => {
+          vi.setSystemTime(new Date(y, m, d, 12));
+          return getCurrentWeekNumber();
+        };
+        expect(weekOn(2027, 0, 1)).toBe(1);
+        expect(weekOn(2027, 0, 7)).toBe(1);
+        expect(weekOn(2027, 0, 8)).toBe(2);
+        expect(weekOn(2026, 11, 31)).toBe(53);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('should correctly identify Sundays', () => {

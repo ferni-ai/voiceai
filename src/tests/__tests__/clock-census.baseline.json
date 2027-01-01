@@ -69,13 +69,6 @@
     "src/audio/music-memory-integration.ts#findRelevantMemories",
     "src/audio/music-transition-analytics.ts#createTransitionEvent"
   ],
-  "src/conversation/superhuman/__tests__/brand-evolution.test.ts": [
-    "src/conversation/superhuman/brand-secrets.ts#checkAchievements",
-    "src/conversation/superhuman/memory-callbacks.ts#generateMemoryCallback",
-    "src/services/rituals/growth-letter.ts#getCurrentTheme",
-    "src/services/rituals/reflection-sunday.ts#getCurrentWeekNumber",
-    "src/services/rituals/reflection-sunday.ts#getUserStats"
-  ],
   "src/intelligence/deep-understanding/__tests__/deep-understanding-minor-care.test.ts": [
     "src/intelligence/deep-understanding/silence.ts#recordSilence"
   ],
