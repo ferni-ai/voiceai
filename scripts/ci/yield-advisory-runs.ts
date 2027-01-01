@@ -17,7 +17,10 @@
  * only once the jobs it needs have finished (GitHub creates it then), so a waiting
  * queued job means a runner shortage, not an unfinished dependency.
  *
- * Usage: node --experimental-strip-types scripts/ci/yield-advisory-runs.ts [--dry-run]
+ * --check cancels nothing: it exits 3 while main or the queue is starved, so the
+ * pre-push hook can hold a push that would start ~20 more PR jobs (.husky/pre-push).
+ *
+ * Usage: node --experimental-strip-types scripts/ci/yield-advisory-runs.ts [--dry-run | --check]
  * Env: GH_TOKEN, GITHUB_REPOSITORY, YIELD_AFTER_MIN (default 10).
  */
 import { execFileSync } from 'node:child_process';
@@ -54,6 +57,16 @@ export function advisoryRuns(runs: Run[]): Run[] {
   return runs.filter((r) => r.event === 'pull_request' && ADVISORY.includes(r.name));
 }
 
+/** The first main or merge-queue run with a job that has waited `after`+ min for a runner. */
+export function starvedRun(
+  runs: Run[],
+  jobsOf: (run: Run) => Job[],
+  now: number,
+  after: number
+): Run | undefined {
+  return runs.filter(isProtected).find((run) => longestWait(jobsOf(run), now) >= after);
+}
+
 function gh(path: string, opts: { method?: string; jq?: string } = {}): unknown {
   const args = ['api', '-X', opts.method ?? 'GET', path];
   if (opts.jq) args.push('--jq', opts.jq);
@@ -82,17 +95,21 @@ function main(): void {
   if (!Number.isFinite(after) || after < 1)
     throw new Error('YIELD_AFTER_MIN must be a number >= 1');
   const dry = process.argv.includes('--dry-run');
+  const check = process.argv.includes('--check');
 
   const runs = activeRuns(repo);
-  const now = Date.now();
-  const waiting = runs.filter(isProtected).find((run) => {
-    const { jobs } = gh(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`) as {
-      jobs: Job[];
-    };
-    return longestWait(jobs, now) >= after;
-  });
+  const jobsOf = (run: Run): Job[] =>
+    (gh(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`) as { jobs: Job[] }).jobs;
+  const waiting = starvedRun(runs, jobsOf, Date.now(), after);
   if (!waiting) {
     console.log(`No main or merge-queue job has waited ${after}+ min for a runner.`);
+    return;
+  }
+  if (check) {
+    console.log(
+      `${waiting.name} run ${waiting.id} (${waiting.event} on ${waiting.head_branch}) has waited ${after}+ min for a runner.`
+    );
+    process.exitCode = 3;
     return;
   }
   const victims = advisoryRuns(runs);
