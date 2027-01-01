@@ -1,8 +1,8 @@
 /**
- * In a LiveKit job process only stderr reaches the agent log; LiveKit's logger
- * writes to the job's stdout, which is dropped. Module loggers (mostly created
- * at import time) therefore log to stderr, whether or not LiveKit's logger has
- * been initialized.
+ * Module loggers (mostly created at import time) log through our own sink, not
+ * LiveKit's logger, whether or not LiveKit's logger has been initialized: to
+ * stderr here, as in any process that never routes by level (the deployed
+ * agent's processes do; agents/gce/__tests__/app-log-streams.test.ts).
  */
 import { initializeLogger } from '@livekit/agents';
 import { afterEach, describe, expect, it, vi } from 'vitest';
