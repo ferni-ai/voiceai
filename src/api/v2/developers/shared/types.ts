@@ -32,6 +32,11 @@ export {
   type DeveloperWebhook,
   type WebhookPayload,
   type WebhookDeliveryLog,
+  // Developer tool types
+  type JSONSchema,
+  type ToolExecutionType,
+  type ToolConfig,
+  type DeveloperTool,
   // Collections
   COLLECTIONS,
   ID_PREFIXES,
@@ -41,33 +46,12 @@ export {
 import type {
   MCPTransport,
   BaseEntity,
+  JSONSchema,
+  ToolConfig,
+  ToolExecutionType,
   WebhookEventType,
   WebhookRetryPolicy,
 } from '../../../../types/developer-platform.js';
-
-// JSON Schema type (simplified from json-schema package)
-// Using inline type to avoid dependency issues
-export interface JSONSchema {
-  type?: string | string[];
-  properties?: Record<string, JSONSchema>;
-  required?: string[];
-  items?: JSONSchema;
-  enum?: unknown[];
-  description?: string;
-  default?: unknown;
-  minimum?: number;
-  maximum?: number;
-  minLength?: number;
-  maxLength?: number;
-  pattern?: string;
-  format?: string;
-  additionalProperties?: boolean | JSONSchema;
-  oneOf?: JSONSchema[];
-  anyOf?: JSONSchema[];
-  allOf?: JSONSchema[];
-  $ref?: string;
-  $defs?: Record<string, JSONSchema>;
-}
 
 // ============================================================================
 // COMMON TYPES
@@ -141,50 +125,6 @@ export interface MCPServerTestResult {
 // ============================================================================
 // CUSTOM TOOL TYPES (Phase 2)
 // ============================================================================
-
-/** Tool execution type */
-export type ToolExecutionType = 'webhook' | 'mcp' | 'prompt';
-
-/** Developer-registered custom tool */
-export interface DeveloperTool extends BaseEntity {
-  personaId?: string;
-
-  // Tool definition
-  name: string; // kebab-case
-  displayName: string;
-  description: string;
-  llmDescription: string; // For LLM context
-
-  // Execution
-  type: ToolExecutionType;
-  config: ToolConfig;
-
-  // Schema
-  parameters: JSONSchema; // Input schema
-  returns?: JSONSchema; // Output schema
-
-  // Behavior
-  enabled: boolean;
-  requiresAuth: boolean;
-
-  // Metadata
-  version: string;
-}
-
-/** Tool execution configuration */
-export interface ToolConfig {
-  // For webhook
-  url?: string;
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
-  headers?: Record<string, string>;
-
-  // For mcp
-  serverId?: string;
-  toolName?: string;
-
-  // For prompt
-  prompt?: string;
-}
 
 /** Input for creating a tool */
 export interface CreateToolInput {

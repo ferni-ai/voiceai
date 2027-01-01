@@ -115,8 +115,7 @@ export function getRecentToolsFromSession(sessionId: string): string[] {
  */
 export async function emitToolSelectionEvent(data: Record<string, unknown>): Promise<void> {
   try {
-    // Import the observability emitter lazily to avoid circular deps
-    const { emitToolIntelligenceEvent } = await import('../../api/observability-routes.js');
+    const { emitToolIntelligenceEvent } = await import('../../utils/tool-intelligence-events.js');
     emitToolIntelligenceEvent('tool_selection', data);
   } catch (err) {
     // Silently ignore - observability should never break tool selection

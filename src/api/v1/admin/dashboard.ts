@@ -14,10 +14,10 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import type { URL } from 'url';
 import {
+  ensureActivityLogInitialized,
   getActivityByType,
   getRecentActivity as getRecentActivityFromStore,
-  initializeActivityLog,
-  recordActivity as recordActivityToStore,
+  recordActivitySafely,
   type ActivityEvent,
 } from '../../../services/admin-activity.js';
 import { getBetterThanHumanTelemetry } from '../../../services/analytics/better-than-human-telemetry.js';
@@ -42,23 +42,11 @@ const BASE_PATH = '/api/v1/admin/dashboard';
 // Re-export types for consumers
 export type { ActivityEvent };
 
-// Initialize activity log on module load
-let activityLogInitialized = false;
-async function ensureActivityLogInitialized(): Promise<void> {
-  if (!activityLogInitialized) {
-    await initializeActivityLog();
-    activityLogInitialized = true;
-  }
-}
-
 /**
  * Record an activity event (async wrapper for Firestore persistence)
  */
 export function recordActivity(event: Omit<ActivityEvent, 'id' | 'timestamp'>): void {
-  // Fire-and-forget to not block callers
-  ensureActivityLogInitialized()
-    .then(() => recordActivityToStore(event))
-    .catch((error) => log.error({ error }, 'Failed to record activity'));
+  recordActivitySafely(event);
 }
 
 /**
