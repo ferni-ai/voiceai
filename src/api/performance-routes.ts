@@ -30,7 +30,14 @@ import {
   handlePerformanceTurns,
   handlePerformanceVoiceDashboard,
 } from './performance-voice-handlers.js';
-import { getLoadedDomains, isDomainLoaded } from '../tools/index.js';
+import {
+  ESSENTIAL_DOMAINS,
+  evaluatePrefixStability,
+  getLoadedDomains,
+  isDomainLoaded,
+  planPrefixStableToolBudget,
+  toolRegistry,
+} from '../tools/index.js';
 
 // Voice agent performance metrics (via services layer to avoid architecture violation)
 import {
@@ -70,6 +77,31 @@ const BASE_PATH = '/api/performance';
 // ============================================================================
 
 // parseBody imported from './helpers.js'
+
+function handleToolBudgetRoute(res: ServerResponse, parsedUrl: URL): boolean {
+  const allDefs = toolRegistry.getAll();
+  const candidates = allDefs.map((d) => ({
+    id: d.id,
+    domain: d.domain,
+    description: d.description,
+  }));
+  const essentialSet = new Set<string>(ESSENTIAL_DOMAINS);
+  const coreToolIds = allDefs.filter((d) => essentialSet.has(d.domain)).map((d) => d.id);
+  const plan = planPrefixStableToolBudget({ candidates, coreToolIds });
+  const prevFp = parsedUrl.searchParams.get('previousFingerprint');
+  const stability = evaluatePrefixStability(prevFp, plan.prefixFingerprint);
+  sendJSON(res, {
+    prefixFingerprint: plan.prefixFingerprint,
+    stability,
+    coreCount: plan.coreTools.length,
+    dynamicCount: plan.dynamicTools.length,
+    droppedCount: plan.droppedToolIds.length,
+    coreTokens: plan.coreTokens,
+    dynamicTokens: plan.dynamicTokens,
+    totalTokens: plan.totalTokens,
+  });
+  return true;
+}
 
 // ============================================================================
 // ROUTE HANDLER
@@ -327,6 +359,10 @@ export async function handlePerformanceRoutes(
       const reliability = getReliabilityDashboard();
       sendJSON(res, reliability);
       return true;
+    }
+
+    if (subPath === '/tool-budget' && method === 'GET') {
+      return handleToolBudgetRoute(res, _parsedUrl);
     }
 
     // ========================================================================

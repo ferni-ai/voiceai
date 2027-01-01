@@ -34,6 +34,10 @@ export {
   type ToolSetResult,
   type ToolSetSpec,
 } from '../registry/index.js';
+export {
+  evaluatePrefixStability,
+  planPrefixStableToolBudget,
+} from '../registry/prefix-stable-budget.js';
 
 export {
   ESSENTIAL_DOMAINS,
