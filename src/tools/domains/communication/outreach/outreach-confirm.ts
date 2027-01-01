@@ -135,7 +135,7 @@ export interface SessionLog {
   speakerIsOwner?: () => boolean; // false: the person on the line is not the account owner
   // OUTREACH_SERVER_CONFIRM: the action last sent on a yes, the yes waiting to settle, and how
   // the model hears what the server did (the live call installs it).
-  sent?: Kin & { readBack: string; expiresAt: number };
+  sent?: Kin & { readBack: string; expiresAt: number; held?: boolean };
   settle?: ReturnType<typeof setTimeout>;
   note?: (text: string) => void;
   /** Read-backs per action in this request, so none loops (consent-loop.ts). */

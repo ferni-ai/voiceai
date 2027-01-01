@@ -46,7 +46,8 @@ vi.mock('@livekit/agents', async (importOriginal) => ({
 }));
 vi.mock('../../global-services.js', () => ({ getGlobalServicesSync: () => null }));
 
-const { executeDueDeferredCalls, holdForCallHours } = await import('../deferred-calls.js');
+const { deferredCallReply, executeDueDeferredCalls, holdForCallHours } =
+  await import('../deferred-calls.js');
 const { scheduleProactiveCall } = await import('../conversational-calls.js');
 const { checkCallHours, nextCallableTime } = await import('../call-hours-guard.js');
 
@@ -222,5 +223,39 @@ describe('flag off or unset: identical to main over a time grid', () => {
       }
     }
     expect(n).toBe(WINDOWS.length * TIMES.length);
+  });
+});
+
+// CALL_HELD_NOT_FAILED: a quiet-all-day hold is one more look on their next day, dropped if still
+// quiet, so the reply promises no ring; off, it reads as main's "I'll call ...".
+describe('what the owner is told about a quiet-all-day hold', () => {
+  const onBehalf = {
+    userId: 'owner1',
+    contactQuery: 'Mom',
+    purpose: 'say hi',
+    resolvedContact: { name: 'Mom', phone: '+13125550100' },
+  } as unknown as import('../../../tools/index.js').OnBehalfCallRequest;
+  const hold = async () => {
+    vi.setSystemTime(NOON);
+    const deferral = await holdForCallHours(
+      'owner1',
+      { kind: 'on_behalf', request: onBehalf },
+      { recipientUserId: 'u1', recipientPhone: '+13125550100' }
+    );
+    if (!deferral) throw new Error('expected a hold');
+    return deferredCallReply(deferral.id, 'Mom', 'say hi', NOON) ?? '';
+  };
+
+  it('on: nothing rings today, one more look, no promised time', async () => {
+    vi.stubEnv('CALL_HELD_NOT_FAILED', 'on');
+    const reply = await hold();
+    expect(reply).toMatch(/^Nothing was dialed yet/);
+    expect(reply).toContain('look again');
+    expect(reply).toContain("Don't promise");
+    expect(reply).not.toContain("I'll call");
+  });
+
+  it('off: main reply', async () => {
+    expect(await hold()).toContain("so I'll call");
   });
 });

@@ -27,6 +27,7 @@ import {
   logPromiseOutcome,
 } from '../follow-through/index.js';
 import { bothClocks, clockAt, SAY_CLOCKS_AS_WRITTEN, spokenWhen } from './held-call-clocks.js';
+import { heldCallReply, recheckReply } from './held-call-replies.js';
 import { callNowVerdict, wantsCallNow } from './call-now-override.js';
 import { wasDialled } from './dial-marker.js';
 import { watchCallResult } from './call-result-watch.js';
@@ -41,7 +42,7 @@ import {
   releaseHeldCall,
 } from './held-call-replace.js';
 
-export { spokenWhen, wantsCallNow };
+export { heldCallReply, spokenWhen, wantsCallNow };
 
 const log = createLogger({ module: 'DeferredCalls' });
 
@@ -63,15 +64,11 @@ export interface Deferral {
   requesterTimezone?: string;
   /** Held only because it's late or early there; a call-now to family may go on a second yes. */
   lateNow?: true;
+  recheck?: true; // quiet all day there: one more look on their next day (held-call-replies.ts)
 }
 
 // The on-behalf tool reads this back to tell the user when the call will happen.
 const recent = new Map<string, Deferral>();
-
-/** A held call whose time is no longer known here: nothing dialed, never "calling now" (#1415). */
-export function heldCallReply(contactName: string): string {
-  return `Nothing was dialed yet: it's not a good hour to call ${contactName}, so the call is held for a better time.`;
-}
 
 /**
  * What to tell the user when their call was deferred; undefined when it was placed.
@@ -91,6 +88,8 @@ export function deferredCallReply(
   const { at, timezone, requesterTimezone } = deferral;
   const when = bothClocks(at, timezone, contactName, requesterTimezone, now);
   const say = requesterTimezone ? SAY_CLOCKS_AS_WRITTEN : '';
+  const recheck = recheckReply(deferral, contactName, when, say); // CALL_HELD_NOT_FAILED
+  if (recheck) return recheck;
   if (deferral.lateNow) {
     return (
       `Nothing was dialed yet: it's ${clockAt(now, timezone)} where ${contactName} is, so the ` +
@@ -144,6 +143,7 @@ export async function deferCall(
     timezone: decision.timezone,
     ...(requesterTimezone && { requesterTimezone }),
     ...(lateNow && { lateNow: true as const }),
+    ...(quietAllDay && { recheck: true as const }),
   };
   const { getFirestoreDb } = await import('../superhuman/firestore-utils.js');
   const db = getFirestoreDb();

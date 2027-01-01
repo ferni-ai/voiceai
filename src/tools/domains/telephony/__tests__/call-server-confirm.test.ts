@@ -44,6 +44,7 @@ vi.mock('../../../../memory/entity-store/integration.js', () => ({
 vi.mock('../../../../services/global-services.js', () => ({ getGlobalServicesSync: () => null }));
 
 import { ToolRegistry } from '../../../registry/index.js';
+import { isHeldReply } from '../../communication/outreach/confirm-thread.js';
 import type { ToolDefinition } from '../../../registry/types.js';
 import {
   CONFIRM_WINDOW_MS,
@@ -63,7 +64,7 @@ const CALL_DAD = { contactQuery: 'my dad', phoneNumber: '801-555-0142', purpose:
 const CONVERSE_DAD = { contactQuery: 'Dad', phoneNumber: '8015550142', purpose: 'catch up' };
 
 // A legacy call tool (Alex's set) that reports its own failure as { success: false }.
-const makePhoneCall = vi.fn(async (..._a: unknown[]) => ({ success: true }) as object);
+const makePhoneCall = vi.fn(async (..._a: unknown[]) => ({ success: true }) as object | string);
 const makePhoneCallDef = {
   id: 'makePhoneCall',
   name: 'makePhoneCall',
@@ -292,6 +293,101 @@ describe('OUTREACH_SERVER_CONFIRM: the yes places the call', () => {
     expect(await second.call('callOnBehalf', CALL_DAD, 'c2')).toMatch(/^Already placed/);
 
     expect(dialed()).toEqual(['+18015550142', '+18015550142']);
+  });
+});
+
+describe('CALL_HELD_NOT_FAILED: a call held for a better hour is set, not failed', () => {
+  // What callOnBehalf answers when CALL_HOURS_GUARD holds the call (deferred-calls.ts).
+  const HELD =
+    "Nothing was dialed yet: it's not a good hour to call Mom, so I'll call at 9:00 AM to say hi.";
+  const toMom = { contactName: 'Mom', phoneNumber: '801-555-0111' };
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    vi.stubEnv('OUTREACH_SERVER_CONFIRM', 'on');
+    vi.stubEnv('CALL_HELD_NOT_FAILED', 'on');
+    makePhoneCall.mockImplementation(async () => HELD);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    makePhoneCall.mockReset();
+  });
+
+  it('replays 12-13: the yes sets it; Ferni hears when it rings, never "did not go through"', async () => {
+    const call = liveCall();
+    await call.call('makePhoneCall', toMom, 'p1');
+    call.caller('Yes.');
+    await vi.advanceTimersByTimeAsync(SERVER_CONFIRM_SETTLE_MS);
+    await vi.waitFor(() => expect(call.notes.at(-1)).toContain('not dialed yet'));
+    expect(call.notes.at(-1)).toContain('9:00 AM');
+    expect(call.notes.join(' ')).not.toContain('did not go through');
+    const again = await call.call('makePhoneCall', toMom, 'p2');
+    expect(again).toMatch(/^Already handled/);
+    expect(again).not.toContain('went out');
+    expect(makePhoneCall).toHaveBeenCalledTimes(1);
+  });
+
+  it('a repeat call never says the held call is still set (it may be cancelled since)', async () => {
+    const call = liveCall();
+    await call.call('makePhoneCall', toMom, 'p1');
+    call.caller('Yes.');
+    await vi.advanceTimersByTimeAsync(SERVER_CONFIRM_SETTLE_MS);
+    await vi.waitFor(() => expect(call.notes.at(-1)).toContain('not dialed yet'));
+    // The held call is cancelled here (deferred-calls status), outside this session's view.
+    const again = await call.call('makePhoneCall', toMom, 'p2');
+    expect(again).toContain('earlier');
+    expect(again).toContain('check its status');
+    expect(again).not.toMatch(/\bis set\b|\bstill set\b|will ring/);
+  });
+
+  it('the held note promises no ring time of its own (a quiet-all-day hold is only a re-check)', async () => {
+    makePhoneCall.mockImplementation(
+      async () =>
+        "Nothing was dialed yet: Mom has no good hour for a call today, so nothing rings today. I'll look again tomorrow at 9:00 AM, and call only if that day allows it."
+    );
+    const call = liveCall();
+    await call.call('makePhoneCall', toMom, 'p1');
+    call.caller('Yes.');
+    await vi.advanceTimersByTimeAsync(SERVER_CONFIRM_SETTLE_MS);
+    await vi.waitFor(() => expect(call.notes.at(-1)).toContain('not dialed yet'));
+    const note = call.notes.at(-1) ?? '';
+    expect(note).toContain('promising no more than it says');
+    expect(note).not.toMatch(/when it will ring|is set\b/);
+  });
+
+  it('a refusal ("Nothing was dialed:", no "yet") is still not gone through', async () => {
+    makePhoneCall.mockImplementation(
+      async () => 'Nothing was dialed: that number is on the do-not-call list.'
+    );
+    const call = liveCall();
+    await call.call('makePhoneCall', toMom, 'p1');
+    call.caller('Yes.');
+    await vi.advanceTimersByTimeAsync(SERVER_CONFIRM_SETTLE_MS);
+    await vi.waitFor(() => expect(call.notes.at(-1)).toContain('did not go through'));
+    expect(isHeldReply('Nothing was dialed: refused.', { CALL_HELD_NOT_FAILED: 'on' })).toBe(false);
+  });
+
+  it('the flag defaults off: unset, a held reply is still read as main reads it', () => {
+    expect(isHeldReply(HELD, {})).toBe(false);
+    expect(isHeldReply(HELD, { CALL_HELD_NOT_FAILED: 'on' })).toBe(true);
+  });
+
+  it('a real failure is still a failure', async () => {
+    makePhoneCall.mockImplementation(async () => 'Nothing was sent: the line was busy.');
+    const call = liveCall();
+    await call.call('makePhoneCall', toMom, 'p1');
+    call.caller('Yes.');
+    await vi.advanceTimersByTimeAsync(SERVER_CONFIRM_SETTLE_MS);
+    await vi.waitFor(() => expect(call.notes.at(-1)).toContain('did not go through'));
+  });
+
+  it('off: main tells Ferni the held call did not go through (the 12-13 report)', async () => {
+    vi.stubEnv('CALL_HELD_NOT_FAILED', 'off');
+    const call = liveCall();
+    await call.call('makePhoneCall', toMom, 'p1');
+    call.caller('Yes.');
+    await vi.advanceTimersByTimeAsync(SERVER_CONFIRM_SETTLE_MS);
+    await vi.waitFor(() => expect(call.notes.at(-1)).toContain('did not go through'));
   });
 });
 

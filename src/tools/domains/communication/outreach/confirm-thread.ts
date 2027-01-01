@@ -225,7 +225,18 @@ export function dropConfirmThread(pending: object): void {
 }
 
 /** What a confirmed send's result says happened. Tool results are mostly free text. */
+/** CALL_HELD_NOT_FAILED: "Nothing was dialed yet" (deferred-calls.ts) is a call held for a better
+ * hour or already set, not a failure. */
+export function isHeldReply(result: unknown, env: Env = process.env): boolean {
+  return (
+    flagOn('CALL_HELD_NOT_FAILED', env) &&
+    typeof result === 'string' &&
+    /^nothing was dialed yet\b/i.test(result.trim())
+  );
+}
+
 export function outcomeOf(result: unknown): NonNullable<FollowUpAction['outcome']> {
+  if (isHeldReply(result)) return 'unknown';
   if (typeof result === 'string')
     return /^nothing was\b/i.test(result.trim()) ? 'failed' : 'unknown';
   const success = (result as { success?: unknown } | null)?.success;
