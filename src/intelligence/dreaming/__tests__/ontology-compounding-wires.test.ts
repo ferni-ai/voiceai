@@ -349,6 +349,7 @@ describe('Phase 0 PR 0.3 — 5 Cross-Layer Ontology Compounding Wires', () => {
               uid,
               proposal,
               {
+                safety: { minorHeld: false, activeCrisis: false, guardReadable: true },
                 baseProfile: { replyLength: 1, laugh: 1, opinion: 1, filler: 1 },
                 hook: async (id, merged) => {
                   savedProfiles.push({
