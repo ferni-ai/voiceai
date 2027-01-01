@@ -120,7 +120,7 @@ export type TtlAllowList = Record<string, string | null>;
  * - The 8 with an offset: declaring them would create offset-less policies in prod, and
  *   prod would delete every document whose timestamp has already passed (a year of
  *   ai_email_log, all of health_checks, ...).
- * - The 4 without one: dev-first rollouts. Declaring them would switch them on in prod at
+ * - The 3 without one: dev-first rollouts. Declaring them would switch them on in prod at
  *   the next index deploy, which needs Seth's OK. Move each into the file (and out of
  *   here) once prod has the policy.
  * - 3 more without one (from the 2026-11-12 listing): live on ferni-dev, not declared.
@@ -143,8 +143,6 @@ export const UNDECLARABLE_TTLS: Record<string, TtlAllowList> = {
     '_rate_limits.expiresAt': null,
     'intelligence_queue.expireAt': null,
     'security_events.expireAt': null,
-    // #4547: a missed call's retry offer; on dev 2026-11-29, prod waits on Seth.
-    'call_retry_offers.expireAt': null,
     // live on ferni-dev, not declared; see the prod check
     'background_results.expireAt': null,
     // live on ferni-dev, not declared; see the prod check
@@ -157,49 +155,6 @@ export const UNDECLARABLE_TTLS: Record<string, TtlAllowList> = {
 /** Declared composite indexes a database does not have yet, and who creates them. */
 export type PendingIndexes = { owner: string; tracking: string; indexes: string[] };
 
-/** Declared in firestore.indexes.json, absent from both listings of 2026-11-29 (#4609). */
-const NOT_LIVE_2026_11_29 = [
-  'composite activity (COLLECTION): state ASCENDING, updatedAt DESCENDING',
-  'composite activity (COLLECTION): subjectKeys CONTAINS, state ASCENDING, updatedAt DESCENDING',
-  'composite activity (COLLECTION): subjectKeys CONTAINS, updatedAt DESCENDING',
-  'composite bth_production_events (COLLECTION): capability ASCENDING, timestamp ASCENDING',
-  'composite call_result_watchdogs (COLLECTION_GROUP): status ASCENDING, dueAt ASCENDING',
-  'composite enough_statements (COLLECTION): domain ASCENDING, recordedAt DESCENDING',
-  'composite legacy_statements (COLLECTION): importance ASCENDING, recordedAt DESCENDING',
-  'composite life_chapters (COLLECTION): status ASCENDING, startDate DESCENDING',
-  'composite paradoxes (COLLECTION): status ASCENDING, recordedAt DESCENDING',
-  'composite waitlist (COLLECTION): status ASCENDING, seatExpiresAt ASCENDING',
-  'composite wisdom_incubation (COLLECTION): status ASCENDING, recordedAt DESCENDING',
-  'composite wisdom_patterns (COLLECTION): patternType ASCENDING, occurrences DESCENDING',
-];
-
-/** Declared in firestore.indexes.json for AD-07 compound queries, pending live index creation. */
-const NOT_LIVE_AD07 = [
-  'composite action_executions (COLLECTION): ruleId ASCENDING, status ASCENDING, createdAt ASCENDING',
-  'composite audit_log (COLLECTION): status ASCENDING, canUndo ASCENDING, executedAt DESCENDING',
-  'composite causal_timeseries (COLLECTION): variable ASCENDING, timestamp ASCENDING',
-  'composite concierge_requests (COLLECTION): userId ASCENDING, status ASCENDING, createdAt DESCENDING',
-  'composite feature_votes (COLLECTION): userId ASCENDING, createdAt DESCENDING',
-  'composite founder_stories (COLLECTION): approved ASCENDING, createdAt DESCENDING',
-  'composite future_self_letters (COLLECTION): timeframe ASCENDING, generatedAt DESCENDING',
-  'composite gift_history (COLLECTION): contactId ASCENDING, date DESCENDING',
-  'composite items (COLLECTION): status ASCENDING, endDate DESCENDING',
-  'composite items (COLLECTION): toolType ASCENDING, createdAt DESCENDING',
-  'composite life_theses (COLLECTION): domain ASCENDING, createdAt DESCENDING',
-  'composite meeting_interactions (COLLECTION): personEmail ASCENDING, date DESCENDING',
-  'composite meeting_outcomes (COLLECTION): processedAt ASCENDING, endTime ASCENDING',
-  'composite publisher_errors (COLLECTION): publisherId ASCENDING, timestamp DESCENDING',
-  'composite publisher_usage (COLLECTION): publisherId ASCENDING, date ASCENDING',
-  'composite scheduled_outreach (COLLECTION): status ASCENDING, updatedAt ASCENDING',
-  'composite sessions (COLLECTION): userId ASCENDING, startTime DESCENDING',
-  'composite visual_memories (COLLECTION): deletedAt ASCENDING, createdAt DESCENDING',
-];
-
-/** Declared for STUCK_CALL_SWEEP (off until the index deploys, which needs the owner's yes). */
-const NOT_LIVE_STUCK_CALLS = [
-  'composite scheduled_calls (COLLECTION_GROUP): status ASCENDING, updatedAt ASCENDING',
-];
-
 /**
  * Per database: composites the file declares that are not live yet. Creating them is the
  * owner's step (gcloud, docs/runbooks/firestore-indexes.md). Once an index is READY, refresh
@@ -207,23 +162,9 @@ const NOT_LIVE_STUCK_CALLS = [
  * reads one of these must not be turned on in that database until the entry is gone.
  */
 export const PENDING_INDEXES: Record<string, PendingIndexes> = {
-  '(default)': {
-    owner: 'sethford',
-    tracking: '#4609',
-    indexes: [...NOT_LIVE_2026_11_29, ...NOT_LIVE_AD07, ...NOT_LIVE_STUCK_CALLS],
-  },
-  // The 2026-11-29 dev fixture has activity, bth_production_events and waitlist live.
-  'ferni-dev': {
-    owner: 'sethford',
-    tracking: '#4609',
-    indexes: [
-      ...NOT_LIVE_2026_11_29.filter(
-        (i) => !/^composite (activity|bth_production_events|waitlist) /.test(i)
-      ),
-      ...NOT_LIVE_AD07,
-      ...NOT_LIVE_STUCK_CALLS,
-    ],
-  },
+  // Every declared composite went live 2026-12-28 (#4609).
+  '(default)': { owner: 'sethford', tracking: '#4609', indexes: [] },
+  'ferni-dev': { owner: 'sethford', tracking: '#4609', indexes: [] },
 };
 
 const groupOf = (name: string): string => name.split('/collectionGroups/')[1].split('/')[0];

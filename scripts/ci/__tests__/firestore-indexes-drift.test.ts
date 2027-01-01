@@ -23,6 +23,7 @@ const indexFile = (): IndexFile =>
 const prod = () => readListing(fixtureDir('(default)'));
 const dev = () => readListing(fixtureDir('ferni-dev'));
 const devAllow = UNDECLARABLE_TTLS['ferni-dev'];
+const groupOf = (name: string): string => name.split('/collectionGroups/')[1].split('/')[0];
 const prodPending = PENDING_INDEXES['(default)'].indexes;
 const devPending = PENDING_INDEXES['ferni-dev'].indexes;
 
@@ -62,7 +63,7 @@ describe('firestore index drift', () => {
     ]);
   });
 
-  it('the repo file deletes nothing in prod; it only creates the declared pending composites and overrides', () => {
+  it('the repo file deletes nothing in prod; every declared composite is live, it only creates overrides', () => {
     const drift = computeDrift(indexFile(), prod());
     expect(drift.wouldDelete).toEqual([]);
     expect(drift.allowedDelete).toEqual([]);
@@ -70,44 +71,6 @@ describe('firestore index drift', () => {
       `field override ${field} indexes=[ASCENDING/COLLECTION, DESCENDING/COLLECTION, CONTAINS/COLLECTION, ASCENDING/COLLECTION_GROUP]`;
     expect(drift.wouldCreate).toEqual(
       [
-        // the activity ledger's readers (activity-store.ts listActivity), not deployed yet
-        'composite activity (COLLECTION): state ASCENDING, updatedAt DESCENDING',
-        'composite activity (COLLECTION): subjectKeys CONTAINS, state ASCENDING, updatedAt DESCENDING',
-        'composite activity (COLLECTION): subjectKeys CONTAINS, updatedAt DESCENDING',
-        // AD-07 compound query composites, not deployed yet
-        'composite action_executions (COLLECTION): ruleId ASCENDING, status ASCENDING, createdAt ASCENDING',
-        'composite audit_log (COLLECTION): status ASCENDING, canUndo ASCENDING, executedAt DESCENDING',
-        // the admin BTH telemetry query (getCapabilityTelemetry), not deployed yet
-        'composite bth_production_events (COLLECTION): capability ASCENDING, timestamp ASCENDING',
-        // the no-report watch sweep (call-result-watchdog.ts, CALL_RESULT_WATCHDOG), not deployed yet
-        'composite call_result_watchdogs (COLLECTION_GROUP): status ASCENDING, dueAt ASCENDING',
-        'composite causal_timeseries (COLLECTION): variable ASCENDING, timestamp ASCENDING',
-        'composite concierge_requests (COLLECTION): userId ASCENDING, status ASCENDING, createdAt DESCENDING',
-        // the wisdom reads' filtered lists (wisdom-intelligence-services.ts): prod 11-16..23
-        // failed 4 of them with FAILED_PRECONDITION, and the other 2 share the shape
-        'composite enough_statements (COLLECTION): domain ASCENDING, recordedAt DESCENDING',
-        'composite feature_votes (COLLECTION): userId ASCENDING, createdAt DESCENDING',
-        'composite founder_stories (COLLECTION): approved ASCENDING, createdAt DESCENDING',
-        'composite future_self_letters (COLLECTION): timeframe ASCENDING, generatedAt DESCENDING',
-        'composite gift_history (COLLECTION): contactId ASCENDING, date DESCENDING',
-        'composite items (COLLECTION): status ASCENDING, endDate DESCENDING',
-        'composite items (COLLECTION): toolType ASCENDING, createdAt DESCENDING',
-        'composite legacy_statements (COLLECTION): importance ASCENDING, recordedAt DESCENDING',
-        'composite life_chapters (COLLECTION): status ASCENDING, startDate DESCENDING',
-        'composite life_theses (COLLECTION): domain ASCENDING, createdAt DESCENDING',
-        'composite meeting_interactions (COLLECTION): personEmail ASCENDING, date DESCENDING',
-        'composite meeting_outcomes (COLLECTION): processedAt ASCENDING, endTime ASCENDING',
-        'composite paradoxes (COLLECTION): status ASCENDING, recordedAt DESCENDING',
-        'composite publisher_errors (COLLECTION): publisherId ASCENDING, timestamp DESCENDING',
-        'composite publisher_usage (COLLECTION): publisherId ASCENDING, date ASCENDING',
-        'composite scheduled_calls (COLLECTION_GROUP): status ASCENDING, updatedAt ASCENDING',
-        'composite scheduled_outreach (COLLECTION): status ASCENDING, updatedAt ASCENDING',
-        'composite sessions (COLLECTION): userId ASCENDING, startTime DESCENDING',
-        'composite visual_memories (COLLECTION): deletedAt ASCENDING, createdAt DESCENDING',
-        // the waitlist wave store's lapse query (wave-store.ts), not deployed yet
-        'composite waitlist (COLLECTION): status ASCENDING, seatExpiresAt ASCENDING',
-        'composite wisdom_incubation (COLLECTION): status ASCENDING, recordedAt DESCENDING',
-        'composite wisdom_patterns (COLLECTION): patternType ASCENDING, occurrences DESCENDING',
         // AD-04 TTL collection-group overrides + AD-07 family_checkin_calls.id + IM-04 summaries.timestamp
         ...[
           'ceo_blockers.expiresAt',
@@ -196,11 +159,11 @@ describe('firestore index drift', () => {
     const drift = computeDrift(indexFile(), dev(), devAllow);
     expect(drift.wouldDelete).toEqual([]);
     expect(drift.staleAllow).toEqual([]);
-    expect(drift.allowedDelete).toHaveLength(15);
+    expect(drift.allowedDelete).toHaveLength(14);
     const prodTtls = prod().ttls.map((f) =>
       f.name.split('/collectionGroups/')[1].replace('/fields/', '.')
     );
-    expect(prodTtls).toHaveLength(20);
+    expect(prodTtls).toHaveLength(21);
     // Each prod policy is either already on dev or one the next dev deploy adds.
     const devTtls = new Set(
       dev().ttls.map((f) => f.name.split('/collectionGroups/')[1].replace('/fields/', '.'))
@@ -212,9 +175,9 @@ describe('firestore index drift', () => {
       ).toBe(true);
   });
 
-  it('without the allow-list, dev fails on its 15 dev-only TTL policies', () => {
+  it('without the allow-list, dev fails on its 14 dev-only TTL policies', () => {
     const drift = computeDrift(indexFile(), dev());
-    expect(drift.wouldDelete).toHaveLength(15);
+    expect(drift.wouldDelete).toHaveLength(14);
     expect(report('ferni-dev', 'fixture', drift).ok).toBe(false);
   });
 
@@ -225,7 +188,7 @@ describe('firestore index drift', () => {
       'field override rate_limits.expireAt [TTL policy] indexes=[ASCENDING/COLLECTION, DESCENDING/COLLECTION, CONTAINS/COLLECTION]',
     ]);
     // ...and every dev-only entry is stale against prod, which has none of them.
-    expect(drift.staleAllow).toHaveLength(15);
+    expect(drift.staleAllow).toHaveLength(14);
   });
 
   it('an allow-list entry whose offset no longer matches the listing fails', () => {
@@ -252,23 +215,45 @@ describe('firestore index drift', () => {
 });
 
 describe('declared but not live (#4609)', () => {
+  // Every declared composite is live now (2026-12-28), so these tests take two out of the
+  // listing to stand for a gap: the paradoxes and life-chapters lists (one composite each).
+  const GAP_GROUPS = ['paradoxes', 'life_chapters'];
+  const gapped = (listing: ReturnType<typeof prod>): ReturnType<typeof prod> => ({
+    ...listing,
+    composite: listing.composite.filter((c) => !GAP_GROUPS.includes(groupOf(c.name))),
+  });
+  const gap = computeDrift(indexFile(), gapped(prod()), {}, []).missing;
+
+  it('the listing gap is the two composites taken out', () => {
+    expect(gap).toEqual([
+      'composite life_chapters (COLLECTION): status ASCENDING, startDate DESCENDING',
+      'composite paradoxes (COLLECTION): status ASCENDING, recordedAt DESCENDING',
+    ]);
+  });
+
+  it('nothing is pending: every declared composite is live in both databases', () => {
+    expect([prodPending, devPending]).toEqual([[], []]);
+    expect(computeDrift(indexFile(), prod(), {}, prodPending).missing).toEqual([]);
+    expect(computeDrift(indexFile(), dev(), devAllow, devPending).missing).toEqual([]);
+  });
+
   it('a declared composite the listing lacks and nothing pends fails, naming each one', () => {
-    const drift = computeDrift(indexFile(), prod(), {}, []);
-    expect(drift.missing).toHaveLength(31);
+    const drift = computeDrift(indexFile(), gapped(prod()), {}, []);
+    expect(drift.missing).toHaveLength(2);
     const out = report('(default)', 'fixture', drift);
     expect(out.ok).toBe(false);
     expect(out.text).toContain(
-      'x composite waitlist (COLLECTION): status ASCENDING, seatExpiresAt ASCENDING'
+      'x composite paradoxes (COLLECTION): status ASCENDING, recordedAt DESCENDING'
     );
-    expect(out.text).toContain('FAIL: 31 declared index(es) are not live in (default)');
+    expect(out.text).toContain('FAIL: 2 declared index(es) are not live in (default)');
   });
 
-  it('the same gap on PENDING_INDEXES passes, in prod and in dev', () => {
-    const p = computeDrift(indexFile(), prod(), {}, prodPending);
+  it('the same gap on a pending list passes, in prod and in dev', () => {
+    const p = computeDrift(indexFile(), gapped(prod()), {}, gap);
     expect([p.missing, p.stalePending]).toEqual([[], []]);
-    expect(p.pendingCreates).toHaveLength(31);
+    expect(p.pendingCreates).toHaveLength(2);
     expect(report('(default)', 'fixture', p).ok).toBe(true);
-    const d = computeDrift(indexFile(), dev(), devAllow, devPending);
+    const d = computeDrift(indexFile(), gapped(dev()), devAllow, gap);
     expect([d.missing, d.stalePending]).toEqual([[], []]);
     expect(report('ferni-dev', 'fixture', d).ok).toBe(true);
   });
@@ -282,9 +267,9 @@ describe('declared but not live (#4609)', () => {
       'fixture',
       computeDrift(
         { ...file, indexes: file.indexes.filter((i) => i !== gone) },
-        prod(),
+        gapped(prod()),
         {},
-        prodPending
+        gap
       )
     );
     expect(out.ok).toBe(false);
@@ -299,8 +284,8 @@ describe('declared but not live (#4609)', () => {
   });
 
   it('a pending entry that is live by now fails as stale, so the list cannot outlive the gap', () => {
-    const drift = computeDrift(indexFile(), deployed(prod(), '(default)'), {}, prodPending);
-    expect(drift.stalePending).toHaveLength(31);
+    const drift = computeDrift(indexFile(), prod(), {}, gap);
+    expect(drift.stalePending).toHaveLength(2);
     const out = report('(default)', 'fixture', drift);
     expect(out.ok).toBe(false);
     expect(out.text).toContain('FAIL: update PENDING_INDEXES');
@@ -309,7 +294,7 @@ describe('declared but not live (#4609)', () => {
   it('a pending entry for an index the file no longer declares fails as stale', () => {
     const file = indexFile();
     const only = file.indexes.filter((i) => i.collectionGroup !== 'life_chapters');
-    const drift = computeDrift({ ...file, indexes: only }, prod(), {}, prodPending);
+    const drift = computeDrift({ ...file, indexes: only }, gapped(prod()), {}, gap);
     expect(drift.stalePending).toEqual([
       'composite life_chapters (COLLECTION): status ASCENDING, startDate DESCENDING',
     ]);
