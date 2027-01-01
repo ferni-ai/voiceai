@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { DIMENSIONS, earlierCallsIn, earlierCallsOf, promptFor } from '../judge.mjs';
+import { DIMENSIONS, earlierCallsIn, earlierCallsOf, promptFor, whenBefore } from '../judge.mjs';
 
 const persona = { id: 'ferni', name: 'Ferni', bio: '' };
 const order = Object.keys(DIMENSIONS);
@@ -53,8 +53,8 @@ describe('promptFor with earlier calls', () => {
     const text = p([first, second]);
     expect(text).toContain('EARLIER CALLS between the same two, oldest first');
     expect(text).not.toContain('There was no earlier call');
-    const a = text.indexOf('Call 1:');
-    const b = text.indexOf('Call 2:');
+    const a = text.indexOf('Call 1 (');
+    const b = text.indexOf('Call 2 (');
     expect(a).toBeGreaterThan(-1);
     expect(b).toBeGreaterThan(a);
     expect(text.indexOf('Larkfield')).toBeGreaterThan(a);
@@ -86,5 +86,47 @@ describe('earlierCallsIn (the run directory)', () => {
     const f = put('memlive-mover-quiz-n1sweep.json', quiz);
     const said = earlierCallsIn(f, quiz).map((r) => r.events[1].text);
     expect(said).toEqual(['We are moving to a town called Larkfield.', 'Seeded line.', 'The movers come on the ninth.']);
+  });
+});
+
+describe('whenBefore (how long ago the judge is told an earlier call was)', () => {
+  const MIN = 60_000;
+  const DAY = 86_400_000;
+  const zone = 'America/New_York';
+  const at = (wallT0) => ({ wallT0, meta: { caller_tz: zone } });
+  const now = 1_795_765_440_136; // the 11-27 memlive quiz, 2026-11-27 02:44 in New York
+
+  it('a seed call minutes earlier is the same day, so "today" about it is not invented', () => {
+    const text = whenBefore(at(now - 2.4 * MIN), at(now));
+    expect(text).toContain('2 minutes earlier, the same day (Friday 2026-11-27)');
+    expect(text).toContain('"today"');
+    expect(text).not.toContain('days before');
+  });
+
+  it('earlier than local midnight is the day before, with no "today" claim', () => {
+    const text = whenBefore(at(now - 3 * 60 * MIN), at(now));
+    expect(text).toBe('3 hours earlier, the day before (Thursday 2026-11-26)');
+  });
+
+  it('a call from days ago says how many days, by the caller\'s calendar', () => {
+    expect(whenBefore(at(now - 3 * DAY), at(now))).toBe('3 days before (Tuesday 2026-11-24)');
+  });
+
+  it('without both start times or a known zone keeps the old wording', () => {
+    expect(whenBefore({}, at(now))).toBe('days before');
+    expect(whenBefore(at(now), {})).toBe('days before');
+    expect(whenBefore(at(now + MIN), at(now))).toBe('days before');
+    expect(whenBefore(at(now - MIN), { wallT0: now })).toBe('days before');
+    expect(whenBefore(at(now - MIN), { wallT0: now, meta: { caller_tz: 'Nowhere/Land' } })).toBe('days before');
+  });
+
+  it('the prompt carries the real gap for one call and for each of several', () => {
+    const later = { ...quiz, wallT0: now, meta: { ...quiz.meta, caller_tz: zone } };
+    const one = promptFor(later, { ...first, wallT0: now - 5 * MIN }, order, persona, opts);
+    expect(one).toContain('EARLIER CALL between the same two (5 minutes earlier, the same day');
+    expect(one).not.toContain('days before;');
+    const two = promptFor(later, [{ ...first, wallT0: now - 2 * DAY }, { ...second, wallT0: now - 4 * MIN }], order, persona, opts);
+    expect(two).toContain('Call 1 (2 days before (Wednesday 2026-11-25)):');
+    expect(two).toContain('Call 2 (4 minutes earlier, the same day');
   });
 });
