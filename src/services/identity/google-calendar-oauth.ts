@@ -34,6 +34,7 @@ import { noteLinkedTokenUse } from '../../utils/linked-token-use.js';
 import { GOOGLE_CALENDAR_SCOPES } from '../../config/google-calendar-scopes.js';
 import { isInsufficientLink } from './google-link-scope.js';
 import { getRateLimiter } from '../../tools/rate-limiter.js';
+import { googleReadBackoffOn, guardedGoogleItems } from './google-calendar-read-guard.js';
 import type { GoogleAttendee, GoogleOrganizer } from './google-event-invite.js';
 
 // CONFIGURATION
@@ -432,36 +433,33 @@ export async function deleteEvent(
 }
 
 /**
- * Get events in a time range (with rate limiting)
+ * Get events in a time range (with rate limiting); `read.userId` is whose calendar it is.
  */
 export async function getEvents(
   accessToken: string,
   calendarId: string,
   timeMin: Date,
   timeMax: Date,
-  maxResults = 50
+  read: { userId: string; maxResults?: number }
 ): Promise<CalendarEvent[]> {
+  const params = new URLSearchParams({
+    timeMin: timeMin.toISOString(),
+    timeMax: timeMax.toISOString(),
+    maxResults: String(read.maxResults ?? 50),
+    singleEvents: 'true',
+    orderBy: 'startTime',
+  });
+  const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events?${params}`;
+  // GOOGLE_CALENDAR_READ_BACKOFF: backoff + breaker; a refused read throws, never reads as no events
+  if (googleReadBackoffOn()) {
+    return guardedGoogleItems<CalendarEvent>(read.userId, url, accessToken, 'get events');
+  }
   const rateLimiter = getRateLimiter('google-calendar');
   if (!rateLimiter.tryAcquire()) {
     getLogger().warn('Google Calendar API rate limited');
     return [];
   }
-
-  const params = new URLSearchParams({
-    timeMin: timeMin.toISOString(),
-    timeMax: timeMax.toISOString(),
-    maxResults: maxResults.toString(),
-    singleEvents: 'true',
-    orderBy: 'startTime',
-  });
-
-  const response = await fetch(
-    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events?${params}`,
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    }
-  );
-
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
   if (!response.ok) {
     const error = await response.text();
     throw new Error(`Failed to get events: ${error}`);

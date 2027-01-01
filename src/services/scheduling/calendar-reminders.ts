@@ -503,8 +503,8 @@ export async function syncFromGoogleCalendar(
     // Fetch events for the next 30 days
     const now = new Date();
     const thirtyDaysLater = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-
-    const googleEvents = await getEvents(token, 'primary', now, thirtyDaysLater, 100);
+    const read = { userId, maxResults: 100 };
+    const googleEvents = await getEvents(token, 'primary', now, thirtyDaysLater, read);
 
     let syncedCount = 0;
     for (const gEvent of googleEvents) {

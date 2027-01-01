@@ -185,7 +185,7 @@ export async function getCalendarBusyProfile(userId: string): Promise<CalendarBu
     }
 
     // Get actual events for more detail
-    const events = await getEvents(accessToken, 'primary', now, endOfTomorrow);
+    const events = await getEvents(accessToken, 'primary', now, endOfTomorrow, { userId });
 
     // Enrich busy slots with event names
     for (const slot of busySlots) {

@@ -9,7 +9,11 @@
  *
  * @module tools/domains/calendar/calendar-connection-gate
  */
-import { getDayOverview, getWeekOverview } from '../../../services/calendar/index.js';
+import {
+  getDayOverview,
+  getWeekOverview,
+  withGoogleReadStatus,
+} from '../../../services/calendar/index.js';
 import { isConnected } from '../../../services/calendar/calendar-service.js';
 import { describeFerniList } from '../../../services/calendar/ferni-list.js';
 import { readOrUnchecked } from '../../../services/calendar/calendar-load-state.js';
@@ -108,6 +112,10 @@ async function withOutlookHonesty(write: boolean, run: () => Promise<unknown>): 
 const maybeIncomplete = (out: unknown, unknown: boolean): unknown =>
   unknown && typeof out === 'string' ? `${out}\n${CALENDAR_MAYBE_INCOMPLETE}` : out;
 
+/** GOOGLE_CALENDAR_READ_BACKOFF: a refused read is never clear; nothing else listed says unchecked. */
+const googleRefusedAnswer = (out: unknown, listedWithoutGoogle: number): unknown =>
+  listedWithoutGoogle > 0 ? maybeIncomplete(out, true) : CALENDAR_UNCHECKED;
+
 /** No other calendar and the Outlook link doc unread: no "none connected", no Outlook named. */
 async function uncheckedReply(mode: string, run: () => Promise<unknown>): Promise<string> {
   if (mode === 'read' || mode === 'clear') return CALENDAR_UNCHECKED;
@@ -163,8 +171,13 @@ function gate(def: ToolDefinition): ToolDefinition {
           const { userId } = ctx;
           if (!userId) return original(params, options);
           const run = async (): Promise<unknown> => gated(userId, params, options);
-          // CALENDAR_LOAD_FAIL_HONEST: a read that hit a failed load is not a clear calendar
-          return mode === 'read' || mode === 'clear' ? readOrUnchecked(userId, run) : run();
+          if (mode !== 'read' && mode !== 'clear') return run();
+          // CALENDAR_LOAD_FAIL_HONEST: a read that hit a failed load is not a clear calendar;
+          // GOOGLE_CALENDAR_READ_BACKOFF: nor is one Google refused (a structured status instead)
+          return withGoogleReadStatus(
+            async () => readOrUnchecked(userId, run),
+            googleRefusedAnswer
+          );
         },
       };
     },

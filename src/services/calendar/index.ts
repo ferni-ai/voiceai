@@ -134,6 +134,8 @@ export {
   outlookStatusLinked,
   pkceChallenge,
 } from './providers/outlook-state.js';
+// GOOGLE_CALENDAR_READ_BACKOFF: a calendar tool read that Google refused, as a structured status
+export { withGoogleReadStatus } from '../identity/google-calendar-read-guard.js';
 
 // ============================================================================
 // BACKWARD COMPATIBILITY
