@@ -5,7 +5,7 @@
  * Handles searching, playing, and managing music during games.
  */
 
-import { getMusicPlayer, type MusicTrack } from '../../audio/music-player.js';
+import { getMusicPlayer, type MusicTrack } from '../../audio/index.js';
 import { getLogger, replyForLog } from '../../utils/safe-logger.js';
 import { findTrack, searchItunes, type iTunesTrack } from '../itunes.js';
 

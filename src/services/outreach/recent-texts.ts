@@ -21,7 +21,7 @@ import {
   forgetFreshReadEnabled,
   forgottenWithin,
   type ForgottenCheck,
-} from '../../memory/recall/forget-every-reader.js';
+} from '../../memory/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { withoutDashes } from '../../utils/text-utils.js';
 import { CHECKINS, checkinDb, type StoredCheckin, type TextKind } from './checkin-replies.js';

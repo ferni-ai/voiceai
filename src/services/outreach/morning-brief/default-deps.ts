@@ -32,7 +32,7 @@ import {
 } from '../../../memory/index.js';
 import { usersWithFlag } from '../../platform/cohort-flags.js';
 import { storedTextForOwner } from '../../../tools/domains/proactive/outreach/index.js';
-import { judgedRowText, singleWriterFor } from '../../superhuman/commitment-single-writer.js';
+import { judgedRowText, singleWriterFor } from '../../superhuman/index.js';
 import { resolveClaimStore } from '../../../tasks/scheduled/calendar-briefing-job.js';
 import { pushUnlessFocusHeld } from '../focus-send-hold.js';
 import { firestoreTextStore, sendGuardedText } from '../guarded-text.js';

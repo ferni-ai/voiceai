@@ -23,7 +23,7 @@
  * @module services/session/last-summary
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
-import type { ForgottenCheck } from '../../memory/recall/forget-every-reader.js';
+import type { ForgottenCheck } from '../../memory/index.js';
 import { summaryCheck } from '../../memory/recall/forget-key-points.js';
 import { createLogger } from '../../utils/safe-logger.js';
 

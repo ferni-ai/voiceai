@@ -17,7 +17,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { registerInterval, clearNamedInterval, hasInterval } from '../../utils/interval-manager.js';
-import type { RedisCache } from '../../memory/redis-cache.js';
+import type { RedisCache } from '../../memory/index.js';
 
 const log = createLogger({ module: 'MemoryCacheManager' });
 

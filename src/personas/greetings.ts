@@ -784,7 +784,7 @@ function generateMemoryBasedGreeting(
 // MAIN GREETING FUNCTION
 // ============================================================================
 
-import { generateProactiveOpener, type OpenerContext } from '../conversation/proactive-starters.js';
+import { generateProactiveOpener, type OpenerContext } from '../conversation/index.js';
 import { getJourneyGreetingEnhancement } from '../intelligence/context-builders/external/personal-journey.js';
 import type { BundleRuntimeEngine } from './bundles/runtime.js';
 import { generateCompositionalGreeting } from './compositional-greetings.js';
