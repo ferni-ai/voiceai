@@ -1,29 +1,20 @@
-/**
- * Tool Registry
- *
- * Central registry for all tools in the system.
- * Tools register themselves by domain/capability, and agents
- * select which domains they need in their manifest.
- *
- * USAGE:
- *
- * // Register a tool
- * toolRegistry.register({
- *   id: 'createAppointment',
- *   name: 'Create Appointment',
- *   domain: 'calendar',
- *   create: (ctx) => ({ ... })
- * });
- *
- * // Build tools for an agent
- * const tools = await toolRegistry.buildToolSet({
- *   domains: ['calendar', 'memory'],
- *   required: ['handoff'],
- *   forbidden: ['dayTrade']
- * }, context);
- */
-
+/** Central Tool Registry — indexes tools by domain/category/tag and CapabilityContracts. */
 import { getLogger } from '../../utils/safe-logger.js';
+import {
+  isSpeculativelySafe,
+  resolveCapabilityContract,
+  validateCapabilityContract,
+  type ResolvedCapabilityContract,
+} from './capability-contract.js';
+import {
+  auditContractCoverage,
+  buildCompensationPlan,
+  selectAffordances,
+  type AffordanceSelectionResult,
+  type AffordanceWorldState,
+  type CompensationStep,
+  type ContractCoverageReport,
+} from './capability-graph.js';
 import { registeredCreate } from './registered-create.js'; // userId, results, outbound gate
 import { toolAvailable } from './tool-availability.js';
 import { ownedDefinition } from './tool-id-owners.js';
@@ -48,41 +39,23 @@ import {
   type ToolSetSpec,
 } from './types.js';
 
-// ============================================================================
-// TOOL REGISTRY CLASS
-// ============================================================================
-
 export class ToolRegistry {
-  /** All registered tools */
   private tools = new Map<string, ToolDefinition>();
-
-  /** Index: domain -> tool IDs */
   private domainIndex = new Map<ToolDomain, Set<string>>();
-
-  /** Index: category -> tool IDs */
   private categoryIndex = new Map<ToolCategory, Set<string>>();
-
-  /** Index: tag -> tool IDs */
   private tagIndex = new Map<string, Set<string>>();
-
-  /** Event handlers */
   private eventHandlers = new Set<RegistryEventHandler>();
-
-  /** Initialization flag */
   private initialized = false;
 
   constructor() {
-    // Initialize domain indexes
     for (const domain of ALL_TOOL_DOMAINS) {
       this.domainIndex.set(domain, new Set());
     }
   }
 
-  // ===================== REGISTRATION =====================
-
-  /** Register a tool definition */
   register(input: ToolDefinition): void {
     const errors = validateToolDefinition(input);
+    if (input.contract) errors.push(...validateCapabilityContract(input.contract));
     if (errors.length > 0) {
       getLogger().error({ toolId: input.id, errors }, 'Invalid tool definition');
       throw new Error(`Invalid tool definition: ${errors.join(', ')}`);
@@ -588,20 +561,37 @@ export class ToolRegistry {
     };
   }
 
-  /**
-   * Check if registry is initialized
-   */
+  getCapabilityContract(toolId: string): ResolvedCapabilityContract | undefined {
+    const def = this.tools.get(toolId);
+    return def ? resolveCapabilityContract(def) : undefined;
+  }
+
+  isSpeculativelySafe(toolId: string): boolean {
+    const contract = this.getCapabilityContract(toolId);
+    return contract ? isSpeculativelySafe(contract) : false;
+  }
+
+  selectAffordances(world: AffordanceWorldState): AffordanceSelectionResult {
+    return selectAffordances(this.tools.values(), world);
+  }
+
+  buildCompensationPlan(executedToolIds: readonly string[]): CompensationStep[] {
+    return buildCompensationPlan(executedToolIds, this.tools);
+  }
+
+  getCapabilityCoverage(): ContractCoverageReport {
+    return auditContractCoverage(this.tools.values());
+  }
+
   isInitialized(): boolean {
     return this.initialized;
   }
 
-  /** Mark registry as initialized. */
   markInitialized(): void {
     this.initialized = true;
     getLogger().info(this.getStats(), 'Tool registry initialized');
   }
 
-  /** Clear the registry (for testing). */
   clear(): void {
     this.tools.clear();
     for (const set of this.domainIndex.values()) set.clear();
@@ -611,25 +601,16 @@ export class ToolRegistry {
   }
 }
 
-/** Global tool registry instance. */
 export const toolRegistry = new ToolRegistry();
-
-/** Register a tool with the global registry. */
 export function registerTool(definition: ToolDefinition): void {
   toolRegistry.register(definition);
 }
-
-/** Register multiple tools with the global registry. */
 export function registerTools(definitions: ToolDefinition[]): void {
   toolRegistry.registerAll(definitions);
 }
-
-/** Get a tool from the global registry. */
 export function getTool(toolId: string): ToolDefinition | undefined {
   return toolRegistry.get(toolId);
 }
-
-/** Build a tool set from the global registry. */
 export function buildToolSet(spec: ToolSetSpec, ctx: ToolContext): ToolSetResult {
   return toolRegistry.buildToolSet(spec, ctx);
 }
