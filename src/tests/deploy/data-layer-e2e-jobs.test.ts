@@ -157,6 +157,7 @@ describe('Emulator Tests on pull requests follow the data-layer change filter', 
       {
         cwd: ROOT,
         encoding: 'utf8',
+        maxBuffer: 1 << 28,
       }
     )
       .split('\0')
