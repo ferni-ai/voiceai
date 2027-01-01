@@ -3,8 +3,15 @@ name: Voice Telemetry & Intelligent CI Gate
 # Verifies the SOTA voice telemetry regression gate, failure triage classifier,
 # progressive flag promoter, and workflow concurrency invariants on every PR.
 on:
+  # Keep this workflow out of the required checks: with the paths filter below, a required
+  # check that never starts would stall every PR that skips it in the merge queue.
   pull_request:
     branches: [main]
+    paths:
+      - 'src/speech/**'
+      - 'src/agents/**'
+      - 'scripts/ci/**'
+      - '.github/workflows/**'
   merge_group:
     types: [checks_requested]
     branches: [main]
