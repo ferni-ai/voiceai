@@ -37,7 +37,7 @@ overrides:
   form-data@>=2 <3: ^2.5.6
   hono@>=4 <5: ^4.12.25
   js-yaml@>=4 <5: ^4.3.2
-  js-yaml@>=3 <4: ^3.15.2
+  js-yaml@>=3 <4: ^3.15.3
   lodash@>=4 <5: ^4.18.0
   minimatch@>=3 <4: ^3.1.4
   minimatch@>=9 <10: ^9.0.7
@@ -55,7 +55,7 @@ overrides:
   tmp@>=0.2 <0.3: ^0.2.6
   vitest@>=3 <4: ^3.2.6
   vitest@>=4 <5: ^4.1.0
-  ws@>=8 <9: ^8.23.1
+  ws@>=8 <9: ^8.23.4
   vite@>=5 <6: ^6.4.3
   proxy-addr@<2.0.8: 2.0.8
   source-map-js@<1.2.2: 1.2.2
@@ -231,7 +231,7 @@ importers:
         specifier: 3.6.7
         version: 3.6.7
       ws:
-        specifier: ^8.23.1
+        specifier: ^8.23.4
         version: 8.23.4
       zod:
         specifier: 4.6.7
@@ -5529,8 +5529,8 @@ packages:
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
 
-  js-yaml@3.15.2:
-    resolution: {integrity: sha512-6EuL879VkRA+1Cz578mKMiKvjPNEuk6+r1JaFzoSWejZmtf7xWbIyw1e3KkxlkzTIt9Taw6JBhEppG7utc1P+w==}
+  js-yaml@3.15.3:
+    resolution: {integrity: sha512-QsPdBRWuIiRWy9ig+QjZEKaDTc89F1q8fvfiT2ZKPEm0iZbIxsL3zeivFQY0qyGNIartbFz2UEm8RGgMU5mVBQ==}
     hasBin: true
 
   js-yaml@4.3.3:
@@ -6002,7 +6002,7 @@ packages:
   openai@6.44.0:
     resolution: {integrity: sha512-09/gH+8jH0RgUwsgWHAaxsKGRT5zVZ95IaJUnqAWj6XejIBmnFRwq2WUIF37VtDEsmGrtPmvCs5+yBSeZGWvkA==}
     peerDependencies:
-      ws: ^8.23.1
+      ws: ^8.23.4
       zod: ^3.25 || ^4.0
     peerDependenciesMeta:
       ws:
@@ -7119,18 +7119,6 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.23.2:
-    resolution: {integrity: sha512-k8Zc7HsqpROHbKpQHKLrwhmxCjtQjinQaM0+9KTmMvwl+kKvLKS3DZWvJYcBVcc1bRX0lo9T0zgVwmmclQ9V7g==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
   ws@8.23.4:
     resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
@@ -8227,7 +8215,7 @@ snapshots:
       google-auth-library: 10.9.1
       p-retry: 4.6.2
       protobufjs: 7.6.6
-      ws: 8.23.2
+      ws: 8.23.4
     optionalDependencies:
       '@modelcontextprotocol/sdk': 1.32.3(zod@4.6.7)
     transitivePeerDependencies:
@@ -8253,7 +8241,7 @@ snapshots:
       google-auth-library: 10.9.1
       p-retry: 4.6.2
       protobufjs: 7.6.6
-      ws: 8.23.2
+      ws: 8.23.4
     optionalDependencies:
       '@modelcontextprotocol/sdk': 1.32.3(zod@4.6.7)
     transitivePeerDependencies:
@@ -8585,7 +8573,7 @@ snapshots:
     dependencies:
       '@livekit/agents': 1.12.1(patch_hash=e8940cd0faad07da4eeb90c5137924853bd14bf7e5d236b7c81bc3bdc9afa75f)(@livekit/rtc-node@1.2.4)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7)
       '@livekit/rtc-node': 1.2.4
-      ws: 8.23.2
+      ws: 8.23.4
       zod: 4.6.7
     transitivePeerDependencies:
       - bufferutil
@@ -8613,8 +8601,8 @@ snapshots:
     dependencies:
       '@livekit/agents': 1.12.1(patch_hash=e8940cd0faad07da4eeb90c5137924853bd14bf7e5d236b7c81bc3bdc9afa75f)(@livekit/rtc-node@1.2.4)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7)
       '@livekit/rtc-node': 1.2.4
-      openai: 6.44.0(ws@8.23.2)(zod@4.6.7)
-      ws: 8.23.2
+      openai: 6.44.0(ws@8.23.4)(zod@4.6.7)
+      ws: 8.23.4
       zod: 4.6.7
     transitivePeerDependencies:
       - bufferutil
@@ -8625,7 +8613,7 @@ snapshots:
       '@livekit/agents': 1.12.1(patch_hash=e8940cd0faad07da4eeb90c5137924853bd14bf7e5d236b7c81bc3bdc9afa75f)(@livekit/rtc-node@1.2.4)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7)
       '@livekit/rtc-node': 1.2.4
       onnxruntime-node: 1.30.0
-      ws: 8.23.2
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -8664,12 +8652,12 @@ snapshots:
       jsonrepair: 3.15.0
       livekit-server-sdk: 2.21.0
       ofetch: 1.5.1
-      openai: 6.44.0(ws@8.23.2)(zod@4.6.7)
+      openai: 6.44.0(ws@8.23.4)(zod@4.6.7)
       pidusage: 4.0.1
       pino: 8.21.0
       pino-pretty: 11.3.0
       sharp: 0.35.6(@types/node@22.20.8)
-      ws: 8.23.2
+      ws: 8.23.4
       zod: 4.6.7
       zod-to-json-schema: 3.25.2(zod@4.6.7)
     transitivePeerDependencies:
@@ -11875,7 +11863,7 @@ snapshots:
 
   gray-matter@4.0.3:
     dependencies:
-      js-yaml: 3.15.2
+      js-yaml: 3.15.3
       kind-of: 6.0.3
       section-matter: 1.0.0
       strip-bom-string: 1.0.0
@@ -12089,7 +12077,7 @@ snapshots:
 
   js-tokens@4.0.0: {}
 
-  js-yaml@3.15.2:
+  js-yaml@3.15.3:
     dependencies:
       esprima: 4.0.1
 
@@ -12533,11 +12521,6 @@ snapshots:
       define-lazy-prop: 2.0.0
       is-docker: 2.2.1
       is-wsl: 2.2.0
-
-  openai@6.44.0(ws@8.23.2)(zod@4.6.7):
-    optionalDependencies:
-      ws: 8.23.2
-      zod: 4.6.7
 
   openai@6.44.0(ws@8.23.4)(zod@4.6.7):
     optionalDependencies:
@@ -13829,8 +13812,6 @@ snapshots:
       strip-ansi: 7.2.0
 
   wrappy@1.0.2: {}
-
-  ws@8.23.2: {}
 
   ws@8.23.4: {}
 

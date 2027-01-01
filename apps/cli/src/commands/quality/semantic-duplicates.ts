@@ -205,7 +205,10 @@ export async function localEmbed(): Promise<Embed> {
 
 /** Every exported function in the tracked source files at `root`. */
 export function poolAt(root: string): ExportedFn[] {
-  const listed = execFileSync('git', ['ls-files', '-z', '--', ...SOURCES], { cwd: root });
+  const listed = execFileSync('git', ['ls-files', '-z', '--', ...SOURCES], {
+    cwd: root,
+    maxBuffer: 1 << 28,
+  });
   const files = listed
     .toString()
     .split('\0')

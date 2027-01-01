@@ -190,6 +190,7 @@ export function trackedVerdict(realRoot: string, rel: string): Verdict | null {
   const listed = execFileSync('git', ['--literal-pathspecs', 'ls-files', '-z', '--', rel], {
     cwd: realRoot,
     encoding: 'utf8',
+    maxBuffer: 1 << 28,
   }).split('\0');
   return listed.includes(parts.join('/')) ? null : 'REFUSED (untracked)';
 }
