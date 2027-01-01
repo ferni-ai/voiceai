@@ -132,10 +132,40 @@ describe('log-tool-arg-shapes: which calls carry the text a tool was called with
     ]);
   });
 
+  const about = (body: string): string[] =>
+    flags(tool('aboutPerson: z.string()', 'aboutPerson', body));
+
+  it('flags a length helper joined to the text with &&: the text still reaches the log', () => {
+    expect(about("log.info({ x: nameShape(aboutPerson) && aboutPerson }, 'x');")).toEqual([
+      'x: nameShape(aboutPerson) && aboutPerson',
+    ]);
+  });
+
+  it('flags a length helper with the text added after it', () => {
+    expect(flags(tool(TOPIC, 'topic', "log.info({ y: nameShape(x) + topic }, 'x');"))).toEqual([
+      'y: nameShape(x) + topic',
+    ]);
+    // ends in a call too, so only the no-parentheses rule inside the call catches it
+    expect(
+      flags(tool(TOPIC, 'topic', "log.info({ y: nameShape(x) + String(topic) }, 'x');"))
+    ).toEqual(['y: nameShape(x) + String(topic)']);
+  });
+
+  it('flags a length helper that only picks between the text and nothing', () => {
+    expect(
+      about("log.info({ x: nameShape(aboutPerson).hadName ? aboutPerson : '' }, 'x');")
+    ).toEqual(["x: nameShape(aboutPerson).hadName ? aboutPerson : ''"]);
+  });
+
   it('does not flag a length, a count, an enum, an id, a name, or what the tool did not take', () => {
     expect(flags(tool(TOPIC, 'topic', "log.info(lengthsOf({ topic }), 'noted');"))).toEqual([]);
     expect(
       flags(tool(TOPIC, 'topic', "log.info({ ...lengthsOf({ topic }), n: 1 }, 'x');"))
+    ).toEqual([]);
+    expect(
+      flags(
+        tool('aboutPerson: z.string()', 'aboutPerson', 'log.info({ ...nameShape(aboutPerson) });')
+      )
     ).toEqual([]);
     expect(flags(tool(TOPIC, 'topic', "log.info({ topicLength: topic.length }, 'x');"))).toEqual(
       []

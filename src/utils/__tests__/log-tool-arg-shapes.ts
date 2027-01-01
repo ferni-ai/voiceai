@@ -9,7 +9,8 @@
  * (`execute: async ({ topic, reason }, ...) => { ... }`): an argument the tool's `parameters`
  * declare as `z.string()` (or an array of them) and that the execute's logger calls log
  * as `${topic}`, `{ topic }`, `{ note: briefNote }` or bare. `lengthsOf({ topic })`
- * (utils/reply-for-log.ts), `.length`, counts and ids stay allowed. Not read here:
+ * (utils/reply-for-log.ts), `nameShape(aboutPerson)` (utils/privacy/name-shape.ts), `.length`,
+ * counts and ids stay allowed. Not read here:
  * - arguments whose names say they hold a name (`name`, `callerName`): the name-key
  *   ratchet's;
  * - an `execute` that takes its arguments whole (`async (params) =>`), and arguments aliased
@@ -34,8 +35,13 @@ export interface ToolArgLog {
 const EXECUTE = /execute\s*:\s*async\s*\(\s*\{([^}]*)\}/g;
 /** An argument that holds a name: the name-key ratchet reads those. */
 const NAME_ARG = /^names?$|[a-z]Names?$/;
-/** A value that is already a length: `lengthsOf({ topic })`, as a message-less argument or a spread. */
-const LENGTHS = /^lengthsOf\(/;
+/**
+ * A value that is already a length: `lengthsOf({ topic })` or `nameShape(aboutPerson)`, as a
+ * message-less argument or a spread. The whole value must be that one call: in
+ * `nameShape(aboutPerson) && aboutPerson` the text still reaches the log, and a call holding
+ * another call is read too (fail closed).
+ */
+const LENGTHS = /^(?:lengthsOf|nameShape)\([^()]*\)$/;
 
 /** The text arguments a destructuring names, as local names: `{ topic, note: briefNote = '' }`. */
 function textArguments(list: string, declared: string): string[] {

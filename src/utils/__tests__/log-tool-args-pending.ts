@@ -22,7 +22,7 @@ export const PENDING_4619: Record<string, string[]> = {
     'sender',
     'context',
   ],
-  'src/tools/domains/communication/superhuman-tools/llm-tools.ts': ['topic', 'aboutPerson'],
+  'src/tools/domains/communication/superhuman-tools/llm-tools.ts': ['topic'],
   'src/tools/domains/community/index.ts': [
     'interests',
     'organization',
