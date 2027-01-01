@@ -100,7 +100,6 @@
   "src/agents/voice-agent/phases/multi-agent-mode.ts",
   "src/agents/voice-agent/session-init-handler.ts",
   "src/agents/voice-agent/transcript-handler.ts",
-  "src/agents/voice-agent/turn-handler.ts",
   "src/agents/voice-agent/turn-personality.ts",
   "src/api/__tests__/account-delete-social-records.test.ts",
   "src/api/__tests__/auth-guards-awaited.test.ts",

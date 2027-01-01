@@ -48,7 +48,7 @@ const BASELINE: Record<string, number> = {
   'src/agents/voice-agent/session-init-handler.ts': 5,
   'src/agents/voice-agent/tool-tracking-handler.ts': 1,
   'src/agents/voice-agent/transcript-handler.ts': 1,
-  'src/agents/voice-agent/turn-handler.ts': 10,
+  'src/agents/voice-agent/turn-handler.ts': 5,
   'src/agents/voice-agent/user-identification-handler.ts': 1,
   'src/agents/voice-agent/voice-humanization-init-handler.ts': 1,
   'src/api/admin-routes.ts': 1,

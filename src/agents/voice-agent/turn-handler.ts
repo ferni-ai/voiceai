@@ -36,6 +36,20 @@ import { handleSlashCommand } from './slash-command-handler.js';
 import { dispatchAllTurnEvents, type EventDispatchContext } from './turn-events.js';
 import { recordAllLearningData, type LearningContext } from './turn-learning.js';
 import { processPersonality, type PersonalityContext } from './turn-personality.js';
+import {
+  buildNaturalnessInput,
+  calculateStressFromProsody,
+  mapProsodyToConcernSignals,
+} from './turn-prosody-helpers.js';
+import { executeDirectSemanticToolBypass } from './turn-direct-tool-bypass.js';
+import {
+  schedulePersonalityV2SignalDispatch,
+  scheduleUnifiedPersonalityRecording,
+} from './turn-personality-recording.js';
+import {
+  schedulePostTurnMemoryCapture,
+  scheduleRhythmAndRelationalUpdates,
+} from './turn-post-memory-capture.js';
 
 // Performance optimization imports
 import { speculateTTS } from '../../services/performance/speculative-tts.js';
@@ -82,16 +96,16 @@ import {
   DEFAULT_EXPRESSION_INTENSITY,
 } from '../../config/emotion-thresholds.js';
 // "Better Than Human" concern detection with voice prosody
-import {
-  getConcernDetectionEngine,
-  type ProsodySignals,
-} from '../../conversation/concern-detection.js';
+import { getConcernDetectionEngine } from '../../conversation/concern-detection.js';
 import type { ProsodyFeatures } from '../../speech/audio-prosody/types.js';
 import { getVoiceBiomarkerPipeline } from '../../speech/voice-biomarkers/index.js';
 import { mapProsodyToVoiceFeatures } from '../../speech/voice-biomarkers/prosody-mapper.js';
 // 5C: Audio-native context for LLM (our pipeline, better than Gemini Live — we keep our TTS)
 import { buildAudioNativeContextForLLM } from '../../intelligence/context-builders/audio-native-context.js';
-import { summarizeAudioEmbedding, type AudioEmbeddingResult } from '../integrations/audio-embedding-integration.js';
+import {
+  summarizeAudioEmbedding,
+  type AudioEmbeddingResult,
+} from '../integrations/audio-embedding-integration.js';
 import { getContinuousProsodyStream } from '../../intelligence/context-builders/continuous-prosody.js';
 // Adaptive timing for "Better than Human" response latency
 import {
@@ -113,17 +127,9 @@ import {
   getNaturalnessEngine,
   processTurn as processNaturalnessTurn,
   type NaturalnessResult,
-  type TurnInput as NaturalnessTurnInput,
 } from '../../speech/naturalness/index.js';
 
-// "Better Than Human v3" - Semantic Intelligence System
-import {
-  processSemanticIntelligence,
-  type TurnSemanticData,
-} from '../../services/superhuman/semantic-intelligence/integration.js';
-
 // "Better Than Human v4" - Superhuman Intelligence Enhancements (10 modules)
-import { getRhythmIntelligence } from '../../conversation/rhythm-intelligence/engine.js';
 import {
   analyzeVoiceAndIntervene,
   checkEmotionalIntervention,
@@ -131,19 +137,14 @@ import {
 } from '../../intelligence/context-builders/superhuman/superhuman-intelligence-context.js';
 import { getMicroMomentDetector } from '../../intelligence/deep-understanding/micro-moments/engine.js';
 import { getPatternConnector } from '../../intelligence/deep-understanding/pattern-connector/engine.js';
-import { getRelationalMemory } from '../../services/superhuman/relational-memory/engine.js';
-import { momentRecorder, turnHold, writeInBackground, writeInPlace } from './crisis-turn-memory.js';
+import { turnHold, writeInPlace } from './crisis-turn-memory.js';
 import { skipsRecall } from '../processors/turn-processor/crisis-memory-recall.js';
-import { getPrimaryPersonName } from '../../services/superhuman/semantic-intelligence/person-extractor.js';
 
 // NEW: Unified Intelligence System (Levels 2-5)
 import {
   getUnifiedIntelligence,
   markProactiveInsightSurfaced,
 } from '../integrations/unified-intelligence-integration.js';
-
-// "Better Than Human" dynamic memory capture - LLM-powered extraction
-import { fastCapture } from '../../memory/dynamic/index.js';
 
 // Session Health Monitor - Function calling reliability (Jan 2026)
 import {
@@ -261,185 +262,6 @@ export interface TurnHandlerContext {
     voiceEmotion?: string;
     topics?: string[];
   }>;
-}
-
-// ============================================================================
-// PROSODY → CONCERN DETECTION BRIDGE
-// Maps voice prosody features to concern detection signals
-// ============================================================================
-
-/**
- * Map ProsodyFeatures (from audio analysis) to ProsodySignals (for concern detection).
- *
- * This bridge enables "Better Than Human" concern detection:
- * - Voice strain detection (from jitter, breathiness)
- * - Pitch instability (from pitch variance)
- * - Speech rate deviation (from baseline)
- * - Tremor detection (from shimmer, voice quality)
- * - Energy level tracking
- */
-function mapProsodyToConcernSignals(prosody: ProsodyFeatures): ProsodySignals {
-  // Calculate voice strain from jitter and breathiness
-  // High jitter + high breathiness = voice strain
-  const strain = Math.min(1, (prosody.jitter || 0) * 2 + (prosody.breathiness || 0) * 0.5);
-
-  // Pitch instability from pitch variance (normalized)
-  // Normal pitch variance is 20-50Hz, elevated is 60+Hz
-  const pitchInstability = Math.min(1, (prosody.pitchVariance || 0) / 80);
-
-  // Speech rate deviation from baseline (150 wpm normal)
-  // Deviation > 0 means faster than normal, < 0 means slower
-  const baselineSpeechRate = 150;
-  const speechRateDeviation = prosody.speechRate
-    ? (prosody.speechRate - baselineSpeechRate) / baselineSpeechRate
-    : 0;
-
-  // Pause irregularity from pause frequency and duration
-  // High pause frequency + long pauses = irregularity
-  const pauseIrregularity = Math.min(
-    1,
-    ((prosody.pauseFrequency || 0) / 10) * ((prosody.pauseDuration || 0) / 500)
-  );
-
-  // Tremor detection from shimmer and voice quality
-  const tremor =
-    (prosody.shimmer || 0) > 0.15 ||
-    prosody.voiceQuality === 'trembling' ||
-    prosody.voiceQuality === 'strained';
-
-  // Energy level normalized (typical range is -60 to 0 dB)
-  const energy = Math.min(1, Math.max(0, (prosody.energyMean + 60) / 60));
-
-  return {
-    strain,
-    pitchInstability,
-    speechRateDeviation,
-    pauseIrregularity,
-    tremor,
-    energy,
-  };
-}
-
-// ============================================================================
-// PROSODY → NATURALNESS ENGINE BRIDGE
-// Maps voice prosody and turn data to naturalness engine input
-// ============================================================================
-
-/**
- * Build NaturalnessEngine input from turn handler context.
- *
- * This bridges the turn handler's data to the naturalness engine's expected format,
- * enabling unified voice adaptation across stress, patterns, ambient, and rapport.
- */
-function buildNaturalnessInput(ctx: {
-  sessionId: string;
-  userId: string;
-  turnNumber: number;
-  userText: string;
-  agentWordCount?: number;
-  voiceEmotion?: {
-    primary?: string;
-    confidence?: number;
-    prosody?: ProsodyFeatures;
-  };
-  emotionalResult?: {
-    primary: string;
-    distressLevel?: number;
-  };
-  userData?: {
-    speechRateWPM?: number;
-    pauseBeforeMs?: number;
-  };
-  userAskedQuestion?: boolean;
-  agentInterrupted?: boolean;
-  userInterrupted?: boolean;
-}): NaturalnessTurnInput {
-  const userWordCount = ctx.userText.split(/\s+/).filter(Boolean).length;
-  const agentWordCount = ctx.agentWordCount ?? 0;
-
-  // Build audio signals from prosody (if available)
-  const audio = ctx.voiceEmotion?.prosody
-    ? {
-        stressLevel: calculateStressFromProsody(ctx.voiceEmotion.prosody),
-        anxietyMarkers: detectAnxietyMarkers(ctx.voiceEmotion.prosody),
-        breathPattern: detectBreathPattern(ctx.voiceEmotion.prosody),
-        voiceTremor: ctx.voiceEmotion.prosody.shimmer ?? 0,
-        concernLevel: ctx.emotionalResult?.distressLevel ?? 0,
-      }
-    : undefined;
-
-  return {
-    audio,
-    context: {
-      sessionId: ctx.sessionId,
-      userId: ctx.userId,
-      turnNumber: ctx.turnNumber,
-      userWordCount,
-      agentWordCount,
-      userEmotion: ctx.emotionalResult?.primary,
-      userAskedQuestion: ctx.userAskedQuestion,
-      silenceDurationMs: ctx.userData?.pauseBeforeMs,
-      agentInterrupted: ctx.agentInterrupted,
-      userInterrupted: ctx.userInterrupted,
-    },
-  };
-}
-
-/**
- * Calculate stress level from prosody features
- */
-function calculateStressFromProsody(prosody: ProsodyFeatures): number {
-  // Combine multiple stress indicators
-  const jitterContrib = Math.min(1, (prosody.jitter || 0) * 2);
-  const shimmerContrib = Math.min(1, (prosody.shimmer || 0) * 1.5);
-  const pitchVarContrib = Math.min(1, (prosody.pitchVariance || 0) / 100);
-  const breathContrib = (prosody.breathiness || 0) * 0.5;
-
-  // Weighted average
-  return Math.min(
-    1,
-    jitterContrib * 0.3 + shimmerContrib * 0.25 + pitchVarContrib * 0.25 + breathContrib * 0.2
-  );
-}
-
-/**
- * Detect anxiety markers from prosody
- */
-function detectAnxietyMarkers(prosody: ProsodyFeatures): boolean {
-  // High jitter + high pitch variance often indicates anxiety
-  const jitterHigh = (prosody.jitter || 0) > 0.02;
-  const pitchUnstable = (prosody.pitchVariance || 0) > 50;
-  const speechFast = (prosody.speechRate || 150) > 180;
-
-  return (jitterHigh && pitchUnstable) || (pitchUnstable && speechFast);
-}
-
-/**
- * Detect breath pattern from prosody
- */
-function detectBreathPattern(
-  prosody: ProsodyFeatures
-): 'normal' | 'shallow' | 'deep' | 'held' | 'irregular' | 'relaxing' {
-  const pauseFreq = prosody.pauseFrequency || 0;
-  const pauseDur = prosody.pauseDuration || 0;
-  const breathiness = prosody.breathiness || 0;
-
-  // High pause frequency with short pauses = shallow breathing
-  if (pauseFreq > 8 && pauseDur < 200) return 'shallow';
-
-  // Low pause frequency with long pauses = held breath
-  if (pauseFreq < 2 && pauseDur > 1000) return 'held';
-
-  // High breathiness with moderate pauses = deep breathing
-  if (breathiness > 0.4 && pauseDur > 500) return 'deep';
-
-  // High pause variance = irregular
-  if (pauseFreq > 5 && Math.abs(pauseDur - 400) > 300) return 'irregular';
-
-  // Low energy with slow speech = relaxing
-  if ((prosody.speechRate || 150) < 120 && breathiness > 0.2) return 'relaxing';
-
-  return 'normal';
 }
 
 // ============================================================================
@@ -697,10 +519,8 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
     const voiceEmotionForTiming =
       fullVoiceEmotion || ctx.voiceEmotion
         ? ({
-            primary:
-              fullVoiceEmotion?.primary ?? ctx.voiceEmotion?.primary ?? 'neutral',
-            confidence:
-              fullVoiceEmotion?.confidence ?? ctx.voiceEmotion?.confidence ?? 0.5,
+            primary: fullVoiceEmotion?.primary ?? ctx.voiceEmotion?.primary ?? 'neutral',
+            confidence: fullVoiceEmotion?.confidence ?? ctx.voiceEmotion?.confidence ?? 0.5,
             stressLevel: fullVoiceEmotion?.stressLevel ?? 0,
           } as import('../../speech/audio-prosody/types.js').VoiceEmotionResult)
         : undefined;
@@ -715,16 +535,10 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
       const elapsed = Date.now() - turnStartTime;
 
       // Emotion-adjusted delay: when user needs space, wait longer before filler
-      const passesEmotionDelay =
-        !isUserNeedingSpace || elapsed >= emotionMinElapsedMs;
+      const passesEmotionDelay = !isUserNeedingSpace || elapsed >= emotionMinElapsedMs;
       const baseShouldInject = shouldInjectFiller(services.sessionId, elapsed);
 
-      if (
-        !spokeFiller &&
-        currentSession &&
-        baseShouldInject &&
-        passesEmotionDelay
-      ) {
+      if (!spokeFiller && currentSession && baseShouldInject && passesEmotionDelay) {
         spokeFiller = true;
         recordFillerInjection(services.sessionId);
 
@@ -980,7 +794,8 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
       // Uses context-aware detection to filter out sarcasm and third-person references
       // ================================================================
       const delightResult = detectUserDelightWithContext(userText, {
-        sentiment: result.emotional.distressLevel > DISTRESS_NEGATIVE_SENTIMENT ? 'negative' : 'positive',
+        sentiment:
+          result.emotional.distressLevel > DISTRESS_NEGATIVE_SENTIMENT ? 'negative' : 'positive',
         intensity: result.emotional.intensity,
       });
 
@@ -1054,7 +869,10 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
         );
       const askingAdvice =
         /what (should|would) (i|you)|advice|recommend|suggest|think i should/i.test(userText);
-      if (isPhilosophical || (askingAdvice && result.emotional?.distressLevel > DISTRESS_VULNERABILITY_CHECK)) {
+      if (
+        isPhilosophical ||
+        (askingAdvice && result.emotional?.distressLevel > DISTRESS_VULNERABILITY_CHECK)
+      ) {
         fireAndForget(async () => {
           await dispatchVisibleVulnerability(sendDataMessage, {
             vulnerabilityType: isPhilosophical ? 'uncertainty' : 'admission',
@@ -1091,9 +909,7 @@ export async function handleUserTurn(ctx: TurnHandlerContext): Promise<void> {
           diag.state('🧠 BTH v4: Emotional intervention triggered', {
             trajectory: intervention.trajectory,
             guidance:
-              typeof intervention.guidance === 'string'
-                ? intervention.guidance.length
-                : undefined,
+              typeof intervention.guidance === 'string' ? intervention.guidance.length : undefined,
           });
           // Dispatch to frontend for avatar adjustment
           await sendDataMessage('emotional_intervention', {
@@ -1235,7 +1051,11 @@ Voice signals detected: ${allSignals.join(', ') || 'subtle vocal cues'}`,
             voiceEmotion: prosodySignalsList[0],
             intensity: boostedScore,
           });
-          void dispatchMicroExpression('protective', sendDataMessage, MICRO_EXPRESSION_INTENSITIES.protective);
+          void dispatchMicroExpression(
+            'protective',
+            sendDataMessage,
+            MICRO_EXPRESSION_INTENSITIES.protective
+          );
 
           // ================================================================
           // 🧘 BTH: SOMATIC PRESENCE - Physical grounding when needed
@@ -1243,7 +1063,10 @@ Voice signals detected: ${allSignals.join(', ') || 'subtle vocal cues'}`,
           // offer embodied presence ("let's take a breath together")
           // ================================================================
           const somaticTimeContext = getTimeContext();
-          if (somaticTimeContext === 'late_night' || boostedScore > SOMATIC_STEADY_PRESENCE_THRESHOLD) {
+          if (
+            somaticTimeContext === 'late_night' ||
+            boostedScore > SOMATIC_STEADY_PRESENCE_THRESHOLD
+          ) {
             void dispatchSomaticPresence(sendDataMessage, {
               somaticType: somaticTimeContext === 'late_night' ? 'breathing' : 'grounding',
               intensity: boostedScore,
@@ -1364,129 +1187,18 @@ ${result.crisis.suggestedResponse}`
     // is generated with ephemeral instructions (never stored in chat history, so
     // they can't leak). Never in a contextOnly run: routing is skipped there.
     if (result.semanticRouting?.bypassLLM && result.semanticRouting.toolResult) {
-      const { toolResult, metrics, routingPath } = result.semanticRouting;
-
-      diag.state('🎯 DIRECT TOOL: Using generateReply for natural response', {
-        toolId: toolResult.toolId,
-        confidence: metrics.confidence,
-        matchPath: metrics.matchPath,
-        latencyMs: metrics.latencyMs,
-        cacheHit: metrics.cacheHit,
-        routingPath,
+      await executeDirectSemanticToolBypass({
+        sessionId: services.sessionId,
+        userId: services.userId,
+        userName: services.userProfile?.name,
+        userText,
+        persona,
+        toolResult: result.semanticRouting.toolResult,
+        metrics: result.semanticRouting.metrics,
+        routingPath: result.semanticRouting.routingPath,
+        memoryRetrievalPromise,
+        sendDataMessage,
       });
-
-      // Record for observability (fire-and-forget)
-      fireAndForget(async () => {
-        const { recordRoutingPathEvent } =
-          await import('../../tools/semantic-router/integration/routing-observability.js');
-        recordRoutingPathEvent(
-          services.sessionId,
-          services.userId || 'anonymous',
-          routingPath || 'semantic_auto_execute',
-          toolResult.toolId,
-          metrics.latencyMs
-        );
-      }, 'semantic-routing-observability');
-
-      // Send data message about semantic routing (for frontend/analytics)
-      try {
-        await sendDataMessage('semantic_routing', {
-          toolId: toolResult.toolId,
-          confidence: metrics.confidence,
-          bypassed_llm: true,
-          routingPath,
-        });
-      } catch {
-        // Non-critical
-      }
-
-      // 🎯 CLEAN ARCHITECTURE: Use generateReply with ephemeral instructions
-      // The instructions guide ONE response only and are NOT stored in chat history.
-      // This is cleaner than context injection which can leak to TTS.
-      try {
-        const { generateReplyBySessionId, TOOL_RESPONSE_TIMEOUT_MS } =
-          await import('../shared/generate-reply-gateway.js');
-        const { buildToolResponseInstructions } =
-          await import('../processors/tool-routing-integration.js');
-
-        // FIX (Jan 2026): Get memory context even on FTIS V2 fast path.
-        // The memoryRetrievalPromise was started earlier in parallel.
-        // We await it with a short timeout to not delay tool responses.
-        let memoryContextStr: string | undefined;
-        try {
-          const memoryResult = await Promise.race([
-            memoryRetrievalPromise,
-            new Promise<null>((resolve) => setTimeout(() => resolve(null), 100)), // 100ms timeout
-          ]);
-          if (memoryResult?.injections?.[0]?.content) {
-            memoryContextStr = memoryResult.injections[0].content;
-            diag.debug('🧠 FTIS V2: Memory context retrieved for fast path', {
-              hasMemory: true,
-              memoryLength: memoryContextStr.length,
-            });
-          }
-        } catch (memoryErr) {
-          diag.debug('🧠 FTIS V2: Memory retrieval failed (non-fatal)', errorFields(memoryErr));
-        }
-
-        const instructions = buildToolResponseInstructions({
-          toolId: toolResult.toolId,
-          result: toolResult.output || toolResult.speakableResponse || 'Success',
-          success: toolResult.success,
-          personaId: persona.id,
-          personaDisplayName: persona.displayName,
-          userRequest: userText,
-          // FIX (Jan 2026): Pass user name for personalized responses on FTIS V2 fast path
-          userName: services.userProfile?.name,
-          // FIX (Jan 2026): Pass memory context for Better Than Human memory on fast path
-          memoryContext: memoryContextStr,
-        });
-
-        diag.debug('🎯 DIRECT TOOL: Calling generateReplyBySessionId', {
-          toolId: toolResult.toolId,
-          instructionsLength: instructions.length,
-        });
-
-        // generateReply with ephemeral instructions - NOT stored in chat history
-        const replyResult = await generateReplyBySessionId(services.sessionId, {
-          instructions,
-          context: `ftis-tool-${toolResult.toolId}`,
-          priority: 'high',
-          allowInterruptions: true,
-          waitForPlayout: false, // Don't block
-          fallbackMessage: toolResult.speakableResponse || 'Done!',
-          timeoutMs: TOOL_RESPONSE_TIMEOUT_MS,
-        });
-
-        if (!replyResult.success) {
-          diag.warn('🎯 DIRECT TOOL: generateReply failed, fallback was used', {
-            toolId: toolResult.toolId,
-            // no error text: safeGenerateReply logs that failure's class itself
-            usedFallback: replyResult.usedFallback,
-          });
-        }
-      } catch (replyError) {
-        // Fallback: speak directly if generateReply completely fails
-        diag.warn('🎯 DIRECT TOOL: generateReply threw, using coordinatedSay fallback', {
-          toolId: toolResult.toolId,
-          ...errorFields(replyError),
-        });
-
-        if (toolResult.speakableResponse) {
-          const { coordinatedSay } = await import('../../speech/coordination/index.js');
-          coordinatedSay(services.sessionId, toolResult.speakableResponse, {
-            allowInterruptions: true,
-          });
-        }
-      }
-
-      // Track tool usage (fire-and-forget)
-      fireAndForget(async () => {
-        const { recordToolUsage } = await import('../../tools/semantic-router/learning/index.js');
-        recordToolUsage(services.userId || 'anonymous', toolResult.toolId);
-      }, 'semantic-routing-tool-usage');
-
-      // Early return - don't proceed to LLM
       return;
     }
 
@@ -1594,16 +1306,16 @@ ${result.crisis.suggestedResponse}`
           } else {
             // Fallback: run pipeline (e.g. Higgs path, or race where audio-processor hasn't finished)
             const voiceFeatures = mapProsodyToVoiceFeatures(voiceEmotionData!.prosody!);
-            biomarkerResult = voiceFeatures
-              ? await analyzeVoiceAndIntervene(voiceFeatures)
-              : null;
+            biomarkerResult = voiceFeatures ? await analyzeVoiceAndIntervene(voiceFeatures) : null;
           }
 
           if (biomarkerResult) {
             const { state } = biomarkerResult;
             const stressLevel = state.stressLevel;
-            const fatigueLevel = state.biomarkers?.find((b) => b.type === 'fatigue')?.confidence ?? 0;
-            const anxietyLevel = state.biomarkers?.find((b) => b.type === 'anxiety')?.confidence ?? 0;
+            const fatigueLevel =
+              state.biomarkers?.find((b) => b.type === 'fatigue')?.confidence ?? 0;
+            const anxietyLevel =
+              state.biomarkers?.find((b) => b.type === 'anxiety')?.confidence ?? 0;
 
             diag.info(
               `🧬 Voice biomarkers extracted: stress=${stressLevel.toFixed(2)}, fatigue=${fatigueLevel.toFixed(2)}, anxiety=${anxietyLevel.toFixed(2)}`
@@ -1830,8 +1542,7 @@ ${result.crisis.suggestedResponse}`
       }
 
       const hrRelationship = result.context.humanizingResult?.relationship as
-        | { stage?: string }
-        | undefined;
+        { stage?: string } | undefined;
       if (hrRelationship?.stage) {
         sessionStateManager.setRelationshipStage(
           hrRelationship.stage as 'stranger' | 'acquaintance' | 'friend' | 'trusted_advisor'
@@ -2237,437 +1948,43 @@ IMPORTANT:
       }
     }, 'bth-v4-micro-moment-recording');
 
-    // ================================================================
-    // 💕 UNIFIED PERSONALITY RECORDING (Bridge)
-    // Core Principle #2: "Remember past conversations and reference them naturally"
-    // Records significant moments to BOTH RelationshipEngine AND PersonalityService v2.
-    // Also dispatches frontend signals for anticipation, vulnerability, etc.
-    // Includes voice features for "Better Than Human" multimodal analysis.
-    // ================================================================
-    fireAndForget(async () => {
-      try {
-        const { recordUnifiedMoment } =
-          await import('../../personality/bridge/personality-bridge.js');
-        // Holds every moment on a crisis turn (crisis-turn-memory.ts).
-        const record = momentRecorder(recordUnifiedMoment, await hold());
-
-        // Detect shared moments based on emotional intensity and content
-        const emotionalAnalysis = result.analysis.analysis.emotion;
-        const emotionalIntensity = emotionalAnalysis?.intensity ?? 0;
-        const primaryEmotion = emotionalAnalysis?.primary || 'neutral';
-
-        // Extract voice features from prosody data for multimodal personality analysis
-        // This enables "Better Than Human" - memories tied to how they sounded, not just what they said
-        // Note: prosody comes from userData.voiceEmotion (full VoiceEmotionResult), not ctx.voiceEmotion (minimal)
-        const voiceEmotionWithProsody = (userData as UserData).voiceEmotion;
-        const prosody = voiceEmotionWithProsody?.prosody;
-        const voiceFeatures = prosody
-          ? {
-              pitchMean: prosody.pitchMean,
-              pitchVariation: prosody.pitchRange,
-              speakingRate: prosody.speechRate,
-              energyLevel: prosody.energyMean,
-              jitter: prosody.jitter,
-              shimmer: prosody.shimmer,
-            }
-          : undefined;
-
-        // Detect breakthrough moments (high positive emotion + growth language)
-        const isBreakthrough =
-          emotionalIntensity > 0.7 &&
-          /realize|understand|get it|makes sense|aha|finally|never thought|see now/i.test(userText);
-        if (isBreakthrough) {
-          await record({
-            userId: services.userId || '',
-            personaId: persona.id,
-            type: 'breakthrough',
-            message: userText,
-            emotionalIntensity,
-            voiceFeatures,
-            sendDataMessage,
-            details: {
-              userPhrase: userText.slice(0, 200),
-              significance: Math.min(0.9, emotionalIntensity),
-            },
-          });
-        }
-
-        // Detect first vulnerability (opening up about personal struggles)
-        const isVulnerable =
-          emotionalIntensity > 0.5 &&
-          /scared|afraid|worried|anxious|struggling|hard for me|admit|never told|confess/i.test(
-            userText
-          );
-        if (isVulnerable) {
-          await record({
-            userId: services.userId || '',
-            personaId: persona.id,
-            type: 'vulnerability',
-            message: userText,
-            emotionalIntensity,
-            voiceFeatures,
-            sendDataMessage,
-            details: {
-              userPhrase: userText.slice(0, 200),
-              significance: Math.min(0.85, emotionalIntensity),
-            },
-          });
-        }
-
-        // Detect celebration moments (achievements, wins)
-        const isCelebration =
-          /got the job|passed|won|achieved|made it|succeeded|promotion|accepted|engaged|married|pregnant|baby/i.test(
-            userText
-          );
-        if (isCelebration) {
-          await record({
-            userId: services.userId || '',
-            personaId: persona.id,
-            type: 'celebration',
-            message: userText,
-            emotionalIntensity: 0.8,
-            voiceFeatures,
-            sendDataMessage,
-            details: {
-              userPhrase: userText.slice(0, 200),
-              significance: 0.8,
-            },
-          });
-        }
-
-        // Detect crisis support (user in difficult time)
-        const isCrisis =
-          emotionalIntensity > 0.8 &&
-          ['sad', 'anxious', 'afraid', 'angry', 'frustrated', 'hopeless'].includes(primaryEmotion);
-        if (isCrisis) {
-          await record({
-            userId: services.userId || '',
-            personaId: persona.id,
-            type: 'crisis_support',
-            message: userText,
-            emotionalIntensity: 0.9,
-            voiceFeatures,
-            sendDataMessage,
-            details: {
-              significance: 0.9,
-            },
-          });
-        }
-
-        // Detect laughter / shared humor
-        const isLaughter =
-          /haha|lol|that's funny|you're funny|made me laugh|hilarious|cracking up/i.test(userText);
-        if (isLaughter) {
-          await record({
-            userId: services.userId || '',
-            personaId: persona.id,
-            type: 'laughter',
-            message: userText,
-            emotionalIntensity: 0.6,
-            voiceFeatures,
-            sendDataMessage,
-            details: {
-              userPhrase: userText.slice(0, 100),
-              significance: 0.6,
-            },
-          });
-        }
-
-        // Detect deep conversation (long, thoughtful engagement)
-        const wordCount = userText.split(/\s+/).filter(Boolean).length;
-        const isDeepConversation =
-          wordCount > 100 &&
-          emotionalIntensity > 0.5 &&
-          /life|meaning|purpose|values|believe|important|matter|death|love|fear|hope|dream/i.test(
-            userText
-          );
-        if (isDeepConversation) {
-          await record({
-            userId: services.userId || '',
-            personaId: persona.id,
-            type: 'deep_conversation',
-            message: userText,
-            emotionalIntensity: 0.75,
-            voiceFeatures,
-            sendDataMessage,
-            details: {
-              userPhrase: userText.slice(0, 200),
-              significance: 0.75,
-            },
-          });
-        }
-      } catch {
-        // Non-critical - personality moment detection is enhancement
-      }
-    }, 'unified-personality-recording');
-
-    // ================================================================
-    // 🔮 PERSONALITY SIGNAL DISPATCH
-    // Dispatches anticipation, vulnerability, pattern, and growth signals
-    // that were stored by the personality-context builder.
-    // ================================================================
-    fireAndForget(async () => {
-      try {
-        const v2Signals = (
-          userData as {
-            personalityV2Signals?: import('../../intelligence/context-builders/personality-context.js').PersonalityV2Signals;
-          }
-        ).personalityV2Signals;
-        if (!v2Signals) return;
-
-        const {
-          dispatchAnticipationSignal,
-          dispatchVulnerabilitySignal,
-          dispatchPatternSurfacingSignal,
-          dispatchGrowthCelebrationSignal,
-        } = await import('../../personality/bridge/signal-dispatchers.js');
-
-        // Dispatch anticipation signal for avatar micro-expressions
-        if (v2Signals.anticipatedEmotion) {
-          await dispatchAnticipationSignal(sendDataMessage, v2Signals.anticipatedEmotion);
-          diag.debug('🔮 Dispatched anticipation signal', {
-            emotion: v2Signals.anticipatedEmotion.emotion,
-          });
-        }
-
-        // Dispatch vulnerability signals
-        if (v2Signals.pendingVulnerabilities?.length) {
-          for (const vuln of v2Signals.pendingVulnerabilities) {
-            // Create a VulnerabilityData object (plain data interface, not class)
-            const deposit: import('../../personality/bridge/signal-dispatchers.js').VulnerabilityData =
-              {
-                level: vuln.level,
-                category: vuln.category,
-                isFirstTime: vuln.isFirstTime,
-                acknowledgment: vuln.suggestedAcknowledgment,
-              };
-            await dispatchVulnerabilitySignal(sendDataMessage, deposit, vuln.isFirstTime);
-          }
-          diag.debug('💜 Dispatched vulnerability signals', {
-            count: v2Signals.pendingVulnerabilities.length,
-          });
-        }
-
-        // Dispatch pattern surfacing signals
-        if (v2Signals.surfaceablePatterns?.length) {
-          for (const pattern of v2Signals.surfaceablePatterns) {
-            const emotionalPattern = {
-              patternType: pattern.patternType,
-              description: pattern.description,
-              confidence: pattern.confidence,
-              insightToShare: pattern.insightToShare,
-              isReadyToSurface: true,
-            } as import('../../personality/domain/model/emotional-pattern.js').EmotionalPattern;
-            await dispatchPatternSurfacingSignal(sendDataMessage, emotionalPattern);
-          }
-          diag.debug('🔍 Dispatched pattern signals', {
-            count: v2Signals.surfaceablePatterns.length,
-          });
-        }
-
-        // Dispatch growth celebration signals
-        if (v2Signals.celebratableMilestones?.length) {
-          for (const milestone of v2Signals.celebratableMilestones) {
-            // Create a GrowthMilestoneData object (plain data interface, not class)
-            const growthMilestone: import('../../personality/bridge/signal-dispatchers.js').GrowthMilestoneData =
-              {
-                area: milestone.area,
-                significance: milestone.significance,
-                description: milestone.description,
-                celebrationMessage: milestone.celebrationMessage,
-                isReadyToCelebrate: true,
-              };
-            await dispatchGrowthCelebrationSignal(sendDataMessage, growthMilestone);
-          }
-          diag.debug('🌱 Dispatched growth signals', {
-            count: v2Signals.celebratableMilestones.length,
-          });
-        }
-
-        // Clear signals after dispatch to prevent re-dispatch
-        delete (userData as { personalityV2Signals?: unknown }).personalityV2Signals;
-      } catch {
-        // Non-critical - signal dispatch is enhancement
-      }
-    }, 'personality-signal-dispatch');
-
-    // ================================================================
-    // 🎵 BTH v4: RHYTHM INTELLIGENCE RECORDING
-    // Records user's conversation rhythm preferences for learning.
-    // ================================================================
-    fireAndForget(async () => {
-      try {
-        const rhythmEngine = getRhythmIntelligence();
-        const wordCount = userText.split(/\s+/).filter(Boolean).length;
-        const sentenceCount = (userText.match(/[.!?]+/g) || []).length || 1;
-
-        const turnAnalysis = rhythmEngine.analyzeTurn(userText);
-
-        // Record turn for rhythm learning with full TurnAnalysis
-        await rhythmEngine.recordTurn(
-          services.userId || 'anonymous',
-          {
-            wordCount,
-            sentenceCount,
-            avgWordsPerSentence: wordCount / sentenceCount,
-            energy: turnAnalysis.energy,
-            timeOfDay: turnAnalysis.timeOfDay,
-          },
-          true // Assume positive engagement
-        );
-
-        diag.debug('🎵 BTH v4: Rhythm recorded for learning', {
-          wordCount,
-          energy: turnAnalysis.energy,
-        });
-      } catch {
-        // Non-critical
-      }
-    }, 'bth-v4-rhythm-recording');
-
-    // ================================================================
-    // 🤝 BTH v4: RELATIONAL MEMORY UPDATES
-    // Updates trust milestones and relationship context based on turn.
-    // ================================================================
-    fireAndForget(async () => {
-      try {
-        if (await hold()) return; // no trust milestone of any kind on a crisis turn
-        const relMem = getRelationalMemory();
-        if (/thank(s| you)|grateful|appreciate/i.test(userText)) {
-          await relMem.addMilestone(services.userId || 'anonymous', {
-            type: 'expressed-gratitude',
-            description: `User expressed gratitude during turn ${turnNumber}`,
-            occurredAt: new Date(),
-            sessionId: services.sessionId,
-            impactScore: 0.7,
-          });
-        }
-
-        if (
-          /i('m| am) (scared|afraid|worried|nervous|anxious)/i.test(userText) ||
-          (result.emotional?.distressLevel ?? 0) > 0.5
-        ) {
-          await relMem.addMilestone(services.userId || 'anonymous', {
-            type: 'first-vulnerability',
-            description: `User shared vulnerability during turn ${turnNumber}`,
-            occurredAt: new Date(),
-            sessionId: services.sessionId,
-            impactScore: 0.8,
-          });
-        }
-      } catch {
-        // Non-critical
-      }
-    }, 'bth-v4-relational-memory');
-
-    // ================================================================
-    // "BETTER THAN HUMAN V3" - SEMANTIC INTELLIGENCE
-    // Feed all 6 semantic intelligence systems with turn data
-    // ================================================================
-    if (services.userId) {
-      // voiceEmotion is at the TurnHandlerContext level, not in userData
-      const voiceEmotionResult = ctx.voiceEmotion;
-      // V3.1: Use enhanced person extraction for better NER-like detection
-      const mentionedPerson = getPrimaryPersonName(userText);
-
-      const semanticData: TurnSemanticData = {
-        userId: services.userId,
-        sessionId: services.sessionId,
-        personaId: persona.id,
-        turnNumber,
-        userText,
-        topic: result.analysis.currentTopic,
-        topics: result.analysis.analysis.topics?.detected,
-        textEmotion: result.emotional.primary,
-        textEmotionIntensity: result.emotional.intensity,
-        voiceEmotion: voiceEmotionResult?.primary,
-        voiceEmotionConfidence: voiceEmotionResult?.confidence,
-        voiceEmotionIntensity: voiceEmotionResult?.confidence,
-        speechRate: userData.speechRateWPM,
-        timestamp: new Date(),
-        dayOfWeek: new Date().getDay(),
-        hourOfDay: new Date().getHours(),
-        turnsSinceStart: turnNumber,
-        sessionCount: services.userProfile?.totalConversations,
-        relationshipStage: services.userProfile?.relationshipStage,
-        mentionedPerson, // V3.1: Enhanced person extraction
-        crisisTurn: hold.read,
-      };
-
-      // Fire-and-forget to not block turn completion. The only semantic intelligence pass
-      // for the turn: a second one (processTurnLearning) saved every loop twice.
-      writeInBackground(hold, semanticData, processSemanticIntelligence, 'semantic-intelligence');
-
-      // ================================================================
-      // DYNAMIC MEMORY CAPTURE: LLM-powered extraction with temporal decoupling
-      // Fast capture (< 50ms) runs inline, deep extraction runs async in background
-      // Fire-and-forget to not block turn completion
-      // ================================================================
-      if (services.userId) {
-        const captureUserId = services.userId; // Capture for closure
-        const voiceEmotionForCapture = (userData as UserData).voiceEmotion;
-        // 🧠 MEMORY AUDIT: Log that we're starting memory capture
-        diag.info('🧠 [MEMORY-AUDIT] turn-handler triggering memory capture', {
-          userId: captureUserId,
-          sessionId: services.sessionId,
-          turnNumber,
-          transcriptLen: userText.length,
-        });
-
-        fireAndForget(async () => {
-          // A crisis turn's words reach no capture; no crisis read counts as one (fail closed).
-          if (await hold()) return void diag.info('🧠 Turn memory held', { site: 'turn-handler' });
-          const captureResult = await fastCapture({
-            userId: captureUserId,
-            sessionId: services.sessionId,
-            turnNumber,
-            transcript: userText,
-            voiceEmotion: result.analysis.analysis.emotion?.primary ?? voiceEmotionForCapture?.primary,
-            personaId: persona.id, // For multi-persona data attribution
-          });
-
-          // Map voice emotion to STM-compatible shape (for emotional trajectory)
-          const voiceEmotionSnapshot =
-            voiceEmotionForCapture &&
-            typeof voiceEmotionForCapture.primary === 'string'
-              ? {
-                  primary: voiceEmotionForCapture.primary,
-                  confidence: voiceEmotionForCapture.confidence ?? 0.5,
-                  stressLevel: voiceEmotionForCapture.stressLevel ?? 0.3,
-                  valence: voiceEmotionForCapture.valence ?? 0,
-                  arousal: voiceEmotionForCapture.arousal ?? 0.5,
-                }
-              : undefined;
-
-          // 🧠 CRITICAL: Record to STM buffer for session context
-          // This enables wasEntityMentioned(), buildSTMContext(), and session-end promotion
-          const { recordTurn } = await import('../../memory/dynamic/index.js');
-          recordTurn(
-            services.sessionId,
-            captureUserId,
-            captureResult,
-            userText,
-            turnNumber,
-            persona.id,
-            voiceEmotionSnapshot
-          );
-
-          // 🧠 MEMORY AUDIT: Log capture results (upgraded to info level)
-          diag.info('🧠 [MEMORY-AUDIT] turn-handler memory capture DONE', {
-            userId: captureUserId,
-            sessionId: services.sessionId,
-            turnNumber,
-            entityCount: captureResult.mentionedEntities.length,
-            topicCount: captureResult.topicHints.length,
-            emotionCount: captureResult.emotionSignals.length,
-            asyncJobId: captureResult.asyncJobId,
-            captureTimeMs: captureResult.captureTimeMs,
-          });
-        }, 'dynamic-memory-capture');
-      } else {
-        diag.warn('🧠 [MEMORY-AUDIT] turn-handler SKIPPING memory capture - no userId');
-      }
-    }
+    // Post-turn personality recording, Personality V2 signal dispatch, rhythm/relational updates, and memory capture
+    scheduleUnifiedPersonalityRecording({
+      userId: services.userId || '',
+      personaId: persona.id,
+      userText,
+      emotionalIntensity: result.analysis.analysis.emotion?.intensity ?? 0,
+      primaryEmotion: result.analysis.analysis.emotion?.primary || 'neutral',
+      userData: userData as UserData,
+      hold,
+      sendDataMessage,
+    });
+    schedulePersonalityV2SignalDispatch(userData as UserData, sendDataMessage);
+    scheduleRhythmAndRelationalUpdates({
+      userId: services.userId,
+      sessionId: services.sessionId,
+      turnNumber,
+      userText,
+      distressLevel: result.emotional?.distressLevel ?? 0,
+      hold,
+    });
+    schedulePostTurnMemoryCapture({
+      userId: services.userId,
+      sessionId: services.sessionId,
+      personaId: persona.id,
+      turnNumber,
+      userText,
+      topic: result.analysis.currentTopic,
+      topics: result.analysis.analysis.topics?.detected,
+      textEmotion: result.emotional.primary,
+      textEmotionIntensity: result.emotional.intensity,
+      analysisEmotionPrimary: result.analysis.analysis.emotion?.primary,
+      ctxVoiceEmotion: ctx.voiceEmotion,
+      userData: userData as UserData,
+      totalConversations: services.userProfile?.totalConversations,
+      relationshipStage: services.userProfile?.relationshipStage,
+      hold,
+    });
 
     const turnMetrics = timesReply ? completeTurnProfiling(services.sessionId, turnNumber) : null;
     if (turnMetrics && (turnMetrics.tier === 'slow' || turnMetrics.tier === 'critical')) {
