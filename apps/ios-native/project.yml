@@ -146,11 +146,17 @@ targets:
         # mode (guideline 2.5.4). Nothing else runs in the background.
         UIBackgroundModes:
           - audio
+        # The app never opens the camera. LiveKit's code refers to it, and App Store
+        # Connect refuses a build without this text (ITMS-90683).
+        NSCameraUsageDescription: Ferni never turns on your camera. Calls are voice only, and this notice is here because the calling software Ferni is built with can also handle video.
         NSFaceIDUsageDescription: Ferni uses Face ID to keep what Ferni remembers just for you.
+        # Focus status is read for opt-in coaching rings (`IOS_VOIP_CALLKIT_RING`, off by default).
+        NSFocusStatusUsageDescription: Ferni checks whether a Focus is on only if you turn on coaching calls, so Ferni knows not to ring you then.
         NSMicrophoneUsageDescription: Ferni listens only while you're talking together, so you can talk out loud.
         NSMotionUsageDescription: Ferni uses headphone motion only during a live call when spatial audio is on, so voices stay centered as you turn your head.
-        # Camera, HealthKit, EventKit, Contacts, and Location usage descriptions return
-        # with their respective Wave 3 lanes (#5381) once wired and consented.
+        # HealthKit, EventKit, Contacts, and Location usage descriptions return with
+        # their respective Wave 3 lanes (#5381) once wired and consented. The camera
+        # text above changes if a lane ever opens the camera.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         UISupportedInterfaceOrientations~ipad:

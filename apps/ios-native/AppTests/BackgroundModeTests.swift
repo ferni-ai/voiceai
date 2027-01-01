@@ -10,7 +10,9 @@ final class BackgroundModeTests: XCTestCase {
 
     /// #5377 / #5383: App Review hygiene — declare only permissions wired in the binary.
     /// `NSMotionUsageDescription` is wired for opt-in AirPods spatial audio behind `IOS_SPATIAL_POSE` (off by default).
-    /// Camera, HealthKit, EventKit, Contacts, and Location return only when their Wave 3 lanes (#5381) ship.
+    /// `NSCameraUsageDescription` is there because LiveKit refers to the camera (ITMS-90683); the app never opens it.
+    /// `NSFocusStatusUsageDescription` is wired for opt-in coaching rings behind `IOS_VOIP_CALLKIT_RING` (off by default).
+    /// HealthKit, EventKit, Contacts, and Location return only when their Wave 3 lanes (#5381) ship.
     func testOnlyActivePrivacyUsageDescriptionsAreDeclared() {
         let keys = (Bundle.main.infoDictionary ?? [:]).keys.filter {
             $0.hasPrefix("NS") && $0.hasSuffix("UsageDescription")
@@ -21,6 +23,8 @@ final class BackgroundModeTests: XCTestCase {
                 "NSMicrophoneUsageDescription",
                 "NSFaceIDUsageDescription",
                 "NSMotionUsageDescription",
+                "NSCameraUsageDescription",
+                "NSFocusStatusUsageDescription",
             ]
         )
     }
