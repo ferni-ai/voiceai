@@ -3,6 +3,7 @@ package ai.ferni.nativeapp.ui
 import ai.ferni.nativeapp.domain.AndroidAuthSession
 import ai.ferni.nativeapp.domain.CompanionSurface
 import ai.ferni.nativeapp.domain.DailyRitualCard
+import ai.ferni.nativeapp.domain.DistilledContextEnvelope
 import ai.ferni.nativeapp.domain.EchoDotColor
 import ai.ferni.nativeapp.domain.EchoDotsEngine
 import ai.ferni.nativeapp.domain.EchoDotsOutcome
@@ -223,6 +224,8 @@ fun OurStoryScreen(
     onSignInWithToken: (String) -> Unit,
     onSignOut: () -> Unit,
     onRefresh: () -> Unit,
+    queuedPrivateNotes: List<DistilledContextEnvelope> = emptyList(),
+    onDrainQueuedPrivateNotes: () -> Unit = {},
     memoryLocked: Boolean = false,
     onUnlockMemory: () -> Unit = {},
     trustContent: @Composable () -> Unit = {},
@@ -234,6 +237,17 @@ fun OurStoryScreen(
     SurfaceScaffoldColumn(CompanionSurface.OUR_STORY, modifier) {
         if (hadCrisis) { CalmCrisisCard(); return@SurfaceScaffoldColumn }
         trustContent()
+        if (session != null && !memoryLocked && queuedPrivateNotes.isNotEmpty()) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Private captured notes (${queuedPrivateNotes.size})", style = MaterialTheme.typography.titleMedium)
+                    queuedPrivateNotes.forEach { note ->
+                        Text("${note.kind.name.lowercase()}: ${note.redactedSnippet}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    OutlinedButton(onClick = onDrainQueuedPrivateNotes) { Text("Mark reviewed & clear") }
+                }
+            }
+        }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Your Ferni session", style = MaterialTheme.typography.titleMedium)
