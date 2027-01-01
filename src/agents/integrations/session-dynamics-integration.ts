@@ -13,7 +13,7 @@ import {
   type ConversationPhase,
   type PhaseBehavior,
   type SessionDynamicsState,
-} from '../../conversation/humanization/session-dynamics.js';
+} from '../../conversation/humanization/index.js';
 import { diag } from '../../services/diagnostic-logger.js';
 import type { ContextInjection } from '../processors/types.js';
 

@@ -40,7 +40,7 @@ import {
 import { getReflectionMoments, selectBestReflection } from '../../cross-session-reflection.js';
 
 // Subconscious goals
-import { getSubconsciousSummary } from '../../subconscious-goals.js';
+import { getSubconsciousSummary } from '../../index.js';
 
 // Life rhythm prediction
 import { predictUserState } from '../../life-rhythm-prediction.js';

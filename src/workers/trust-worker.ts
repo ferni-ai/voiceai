@@ -29,7 +29,7 @@ import {
   getGrowthPatterns,
   getUnreflectedGrowth,
   generateGrowthReflection,
-} from '../services/trust-systems/growth-reflection.js';
+} from '../services/trust-systems/index.js';
 import {
   getUncelebratedWins,
   getPendingIntentions,

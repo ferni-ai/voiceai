@@ -556,7 +556,7 @@ import {
   resetStateMachine,
   type ConversationState,
 } from './state/conversation.js';
-import { getEmotionDetector, type EmotionResult } from './detectors/emotion.js';
+import { getEmotionDetector, type EmotionResult } from './index.js';
 import { getIntentClassifier, type IntentResult } from './intent-classifier.js';
 import { getTopicTracker, type TopicExtractionResult } from './topic-tracker.js';
 
