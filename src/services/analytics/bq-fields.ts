@@ -60,6 +60,8 @@ export const BQ_ENUMS = {
       'live_kv_cache_hit_rate',
       'live_turn_quality_score',
     ],
+    // the after-call taps (api/responsiveness)
+    ...['responsiveness_understood', 'responsiveness_valued'],
   ],
   // a bench, or the persona a per-persona row is about
   scenario: [

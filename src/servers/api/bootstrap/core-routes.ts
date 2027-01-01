@@ -36,6 +36,7 @@ import { handleBackgroundResultsRoutes } from '../../../api/background-results-r
 import { handleAnswerCardRoutes } from '../../../api/answer-card-routes.js';
 import { handleFeatureFlagsRoutes } from '../../../api/feature-flags-routes.js';
 import { handleFeedbackRoutes, isFeedbackRoute } from '../../../api/feedback-routes.js';
+import { handleResponsivenessRoutes } from '../../../api/responsiveness/responsiveness-routes.js';
 import { handleReplyReportRoutes } from '../../../api/reply-reports/reply-report-routes.js';
 import { handleGuestInviteRoutes } from '../../../api/guest-invite-routes.js';
 import { handleCallTelemetryRoutes } from '../../../api/call-telemetry/call-telemetry-routes.js';
@@ -203,6 +204,7 @@ async function dispatchApprovalsAndFeedbackRoutes(
   if (await handleReplyReportRoutes(req, res, pathname)) return true;
   if (await handleGuestInviteRoutes(req, res, pathname)) return true;
   if (await handleCallTelemetryRoutes(req, res, pathname)) return true;
+  if (await handleResponsivenessRoutes(req, res, pathname)) return true;
   if (await handleSoulStatsRoutes(req, res, pathname)) return true;
   if (pathname.startsWith('/api/brand') && (await handleBrandRoutes(req, res, pathname))) {
     return true;
