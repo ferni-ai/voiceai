@@ -200,6 +200,12 @@ describe('a crisis text survives every write after the screen', () => {
     expect(sent).toContain('call 911');
   });
 
+  it('the saved text is marked as answered as a crisis; an ordinary one is not', async () => {
+    await text(CRISIS);
+    await text('the vet is at four');
+    expect(routed.mock.calls.map((args: unknown[]) => args[5])).toEqual([true, false]);
+  });
+
   it('every write throws at once: still a 200 with 988, and the later records still run', async () => {
     for (const [, makeItThrow] of writes) makeItThrow();
     const { status, sent } = await text(CRISIS);

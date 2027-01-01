@@ -16,6 +16,7 @@ import type { RecentText, RecentTextsStore } from '../../services/outreach/recen
 import { callerTimeZoneFor } from '../../utils/caller-time-zone.js';
 import { isValidTimeZone, wallTimeIn } from '../../utils/time-zone.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { typedChatBlock } from './typed-chat-awareness.js';
 
 const log = createLogger({ module: 'recent-texts-awareness' });
 
@@ -145,7 +146,8 @@ async function readInTime(
 }
 
 /**
- * The model-instructions block naming the texts sent lately, or '' (flag off,
+ * The model-instructions blocks naming the texts sent lately and (CALL_KNOWS_TEXT_CHAT,
+ * typed-chat-awareness.ts) what was said by text since yesterday, or '' (flags off,
  * no user, the owner not proven to be on the line, a call to someone else on
  * a member's behalf, none sent, or too slow). Nothing is read, and nothing is
  * kept for the greeting, unless the owner is proven (ownerOnLine).
@@ -157,12 +159,28 @@ export async function recentTextsBlock(
   phoneCall: boolean,
   deps: RecentTextsDeps = {}
 ): Promise<string> {
-  if (!flagOn('CALL_KNOWS_RECENT_TEXTS', deps.env ?? process.env)) return '';
-  if (!isMemberIdentity(userId)) return '';
+  const env = deps.env ?? process.env;
+  const sentOn = flagOn('CALL_KNOWS_RECENT_TEXTS', env);
+  const chatOn = flagOn('CALL_KNOWS_TEXT_CHAT', env);
+  if ((!sentOn && !chatOn) || !isMemberIdentity(userId)) return '';
   if (!ownerOnLine(sessionId, phoneCall)) return '';
   // Imported here so the greeting's import of this module stays light.
   const { outboundPartiesFor } = await import('../shared/outbound-opener.js');
   if (outboundPartiesFor(sessionId)) return ''; // a third party is on the line
+  const [sent, chat] = await Promise.all([
+    sentOn ? sentTextsBlock(sessionId, userId, timeZone, deps) : '',
+    chatOn ? typedChatBlock(sessionId, userId, sentWhen) : '',
+  ]);
+  return sent + chat;
+}
+
+/** CALL_KNOWS_RECENT_TEXTS: the texts Ferni sent on its own, kept for the greeting too. */
+async function sentTextsBlock(
+  sessionId: string,
+  userId: string,
+  timeZone: string | undefined,
+  deps: RecentTextsDeps
+): Promise<string> {
   const { texts, now } = await readInTime(userId, sessionId, deps);
   const zone = timeZone ?? callerTimeZoneFor(sessionId);
   const facts = texts.map((t) => recentTextFact(t, now, zone));

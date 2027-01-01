@@ -225,7 +225,9 @@ export async function handleInboundSMS(
   /** It might mean "stop texting" (sms-keywords.ts): Ferni should ask, not assume. */
   possibleOptOut = false,
   /** MINOR_CARE_SHARED_HOLD (decided by the webhook): a caller held under 18, answered, nothing kept. */
-  held = false
+  held = false,
+  /** The webhook's screen read a crisis: marked on the saved text itself, in the same write. */
+  crisisAnswered = false
 ): Promise<{
   routeDecision: InboundRouteDecision;
   /** Asks to talk (detectTalkIntent): the webhook answers honestly, never "calling you now". */
@@ -264,6 +266,7 @@ export async function handleInboundSMS(
     metadata: {
       sentiment: detectSentiment(body),
       ...(possibleOptOut && { possibleOptOut }),
+      ...(crisisAnswered && { crisisAnswered }),
     },
   });
 
