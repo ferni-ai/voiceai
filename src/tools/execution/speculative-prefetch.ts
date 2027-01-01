@@ -3,6 +3,8 @@
  * @module tools/execution/speculative-prefetch
  */
 import { createLogger } from '../../utils/safe-logger.js';
+import { classifyToolAutonomy } from '../registry/autonomy-metadata.js';
+import type { ToolDefinition } from '../registry/types.js';
 
 const log = createLogger({ module: 'speculative-prefetch' });
 export const SPECULATIVE_PREFETCH_MIN_CONFIDENCE = 0.85;
@@ -54,12 +56,23 @@ interface SpeculativePrefetcherOptions {
   minConfidence?: number;
   ttlMs?: number;
   maxInFlightPerSession?: number;
+  verifySpeculativelySafe?: (toolName: string) => boolean;
+}
+interface SpeculativePrefetchStats {
+  attempted: number;
+  cached: number;
+  deduped: number;
+  rejectedNotEligible: number;
+  rejectedBySafetyProof: number;
+  aborted: number;
+  failed: number;
 }
 interface SpeculativePrefetcher {
   prefetch: (req: SpeculativePrefetchRequest) => Promise<SpeculativePrefetchOutcome>;
   onInterimTranscript: (sessionId: string, interimTranscript: string) => number;
   cancelSession: (sessionId: string, reason?: string) => number;
   getInFlightCount: (sessionId?: string) => number;
+  getStats: () => Readonly<SpeculativePrefetchStats>;
 }
 interface InFlightPrefetch {
   key: string;
@@ -69,8 +82,21 @@ interface InFlightPrefetch {
   promise: Promise<SpeculativePrefetchOutcome>;
 }
 
+/** Fail-closed effect-safety verifier: speculative tools must be T0 read-only and reversible. */
+export function isSpeculativeEffectSafe(
+  toolName: string,
+  definition?: Pick<ToolDefinition, 'id' | 'domain' | 'tags'>
+): boolean {
+  const trimmed = toolName.trim();
+  if (!trimmed) return false;
+  const profile = classifyToolAutonomy(definition ?? { id: trimmed, domain: 'information' });
+  return profile.actionTier === 'T0_READ_ONLY' && profile.reversible === true;
+}
+
 export const isSpeculativePrefetchEligible = (toolName: string): boolean =>
-  Boolean(toolName) && SPECULATIVE_PREFETCH_LOOKUPS.has(toolName.trim().toLowerCase());
+  Boolean(toolName) &&
+  SPECULATIVE_PREFETCH_LOOKUPS.has(toolName.trim().toLowerCase()) &&
+  isSpeculativeEffectSafe(toolName);
 function stableNormalize(value: unknown, depth = 0): unknown {
   if (depth > 4 || value == null || typeof value !== 'object') return value;
   if (Array.isArray(value)) return value.slice(0, 20).map((i) => stableNormalize(i, depth + 1));
@@ -115,7 +141,17 @@ export function createSpeculativePrefetcher(
   const minConfidence = options.minConfidence ?? SPECULATIVE_PREFETCH_MIN_CONFIDENCE;
   const ttlMs = options.ttlMs ?? SPECULATIVE_PREFETCH_TTL_MS;
   const maxPerSession = options.maxInFlightPerSession ?? MAX_IN_FLIGHT_PER_SESSION;
+  const verifySafe = options.verifySpeculativelySafe ?? isSpeculativeEffectSafe;
   const inFlight = new Map<string, InFlightPrefetch>();
+  const stats: SpeculativePrefetchStats = {
+    attempted: 0,
+    cached: 0,
+    deduped: 0,
+    rejectedNotEligible: 0,
+    rejectedBySafetyProof: 0,
+    aborted: 0,
+    failed: 0,
+  };
 
   const cancelWhere = (pred: (e: InFlightPrefetch) => boolean, reason: string): number => {
     let n = 0;
@@ -143,19 +179,31 @@ export function createSpeculativePrefetcher(
   };
 
   const prefetch = async (req: SpeculativePrefetchRequest): Promise<SpeculativePrefetchOutcome> => {
+    stats.attempted++;
     const { sessionId, toolName, args, confidence, interimTranscript, signal, executor } = req;
     if (!sessionId || sessionId === 'unknown')
       return { status: 'skipped', reason: 'missing_session' };
-    if (!isSpeculativePrefetchEligible(toolName))
+    if (!isSpeculativePrefetchEligible(toolName)) {
+      stats.rejectedNotEligible++;
       return { status: 'rejected', reason: 'not_eligible' };
+    }
+    if (!verifySafe(toolName)) {
+      stats.rejectedBySafetyProof++;
+      log.warn({ sessionId, toolName }, 'Speculative prefetch blocked by effect-safety proof');
+      return { status: 'rejected', reason: 'failed_safety_proof' };
+    }
     if (confidence < minConfidence) return { status: 'skipped', reason: 'low_confidence' };
-    if (signal?.aborted) return { status: 'aborted', reason: 'caller_aborted' };
+    if (signal?.aborted) {
+      stats.aborted++;
+      return { status: 'aborted', reason: 'caller_aborted' };
+    }
     if (options.cache.has?.(sessionId, toolName, args)) return { status: 'already_cached' };
 
     const key = makePrefetchKey(sessionId, toolName, args);
     const existing = inFlight.get(key);
     if (existing) {
       await existing.promise;
+      stats.deduped++;
       return { status: 'deduped' };
     }
     cancelWhere((e) => e.sessionId === sessionId && e.key !== key, 'superseded_by_new_prediction');
@@ -192,6 +240,7 @@ export function createSpeculativePrefetcher(
         execPromise.catch(() => undefined);
         const result = await Promise.race([execPromise, internalAbortPromise]);
         if (result === abortSentinel || controller.signal.aborted) {
+          stats.aborted++;
           finish({ status: 'aborted', reason: 'aborted_before_cache' });
           return;
         }
@@ -204,14 +253,17 @@ export function createSpeculativePrefetcher(
           return;
         }
         options.cache.set(sessionId, toolName, args, result, ttlMs);
+        stats.cached++;
         log.debug({ sessionId, toolName, ttlMs }, 'Speculative prefetch populated cache');
         finish({ status: 'cached' });
       } catch {
-        finish(
-          controller.signal.aborted
-            ? { status: 'aborted', reason: 'aborted_during_execution' }
-            : { status: 'failed' }
-        );
+        if (controller.signal.aborted) {
+          stats.aborted++;
+          finish({ status: 'aborted', reason: 'aborted_during_execution' });
+        } else {
+          stats.failed++;
+          finish({ status: 'failed' });
+        }
       } finally {
         signal?.removeEventListener('abort', onAbort);
         if (onInternalAbort) controller.signal.removeEventListener('abort', onInternalAbort);
@@ -222,5 +274,7 @@ export function createSpeculativePrefetcher(
     return promise;
   };
 
-  return { prefetch, onInterimTranscript, cancelSession, getInFlightCount };
+  const getStats = (): Readonly<SpeculativePrefetchStats> => ({ ...stats });
+
+  return { prefetch, onInterimTranscript, cancelSession, getInFlightCount, getStats };
 }
