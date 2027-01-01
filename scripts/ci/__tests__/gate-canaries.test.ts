@@ -163,6 +163,13 @@ describe('gate canary: lint-coverage ratchet', { timeout: 120_000 }, () => {
     expect(r.status).toBe(1);
   });
 
+  it('fails a planted lint error anywhere in apps/cli/src, not only the deploy commands', () => {
+    const planted = 'apps/cli/src/canary-fixture/planted.ts';
+    const r = ratchet(lintRepo({ [planted]: 'export const planted = 1;\ndebugger;\n' }));
+    expect(r.out).toContain(`${planted}: 1 lint errors`);
+    expect(r.status).toBe(1);
+  });
+
   it('fails a file ESLint skips', () => {
     const r = ratchet(lintRepo({ 'src/skipped/hidden.ts': 'debugger;\n' }));
     expect(r.out).toContain('src/skipped/hidden.ts: eslint skipped this file');
