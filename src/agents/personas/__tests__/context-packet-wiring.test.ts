@@ -262,6 +262,16 @@ describe('CONTEXT_PACKET: the same notes in the same order, on and off', () => {
 });
 
 describe('CONTEXT_PACKET on: recall rides the packet, labelled', () => {
+  // The fixtures are dated Oct 10 2026, and a label drops the year only within the same year, so
+  // the clock is pinned to the day after: "(you said on Oct 10)" reads the same in any year.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-11T18:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   async function recalled(session: object): Promise<RecallPick | null> {
     const recall = createMemoryRecall({
       userId: 'u1',
