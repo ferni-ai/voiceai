@@ -21,6 +21,7 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { findingsHonestyLine } from './grounded-findings.js';
 import { houseFactsLine } from './house-facts.js';
 import { internalsHonestyLine } from './no-invented-internals.js';
 import { usageHonestyLine } from './no-invented-usage.js';
@@ -38,14 +39,16 @@ const storyHonestyLine = (env: Env): string =>
 /**
  * The rule as loaded from ai-honesty.md, as the prompt carries it: each line whose flag is
  * on, in order: the story guidance, NO_INVENTED_INTERNALS (no-invented-internals.ts, #2223),
- * NO_INVENTED_USAGE (no-invented-usage.ts, #3028), then the house facts (HOUSE_FACTS,
- * house-facts.ts, #3001). With none on, the rule as loaded.
+ * NO_INVENTED_USAGE (no-invented-usage.ts, #3028), GROUNDED_FINDINGS (grounded-findings.ts,
+ * #3062), then the house facts (HOUSE_FACTS, house-facts.ts, #3001). With none on, the rule as
+ * loaded.
  */
 export function withHonesty(rule: string, env: Env = process.env): string {
   const lines = [
     storyHonestyLine(env),
     internalsHonestyLine(env),
     usageHonestyLine(env),
+    findingsHonestyLine(env),
     houseFactsLine(env),
   ].filter(Boolean);
   return lines.length ? [rule.trimEnd(), ...lines].join('\n\n') : rule;

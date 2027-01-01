@@ -20,6 +20,10 @@
  * sentence: 'past' for "I checked", "I searched", "I looked it up", "I tried
  * searching"; 'announced' for a check still to come.
  *
+ * With GROUNDED_FINDINGS=on a finding reported as looked up ("it turns out
+ * he ...", "according to the news") reads 'past' too, and past claims are
+ * judged with or without GROUNDED_CLAIMS (grounded-findings.ts, #3062).
+ *
  * @module agents/personas/announced-check
  */
 import type { llm } from '@livekit/agents';
@@ -27,6 +31,8 @@ import { ReadableStream } from 'node:stream/web';
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { mainLaneRequired } from '../model-provider/lane-request.js';
+import { groundedFindingsEnabled, reportsFinding } from './grounded-findings.js';
 import { spokenOf, type Item } from './spoken-words.js';
 
 const log = createLogger({ module: 'AnnouncedCheck' });
@@ -58,21 +64,37 @@ const LOOK_FOR =
 /** An offer to look ("if you want, I'll check"): the caller's yes is what starts it. */
 const OFFERED = /\?|\b(?:want me to|if you (?:want|like)|i can|i could|should i|shall i)\b/;
 
-/** Whether one sentence reports a look-up ('past') or announces one ('announced'), or null. */
-export function lookupClaim(sentence: string): 'past' | 'announced' | null {
-  const text = sentence
-    .replace(/[‘’]/g, "'")
-    .replace(/"[^"]*"|“[^”]*”/g, ' ')
-    .toLowerCase();
+/**
+ * Whether one sentence reports a look-up ('past') or announces one ('announced'), or null.
+ * With `findings`, a finding reported as looked up ("it turns out he ...") is 'past' too.
+ */
+export function lookupClaim(sentence: string, findings = false): 'past' | 'announced' | null {
+  const said = sentence.replace(/[‘’]/g, "'").replace(/"[^"]*"|“[^”]*”/g, ' ');
+  const text = said.toLowerCase();
+  if (findings && reportsFinding(said)) return 'past';
   if (LOOKED_UP.test(text)) return NOT_A_LOOKUP.test(text) ? null : 'past';
   const announced = announcesCheck(text) || LOOK_FOR.test(text);
   return announced && !OFFERED.test(text) ? 'announced' : null;
 }
 
-/** The guard's kind for a look-up claim: a reported one always, an announced one only while held. */
-export function lookupKind(sentence: string, held: boolean): 'lookup' | null {
-  const said = lookupClaim(sentence);
-  return said === 'past' || (said === 'announced' && held) ? 'lookup' : null;
+/**
+ * The guard's kind for a look-up claim, or null with GROUNDED_CLAIMS and GROUNDED_FINDINGS off.
+ * A reported one always; an announced one only while held, and only with GROUNDED_CLAIMS.
+ * With GROUNDED_FINDINGS, never on a crisis turn: `request` is the one the crisis gate marked
+ * for the main model (lane-request.ts), and its crisis guidance is never cut for an honest line.
+ */
+export function lookupKind(
+  sentence: string,
+  held: boolean,
+  env: Env = process.env,
+  request?: object
+): 'lookup' | null {
+  const grounded = flagOn('GROUNDED_CLAIMS', env);
+  const findings = groundedFindingsEnabled(env);
+  if (!grounded && !findings) return null;
+  if (findings && request && mainLaneRequired(request)) return null;
+  const said = lookupClaim(sentence, findings);
+  return said === 'past' || (said === 'announced' && held && grounded) ? 'lookup' : null;
 }
 
 function textOf(chunk: Chunk): string {
