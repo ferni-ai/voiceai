@@ -18,6 +18,7 @@ import {
 } from '../../intelligence/wearables/index.js';
 import {
   IOS_SENSOR_SYNC_STATE_COLLECTION,
+  setIfStillConnected,
   W7_MAX_WINDOW_DAYS,
   W7_SUMMARY_COLLECTION,
 } from '../../services/sensors/w7-health-ingestion.js';
@@ -214,11 +215,15 @@ export async function handlePassiveSyncJob(
         const summary = encodeUserBiometricWindow(rows);
         if (!summary) continue;
         if (!dryRun) {
+          // Written only if they are still connected when it lands, not just when first read.
           // eslint-disable-next-line no-await-in-loop
-          await userRef
-            .collection(W7_SUMMARY_COLLECTION)
-            .doc(SENSOR_FM_LATEST_DOC_ID)
-            .set(cleanForFirestore(summary));
+          const wrote = await setIfStillConnected(
+            db,
+            stateDoc.id,
+            SENSOR_FM_LATEST_DOC_ID,
+            cleanForFirestore(summary)
+          );
+          if (!wrote) continue;
         }
         encoded++;
       }

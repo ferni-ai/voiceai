@@ -12,7 +12,7 @@
 import type { Firestore } from '@google-cloud/firestore';
 
 import { flagOn } from '../../config/env-flag.js';
-import { safeSet } from '../../utils/safe-firestore.js';
+import { cleanForFirestore, safeSet } from '../../utils/safe-firestore.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'w7-health-ingestion' });
@@ -63,11 +63,16 @@ export interface W7DailyTotal {
 }
 
 export interface W7HealthStore {
+  /**
+   * Stores the days, refused (false) after a disconnect unless this batch is the person's own
+   * reconnect from the app, which also clears the disconnect marker.
+   */
   upsertDailyTotals(
     userId: string,
     summaries: readonly W7DailyTotal[],
-    nowIso: string
-  ): Promise<void>;
+    nowIso: string,
+    reconnect: boolean
+  ): Promise<boolean>;
   pruneBeforeDate(userId: string, cutoffDate: string): Promise<number>;
   purgeAllForUser(userId: string): Promise<{ deletedSummaries: number; remaining: number }>;
 }
@@ -77,7 +82,7 @@ type W7ValidationResult =
   | { readonly ok: false; readonly code: string; readonly reason: string };
 
 interface W7IngestResult {
-  readonly status: 'disabled' | 'ingested' | 'rejected';
+  readonly status: 'disabled' | 'ingested' | 'rejected' | 'disconnected';
   readonly storedCount: number;
   readonly prunedCount: number;
   readonly code?: string;
@@ -85,7 +90,7 @@ interface W7IngestResult {
 }
 
 interface W7PurgeResult {
-  readonly status: 'disabled' | 'purged';
+  readonly status: 'purged' | 'partial';
   readonly deletedSummaries: number;
   readonly remaining: number;
 }
@@ -211,7 +216,8 @@ export async function ingestW7DailyTotals(
   payload: unknown,
   store: W7HealthStore,
   now: Date = new Date(),
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  reconnect = false
 ): Promise<W7IngestResult> {
   if (!flagOn('IOS_SENSOR_PACK', env)) {
     return { status: 'disabled', storedCount: 0, prunedCount: 0 };
@@ -228,7 +234,16 @@ export async function ingestW7DailyTotals(
     };
   }
   const cutoffDate = formatUtcDay(now.getTime() - W7_MAX_WINDOW_DAYS * 86_400_000);
-  await store.upsertDailyTotals(userId, validation.summaries, now.toISOString());
+  const stored = await store.upsertDailyTotals(
+    userId,
+    validation.summaries,
+    new Date().toISOString(),
+    reconnect
+  );
+  if (!stored) {
+    log.info({}, 'Refused a W7 batch after a disconnect with no reconnect from the person');
+    return { status: 'disconnected', storedCount: 0, prunedCount: 0 };
+  }
   const prunedCount = await store.pruneBeforeDate(userId, cutoffDate);
   log.info(
     { storedCount: validation.summaries.length, prunedCount },
@@ -239,39 +254,75 @@ export async function ingestW7DailyTotals(
 
 export async function disconnectAndPurgeW7Health(
   userId: string,
-  store: W7HealthStore,
-  env: NodeJS.ProcessEnv = process.env
+  store: W7HealthStore
 ): Promise<W7PurgeResult> {
-  if (!flagOn('IOS_SENSOR_PACK', env)) {
-    return { status: 'disabled', deletedSummaries: 0, remaining: 0 };
-  }
+  // Always purge, flag or not: days stored while IOS_SENSOR_PACK was on must still go when the
+  // person disconnects after it is turned off.
   const { deletedSummaries, remaining } = await store.purgeAllForUser(userId);
   log.info({ deletedSummaries, remaining }, 'Disconnected iOS HealthKit and purged W7 summaries');
-  return { status: 'purged', deletedSummaries, remaining };
+  return { status: remaining > 0 ? 'partial' : 'purged', deletedSummaries, remaining };
+}
+
+/**
+ * Whether a batch may land: never after a disconnect, unless it is the person's own reconnect
+ * (the app sends reconnect: true only when they turn sharing back on). A sync left running on
+ * the phone sends no reconnect, so it can't sign them back up.
+ */
+function writeAllowed(state: unknown, reconnect: boolean): boolean {
+  return reconnect || !isPlainRecord(state) || state.connected !== false;
+}
+
+/**
+ * Writes a derived health summary for the person only while their sync state still reads
+ * connected, checked in the same transaction as the write, so a disconnect that lands after the
+ * caller's first read wins. Returns whether it wrote.
+ */
+export async function setIfStillConnected(
+  db: Firestore,
+  userId: string,
+  docId: string,
+  data: object
+): Promise<boolean> {
+  const stateRef = db.collection(IOS_SENSOR_SYNC_STATE_COLLECTION).doc(userId);
+  const target = db
+    .collection('bogle_users')
+    .doc(userId)
+    .collection(W7_SUMMARY_COLLECTION)
+    .doc(docId);
+  return db.runTransaction(async (tx) => {
+    const state = await tx.get(stateRef);
+    if (state.data()?.connected !== true) return false;
+    tx.set(target, data);
+    return true;
+  });
 }
 
 export function createFirestoreW7Store(db: Firestore): W7HealthStore {
   const summariesCol = (userId: string) =>
     db.collection('bogle_users').doc(userId).collection(W7_SUMMARY_COLLECTION);
   return {
-    async upsertDailyTotals(userId, summaries, nowIso) {
-      for (const summary of summaries) {
-        await safeSet(
-          summariesCol(userId).doc(summary.date),
-          { ...summary, updatedAt: nowIso },
-          { merge: true }
-        );
-      }
-      await safeSet(
-        db.collection(IOS_SENSOR_SYNC_STATE_COLLECTION).doc(userId),
-        {
+    async upsertDailyTotals(userId, summaries, nowIso, reconnect) {
+      const stateRef = db.collection(IOS_SENSOR_SYNC_STATE_COLLECTION).doc(userId);
+      // The disconnect check and every write share one transaction, so a disconnect that
+      // commits mid-batch either lands first (and refuses it) or deletes what it wrote.
+      return db.runTransaction(async (tx) => {
+        const state = await tx.get(stateRef);
+        if (!writeAllowed(state.data(), reconnect)) return false;
+        for (const summary of summaries) {
+          tx.set(
+            summariesCol(userId).doc(summary.date),
+            cleanForFirestore({ ...summary, updatedAt: nowIso }),
+            { merge: true }
+          );
+        }
+        tx.set(stateRef, {
           connected: true,
           schemaVersion: 'w7-daily-v1',
           windowDays: W7_MAX_WINDOW_DAYS,
           updatedAt: nowIso,
-        },
-        { merge: true }
-      );
+        });
+        return true;
+      });
     },
     async pruneBeforeDate(userId, cutoffDate) {
       const snap = await summariesCol(userId).where('date', '<', cutoffDate).get();
@@ -279,9 +330,14 @@ export function createFirestoreW7Store(db: Firestore): W7HealthStore {
       return snap.docs.length;
     },
     async purgeAllForUser(userId) {
+      // The marker goes first: every write after it is refused (see writeAllowed and
+      // setIfStillConnected), and every write before it is deleted below.
+      await safeSet(db.collection(IOS_SENSOR_SYNC_STATE_COLLECTION).doc(userId), {
+        connected: false,
+        disconnectedAt: new Date().toISOString(),
+      });
       const snap = await summariesCol(userId).get();
       for (const doc of snap.docs) await doc.ref.delete();
-      await db.collection(IOS_SENSOR_SYNC_STATE_COLLECTION).doc(userId).delete();
       const remainingSnap = await summariesCol(userId).get();
       return { deletedSummaries: snap.docs.length, remaining: remainingSnap.docs.length };
     },

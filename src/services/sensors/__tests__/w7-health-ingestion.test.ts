@@ -58,6 +58,7 @@ function createMemoryW7Store(): W7HealthStore & {
       for (const s of summaries) userRows.set(s.date, s);
       rows.set(userId, userRows);
       syncedUsers.add(userId);
+      return true;
     },
     async pruneBeforeDate(userId, cutoffDate) {
       const userRows = rows.get(userId);
@@ -102,8 +103,6 @@ describe('W7 iOS Sensor Pack ingestion guard and privacy invariants', () => {
     expect(res).toEqual({ status: 'disabled', storedCount: 0, prunedCount: 0 });
     expect(store.rows.size).toBe(0);
 
-    const purge = await disconnectAndPurgeW7Health('user-sam-rivera', store, FLAG_OFF);
-    expect(purge).toEqual({ status: 'disabled', deletedSummaries: 0, remaining: 0 });
     expect(
       validatePlaceArrivalCue({ place: 'home', arrivedAtIso: '2026-12-09T17:00:00Z' }, FLAG_OFF)
     ).toEqual({
@@ -162,7 +161,8 @@ describe('W7 iOS Sensor Pack ingestion guard and privacy invariants', () => {
     await store.upsertDailyTotals(
       'user-sam-rivera',
       [{ date: '2026-10-20', stepCount: 3200 }],
-      FIXED_NOW.toISOString()
+      FIXED_NOW.toISOString(),
+      false
     );
 
     const ingest = await ingestW7DailyTotals(
@@ -180,10 +180,40 @@ describe('W7 iOS Sensor Pack ingestion guard and privacy invariants', () => {
     expect(ingest).toEqual({ status: 'ingested', storedCount: 2, prunedCount: 1 });
     expect(store.rows.get('user-sam-rivera')?.size).toBe(2);
 
-    const purge = await disconnectAndPurgeW7Health('user-sam-rivera', store, FLAG_ON);
+    const purge = await disconnectAndPurgeW7Health('user-sam-rivera', store);
     expect(purge).toEqual({ status: 'purged', deletedSummaries: 2, remaining: 0 });
     expect(store.rows.has('user-sam-rivera')).toBe(false);
     expect(store.syncedUsers.has('user-sam-rivera')).toBe(false);
+  });
+
+  it('purges every stored day on disconnect after IOS_SENSOR_PACK is turned off', async () => {
+    const store = createMemoryW7Store();
+    await ingestW7DailyTotals(
+      'user-sam-rivera',
+      { dailyTotals: [{ date: '2026-12-08', stepCount: 9120, sleepMinutes: 445 }] },
+      store,
+      FIXED_NOW,
+      FLAG_ON
+    );
+    expect(store.rows.get('user-sam-rivera')?.size).toBe(1);
+
+    const purge = await disconnectAndPurgeW7Health('user-sam-rivera', store);
+    expect(purge).toEqual({ status: 'purged', deletedSummaries: 1, remaining: 0 });
+    expect(store.rows.has('user-sam-rivera')).toBe(false);
+    expect(store.syncedUsers.has('user-sam-rivera')).toBe(false);
+  });
+
+  it('answers partial, not purged, when a day is still there after the delete', async () => {
+    const store = createMemoryW7Store();
+    const leaky: W7HealthStore = {
+      ...store,
+      purgeAllForUser: async () => ({ deletedSummaries: 2, remaining: 1 }),
+    };
+    expect(await disconnectAndPurgeW7Health('user-sam-rivera', leaky)).toEqual({
+      status: 'partial',
+      deletedSummaries: 2,
+      remaining: 1,
+    });
   });
 
   it('registers W7 health summaries and sync state in GDPR erasure and export catalogs', () => {

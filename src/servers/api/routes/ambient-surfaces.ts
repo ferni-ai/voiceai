@@ -99,6 +99,17 @@ async function handleSensorRoutes(
   userId: string
 ): Promise<boolean> {
   if (!pathname.startsWith('/api/ambient-mode/sensors/')) return false;
+  // Disconnect is served flag or not: days kept while IOS_SENSOR_PACK was on must still go.
+  if (pathname === '/api/ambient-mode/sensors/w7-health' && req.method === 'DELETE') {
+    const db = getDb();
+    if (!db) {
+      sendJson(res, 503, { error: 'Storage unavailable' });
+      return true;
+    }
+    const result = await disconnectAndPurgeW7Health(userId, createFirestoreW7Store(db));
+    sendJson(res, result.status === 'purged' ? 200 : 500, result);
+    return true;
+  }
   if (!flagOn('IOS_SENSOR_PACK')) return false;
 
   if (pathname === '/api/ambient-mode/sensors/w7-health' && req.method === 'POST') {
@@ -115,24 +126,21 @@ async function handleSensorRoutes(
     }
     const store: W7HealthStore = createFirestoreW7Store(db);
     const validatedRows: readonly W7DailyTotal[] = preview.summaries;
-    const result = await ingestW7DailyTotals(userId, { dailyTotals: validatedRows }, store);
-    sendJson(res, result.status === 'ingested' ? 200 : 400, {
+    const result = await ingestW7DailyTotals(
+      userId,
+      { dailyTotals: validatedRows },
+      store,
+      new Date(),
+      process.env,
+      body?.reconnect === true
+    );
+    const code = result.status === 'ingested' ? 200 : result.status === 'disconnected' ? 409 : 400;
+    sendJson(res, code, {
       ...result,
       collection: W7_SUMMARY_COLLECTION,
       syncStateCollection: IOS_SENSOR_SYNC_STATE_COLLECTION,
       windowDays: W7_MAX_WINDOW_DAYS,
     });
-    return true;
-  }
-
-  if (pathname === '/api/ambient-mode/sensors/w7-health' && req.method === 'DELETE') {
-    const db = getDb();
-    if (!db) {
-      sendJson(res, 503, { error: 'Storage unavailable' });
-      return true;
-    }
-    const result = await disconnectAndPurgeW7Health(userId, createFirestoreW7Store(db));
-    sendJson(res, 200, result);
     return true;
   }
 

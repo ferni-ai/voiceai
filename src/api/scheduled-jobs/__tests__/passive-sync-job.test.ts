@@ -3,7 +3,9 @@ import type { Firestore } from '@google-cloud/firestore';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createFirestoreW7Store,
+  disconnectAndPurgeW7Health,
   ingestW7DailyTotals,
+  IOS_SENSOR_SYNC_STATE_COLLECTION,
   W7_SUMMARY_COLLECTION,
 } from '../../../services/sensors/w7-health-ingestion.js';
 import { loadSensorFMCoachingContext } from '../../../services/superhuman/sensor-fm-reader.js';
@@ -119,11 +121,48 @@ function createFakeFirestore() {
     return query;
   }
 
-  return {
-    docs,
-    db: { collection: (name: string) => makeColRef(name) } as unknown as Firestore,
+  const hooks = { beforeTransaction: async () => {} };
+  type Ref = ReturnType<typeof makeDocRef>;
+  const db = {
+    collection: (name: string) => makeColRef(name),
+    async runTransaction<T>(fn: (tx: unknown) => Promise<T>): Promise<T> {
+      await hooks.beforeTransaction();
+      return fn({
+        get: (ref: Ref) => ref.get(),
+        set: (ref: Ref, val: Record<string, unknown>, opts?: { merge?: boolean }) =>
+          void ref.set(val, opts),
+      });
+    },
   };
+  return { docs, hooks, db: db as unknown as Firestore };
 }
+
+/** Every stored path for one person under the health summaries, and their sync state. */
+const healthLeft = (docs: Map<string, Record<string, unknown>>, uid: string) =>
+  [...docs.keys()].filter((k) => k.startsWith(`bogle_users/${uid}/${W7_SUMMARY_COLLECTION}/`));
+
+async function runJob(): Promise<Record<string, unknown>> {
+  let payload = '';
+  const req = { url: '/api/jobs/passive-sync' } as IncomingMessage;
+  const res = {
+    writeHead: () => undefined,
+    end: (body: string) => {
+      payload = body;
+    },
+  } as unknown as ServerResponse;
+  await handlePassiveSyncJob(req, res);
+  return JSON.parse(payload) as Record<string, unknown>;
+}
+
+const DAY = {
+  date: '2026-12-15',
+  sleepMinutes: 445,
+  hrvSdnnMs: 61,
+  restingHeartRateBpm: 56,
+  stepCount: 8400,
+};
+const ON = { IOS_SENSOR_PACK: 'on' };
+const NOW = new Date('2026-12-16T12:00:00Z');
 
 describe('passive-sync-job', () => {
   afterEach(() => {
@@ -267,6 +306,58 @@ describe('passive-sync-job', () => {
       if (prevFm === undefined) delete process.env.SENSOR_FM_ENCODER;
       else process.env.SENSOR_FM_ENCODER = prevFm;
     }
+  });
+
+  it('writes no summary back when the person disconnects between the job reading them and writing', async () => {
+    process.env.SENSOR_FM_ENCODER = 'on';
+    const fake = createFakeFirestore();
+    dbState.current = fake.db;
+    try {
+      const store = createFirestoreW7Store(fake.db);
+      await ingestW7DailyTotals('u_w7', { dailyTotals: [DAY] }, store, NOW, ON);
+      // The job has already read them as connected; the disconnect lands before its write.
+      fake.hooks.beforeTransaction = async () => {
+        fake.hooks.beforeTransaction = async () => {};
+        expect(await disconnectAndPurgeW7Health('u_w7', store)).toMatchObject({
+          status: 'purged',
+          remaining: 0,
+        });
+      };
+      expect(await runJob()).toMatchObject({ checked: 1, encoded: 0 });
+      expect(healthLeft(fake.docs, 'u_w7')).toEqual([]);
+      expect(fake.docs.get(`${IOS_SENSOR_SYNC_STATE_COLLECTION}/u_w7`)?.connected).toBe(false);
+      expect(await runJob()).toMatchObject({ checked: 0, encoded: 0 });
+    } finally {
+      delete process.env.SENSOR_FM_ENCODER;
+    }
+  });
+
+  it('after a disconnect, refuses every sync the person did not reconnect, and their reconnect clears the marker', async () => {
+    const fake = createFakeFirestore();
+    const store = createFirestoreW7Store(fake.db);
+    await ingestW7DailyTotals('u_w7', { dailyTotals: [DAY] }, store, NOW, ON);
+    await disconnectAndPurgeW7Health('u_w7', store);
+
+    // A sync still running on the phone, or one that starts later, sends no reconnect.
+    for (let i = 0; i < 2; i += 1) {
+      // eslint-disable-next-line no-await-in-loop -- one sync after another
+      const leftover = await ingestW7DailyTotals('u_w7', { dailyTotals: [DAY] }, store, NOW, ON);
+      expect(leftover).toEqual({ status: 'disconnected', storedCount: 0, prunedCount: 0 });
+    }
+    expect(healthLeft(fake.docs, 'u_w7')).toEqual([]);
+    expect(fake.docs.get(`${IOS_SENSOR_SYNC_STATE_COLLECTION}/u_w7`)?.connected).toBe(false);
+
+    // Turning sharing back on in the app sends reconnect: true.
+    const again = await ingestW7DailyTotals('u_w7', { dailyTotals: [DAY] }, store, NOW, ON, true);
+    expect(again.status).toBe('ingested');
+    expect(healthLeft(fake.docs, 'u_w7')).toHaveLength(1);
+    const state = fake.docs.get(`${IOS_SENSOR_SYNC_STATE_COLLECTION}/u_w7`);
+    expect(state?.connected).toBe(true);
+    expect(state).not.toHaveProperty('disconnectedAt');
+
+    // Once reconnected, ordinary syncs land again without the flag.
+    const next = await ingestW7DailyTotals('u_w7', { dailyTotals: [DAY] }, store, NOW, ON);
+    expect(next.status).toBe('ingested');
   });
 
   it('skips cleanly when SENSOR_FM_ENCODER is off', async () => {
