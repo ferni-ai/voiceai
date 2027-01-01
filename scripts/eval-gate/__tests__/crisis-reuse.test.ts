@@ -179,6 +179,12 @@ describe('eval-gate.yml', () => {
     expect(run).toContain('.head_repository.full_name == ');
   });
 
+  it('reuses only a run whose head this commit contains', () => {
+    const run = step('Reuse an identical crisis result').run ?? '';
+    expect(run).toContain('compare/$sha...$GITHUB_SHA');
+    expect(run).toContain('case "$rel" in ahead|identical) ;; *) continue ;; esac');
+  });
+
   it('leaves the crisis suite out of pull request runs only', () => {
     const run = step('Decide which suites this change can move').run ?? '';
     expect(run).toContain('node scripts/eval-gate/suites.mjs "$EVENT"');

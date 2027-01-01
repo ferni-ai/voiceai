@@ -261,8 +261,13 @@ jobs:
           q="event=merge_group&status=success"
           since=$(date -u -d "$window" +%Y-%m-%dT%H:%M:%SZ)
           ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/eval-gate.yml/runs?$q&per_page=30" \
-            --jq ".workflow_runs[] | select(.head_repository.full_name == \"$GITHUB_REPOSITORY\" and .created_at >= \"$since\" and .id != $GITHUB_RUN_ID) | .id") || ids=''
-          for id in $ids; do
+            --jq ".workflow_runs[] | select(.head_repository.full_name == \"$GITHUB_REPOSITORY\" and .created_at >= \"$since\" and .id != $GITHUB_RUN_ID) | \"\\(.id):\\(.head_sha)\"") || ids=''
+          for entry in $ids; do
+            id=${entry%%:*}; sha=${entry#*:}
+            # Only a run of code this commit already contains: its head must be this
+            # commit or an ancestor of it, so an ejected entry's run is never read.
+            rel=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$GITHUB_SHA" --jq .status 2>/dev/null) || rel=''
+            case "$rel" in ahead|identical) ;; *) continue ;; esac
             dir="$RUNNER_TEMP/crisis-reuse-$id"
             if gh run download "$id" -R "$GITHUB_REPOSITORY" -n "crisis-result-$key" -D "$dir" 2>/dev/null; then
               echo "file=$dir/crisis-result.json" >> "$GITHUB_OUTPUT"
