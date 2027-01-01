@@ -354,13 +354,11 @@ function getUserState(userId: string): UserReflectionState {
 // CORE FUNCTIONS
 // ============================================================================
 
-/**
- * Get the current week number (1-52)
- */
+/** The week of the year, 1-53: Jan 1-7 is week 1 (ceil of the days made Jan 1 week 0). */
 export function getCurrentWeekNumber(): number {
   const now = new Date();
   const days = hostCalendarDaysBetween(new Date(now.getFullYear(), 0, 1), now);
-  return Math.ceil(days / 7);
+  return Math.floor(days / 7) + 1;
 }
 
 /**
