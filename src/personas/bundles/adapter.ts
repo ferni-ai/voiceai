@@ -9,7 +9,7 @@ import { readFile } from 'fs/promises';
 import { join } from 'path';
 import { getLogger } from '../../utils/safe-logger.js';
 
-import { registerBundleHumanization } from '../../conversation/humanizing-config.js';
+import { registerBundleHumanization } from '../../conversation/index.js';
 import {
   registerBundleBackchannels,
   registerBundleCelebrations,

@@ -10,10 +10,7 @@
  * @module ssml/core
  */
 
-import {
-  applyThinkingTimeSSML,
-  calculateThinkingTime,
-} from '../conversation/thinking-time-injector.js';
+import { applyThinkingTimeSSML, calculateThinkingTime } from '../conversation/index.js';
 import { addBreathGroupPauses, injectNaturalFillers } from '../speech/advanced-humanization.js';
 import type { SsmlTagOptions } from './types.js';
 import { applyConsonantSmoothing } from '../speech/consonant-smoothing.js';

@@ -19,7 +19,7 @@
  * @module @ferni/services/superhuman/observations
  */
 
-import { seededChance, seededPick } from '../../conversation/utils/random-generator.js';
+import { seededChance, seededPick } from '../../conversation/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const logger = createLogger({ module: 'SuperhumanObservations' });

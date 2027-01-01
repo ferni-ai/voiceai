@@ -519,15 +519,8 @@ export {
 // UNIFIED INTEGRATION (RECOMMENDED ENTRY POINT)
 // ============================================================================
 
-// Single entry point for all conversation humanization
-export {
-  createConversationSession,
-  endConversationSession,
-  getActiveSessions,
-  getConversationSession,
-  type ConversationSession,
-  type ConversationSessionConfig,
-} from './unified-integration.js';
+// Single entry point for all conversation humanization & barrel public re-exports
+export * from './public-reexports.js';
 
 // ============================================================================
 // CONVENIENCE: Reset all conversation state

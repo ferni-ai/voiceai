@@ -6,8 +6,8 @@
  * @module speech/adaptive-ssml/superhuman-voice/types
  */
 
-import type { PresenceLevel } from '../../../conversation/superhuman/presence-mode.js';
-import type { VulnerabilityDepth } from '../../../conversation/superhuman/vulnerability-matching.js';
+import type { PresenceLevel } from '../../../conversation/index.js';
+import type { VulnerabilityDepth } from '../../../conversation/index.js';
 
 // ============================================================================
 // MAIN CONTEXT & RESULT TYPES
