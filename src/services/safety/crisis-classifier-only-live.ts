@@ -13,9 +13,9 @@
  *
  * One read per turn, shared: whichever path asks first (the reply gate, often
  * early, as soon as its own read is a crisis; or the turn pipeline) starts it
- * from its transcript, and the other uses it. Live is held with
- * CRISIS_ADJUDICATOR=live (adjudicatorCheckinsMayChangeReplies): while held,
- * a live flag decides off the reply path and only logs (liveHeld). Logs carry
+ * from its transcript, and the other uses it. Live is held
+ * (adjudicatorCheckinsMayChangeReplies; CRISIS_ADJUDICATOR=live no longer is):
+ * while held, a live flag decides off the reply path and only logs (liveHeld). Logs carry
  * the decision and why, never the caller's words.
  *
  * @module CrisisClassifierOnlyLive

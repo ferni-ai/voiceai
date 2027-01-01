@@ -89,9 +89,9 @@ describe('resolveCrisisAdjudicatorMode', () => {
     expect(FLAG_MANIFEST.CRISIS_ADJUDICATOR.default).toBe('off');
   });
 
-  it('live is held back to shadow until a replay passes', () => {
+  it('live is no longer held back: it resolves to live with no test override', () => {
     allowCrisisAdjudicatorLiveForTests(false);
-    expect(resolveCrisisAdjudicatorMode({ CRISIS_ADJUDICATOR: 'live' })).toBe('shadow');
+    expect(resolveCrisisAdjudicatorMode({ CRISIS_ADJUDICATOR: 'live' })).toBe('live');
   });
 });
 
@@ -341,14 +341,14 @@ describe('reply gate (crisis-gate.ts)', () => {
     await vi.waitFor(() => expect(adjudicate).toHaveBeenCalledTimes(1));
   });
 
-  it('live held back (production): checkin is only logged, the reply is unchanged', async () => {
+  it('live with no test override: a checkin gives the soft check, logged as live', async () => {
     allowCrisisAdjudicatorLiveForTests(false);
     const escalation = await gate({ CRISIS_ADJUDICATOR: 'live' }, reply(CHECKIN))?.escalation;
-    expect(escalation?.action).toBe('guide');
-    expect(escalation?.action === 'guide' && escalation.guidance).not.toBe(SOFT_CRISIS_CHECK);
+    expect(escalation?.action === 'guide' && escalation.guidance).toBe(SOFT_CRISIS_CHECK);
     await vi.waitFor(() => {
       const record = logInfo.mock.calls.find((c) => c[1] === 'CRISIS_ADJUDICATOR');
-      expect(record?.[0]).toMatchObject({ mode: 'shadow', decision: 'checkin', liveHeld: true });
+      expect(record?.[0]).toMatchObject({ mode: 'live', decision: 'checkin' });
+      expect(record?.[0]).not.toHaveProperty('liveHeld');
     });
   });
 
