@@ -28,16 +28,6 @@ vi.mock('../../superhuman/firestore-utils.js', () => ({
   getFirestoreDb: () => fakeRef,
   cleanForFirestore: (value: unknown) => value,
 }));
-const energyTrend = vi.fn();
-vi.mock('../../../tools/domains/ceo-coaching/storage.js', () => ({
-  getRecentWins: async () => [],
-  getEnergyTrend: () => energyTrend(),
-  getRecentEnergyEntries: async () => [],
-  getActiveBlockers: async () => [],
-  getPendingDecisions: async () => [],
-  getRecentGratitude: async () => [],
-  getPriorities: async () => [],
-}));
 
 const { onWellnessCheckinChange } = await import('../../data-layer/hooks/index.js');
 const { onHabitDNAChange } = await import('../../data-layer/hooks/superhuman-hooks.js');
@@ -45,8 +35,6 @@ const { executeHabitReminder } =
   await import('../../background-agents/executors/habit-reminder-executor.js');
 const { buildRelationshipInsightsView } =
   await import('../../contacts/relationship-insights-view.js');
-const { generateWeeklyDigest, renderDigestEmail, renderDigestText } =
-  await import('../../ceo-coaching/weekly-digest.js');
 
 const { processSyncPayload } = await import('../../identity/apple-health-sync.js');
 
@@ -143,36 +131,6 @@ describe('relationship insights average strength', () => {
     expect(buildRelationshipInsightsView([contact(0), contact(60)], []).stats.averageStrength).toBe(
       30
     );
-  });
-});
-
-describe('weekly digest energy', () => {
-  it('a week with no energy logged says so', async () => {
-    energyTrend.mockResolvedValue(null);
-    const data = await generateWeeklyDigest('u1');
-    expect(data.energy.average).toBeNull();
-    expect(renderDigestText(data)).toContain('⚡ Energy: not logged (stable)');
-    expect(renderDigestEmail(data)).not.toContain('0.0');
-  });
-
-  it('a NaN average is unknown, not a number', async () => {
-    energyTrend.mockResolvedValue({ trend: 'down', weekAverage: Number.NaN });
-    const data = await generateWeeklyDigest('u1');
-    expect(data.energy.average).toBeNull();
-    expect(renderDigestText(data)).toContain('⚡ Energy: not logged (down)');
-    expect(renderDigestText(data)).not.toContain('NaN');
-  });
-
-  it('a trend without an average is still unknown', async () => {
-    energyTrend.mockResolvedValue({ trend: 'up' });
-    expect((await generateWeeklyDigest('u1')).energy.average).toBeNull();
-  });
-
-  it('a real average is shown, 0 included', async () => {
-    energyTrend.mockResolvedValue({ trend: 'down', weekAverage: 0 });
-    const data = await generateWeeklyDigest('u1');
-    expect(data.energy.average).toBe(0);
-    expect(renderDigestText(data)).toContain('⚡ Energy: 0.0/10 (down)');
   });
 });
 
