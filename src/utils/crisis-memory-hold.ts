@@ -20,6 +20,7 @@
 import { createHash } from 'node:crypto';
 
 import { flagOn } from '../config/env-flag.js';
+import { emitHoldChange } from './crisis-hold-change.js';
 import { createLogger } from './safe-logger.js';
 
 const log = createLogger({ module: 'crisis-memory-hold' });
@@ -110,14 +111,15 @@ export function holdForCrisis(
   const stands = !how.noVerdict || confirmed.has(sessionId);
   const turn = turnId(how.words ?? '');
   if (live(held.get(sessionId)) && !lifted.has(sessionId)) {
-    if (stands) provisional.delete(sessionId);
-    else if (provisional.has(sessionId)) countAgain(sessionId, turn);
+    if (stands && provisional.delete(sessionId)) emitHoldChange({ change: 'stands', sessionId });
+    else if (!stands && provisional.has(sessionId)) countAgain(sessionId, turn);
     return;
   }
   if (stands) provisional.delete(sessionId);
   else countAgain(sessionId, turn);
   if (lifted.delete(sessionId)) {
     log.info({ call: callHash(sessionId) }, 'Crisis memory hold again'); // after a lift
+    if (stands) emitHoldChange({ change: 'stands', sessionId }); // else provisional again
     return;
   }
   held.set(sessionId, Date.now());
@@ -170,6 +172,20 @@ function liftIfDue(sessionId: string, words: string): void {
   const turn = turnId(words);
   const counted = pending?.clears.has(turn) || pending?.unsettled.has(turn);
   if (!pending?.due || !turn || counted || confirmed.has(sessionId)) return;
+  lift(sessionId);
+}
+
+/**
+ * CRISIS_HELD_LINES_REPLAY: the call ends with its provisional hold already due, so no later
+ * read starts to lift it; it lifts now, before teardown. A hold not yet due stays held.
+ */
+export function liftDueHoldAtEnd(sessionId: string): void {
+  if (provisional.get(sessionId)?.due && !confirmed.has(sessionId)) lift(sessionId);
+}
+
+function lift(sessionId: string): void {
+  const pending = provisional.get(sessionId);
+  if (!pending) return;
   provisional.delete(sessionId);
   lifted.add(sessionId);
   trimSet(lifted);
@@ -177,6 +193,8 @@ function liftIfDue(sessionId: string, words: string): void {
     { call: callHash(sessionId), clears: pending.clears.size },
     'CRISIS_TIMEOUT_HOLD_RELEASED'
   );
+  const unread = new Set(pending.unsettled);
+  emitHoldChange({ change: 'lifted', sessionId, unread: (words) => unread.has(turnId(words)) });
 }
 
 function trimSet(set: Set<string>): void {
@@ -193,8 +211,10 @@ function trimSet(set: Set<string>): void {
 export function markCrisisConfirmed(sessionId: string | undefined): void {
   if (!sessionId) return;
   released.delete(sessionId);
-  provisional.delete(sessionId);
-  if (lifted.delete(sessionId)) log.info({ call: callHash(sessionId) }, 'Crisis memory hold again');
+  const wasProvisional = provisional.delete(sessionId);
+  const wasLifted = lifted.delete(sessionId);
+  if (wasLifted) log.info({ call: callHash(sessionId) }, 'Crisis memory hold again');
+  if (wasProvisional || wasLifted) emitHoldChange({ change: 'stands', sessionId });
   confirmed.add(sessionId);
   trimSet(confirmed);
 }

@@ -178,6 +178,17 @@ export const MEMORY_ONLY: Readonly<Record<string, MemoryOnlyRow>> = {
       "what is kept holds none of the caller's words, on a guided turn and a held turn",
     ],
   },
+  // When a provisional hold lifts (CRISIS_TIMEOUT_HOLD_RELEASE), writers hear it and get a clear
+  // check for each line the hold dropped: only lines whose reads were a clean none, or a line that
+  // gave no verdict and holds no risk words whose fresh read says none. A hold already due at
+  // call end lifts before teardown. It changes no reply; guided and held lines never clear.
+  CRISIS_HELD_LINES_REPLAY: {
+    file: 'src/services/safety/__tests__/crisis-held-lines-replay.test.ts',
+    rows: [
+      'on a crisis-guided turn and a held turn, the reply is what it is with the flag off',
+      "what is kept holds none of the caller's words, on a guided turn and a held turn",
+    ],
+  },
   // Owner-only shared vision frames (live-vision-context.ts): clears buffered frames and latches
   // sticky suppression on crisis turns or call-level crisis holds so no frame is kept or attached.
   LIVE_VISION_CONTEXT: {
