@@ -3,8 +3,15 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { installMoveLog, noteReply, noteTurn, startMoveLog, type MoveLog } from '../move-log.js';
-import { noteReactionBand, reactionBand } from '../reaction-band.js';
+import {
+  callerTurn,
+  installMoveLog,
+  noteReply,
+  noteTurn,
+  startMoveLog,
+  type MoveLog,
+} from '../move-log.js';
+import { noteReactionBand } from '../reaction-band.js';
 
 /** What reached each call's data channel, by session. */
 const channel = vi.hoisted(
@@ -30,27 +37,48 @@ afterEach(() => {
   channel.clear();
 });
 
-const tally = (scored: number, landed: number, missed: number, agreedOnly = 0) => ({
-  scored,
-  landed,
-  missed,
-  agreedOnly,
-});
+/** A log of scored replies: each caller turn after a reply is one of these. */
+const NEXT = { landed: 'Exactly, yes.', missed: 'I already told you that.', plain: 'Okay.' };
+function bandOf(turns: Array<keyof typeof NEXT | 'flattered'>): unknown {
+  const moveLog: MoveLog = startMoveLog({}, `tally-${Math.random()}`);
+  const entry = (said: string, agreed: boolean) => ({
+    moves: [],
+    replyLength: 'default' as const,
+    caller: callerTurn(said),
+    replied: true,
+    bargedIn: false,
+    replyWords: 4,
+    agreed,
+  });
+  const entries = [entry('Hi.', false)];
+  for (const t of turns) {
+    entries[entries.length - 1].agreed = t === 'flattered';
+    entries.push(entry(t === 'flattered' ? NEXT.landed : NEXT[t], false));
+  }
+  moveLog.entries.push(...entries);
+  const send = vi.fn().mockResolvedValue(true);
+  noteReactionBand(moveLog, send);
+  return send.mock.calls[0]?.[1];
+}
 
-describe('reactionBand', () => {
+describe('the band', () => {
   it('is none until four replies have a caller turn after them', () => {
-    expect(reactionBand(tally(3, 3, 0))).toBe('none');
-    expect(reactionBand(tally(4, 0, 0))).toBe('mid');
+    expect(bandOf(['landed', 'landed', 'landed'])).toEqual({ band: 'none' });
+    expect(bandOf(['plain', 'plain', 'plain', 'plain'])).toEqual({ band: 'mid' });
   });
 
   it('is low once a sixth or more of the replies missed, whatever landed', () => {
-    expect(reactionBand(tally(6, 5, 1))).toBe('low');
-    expect(reactionBand(tally(7, 5, 1))).toBe('high');
+    expect(bandOf(['landed', 'landed', 'landed', 'landed', 'landed', 'missed'])).toEqual({
+      band: 'low',
+    });
+    expect(bandOf(['landed', 'landed', 'landed', 'landed', 'plain', 'plain', 'missed'])).toEqual({
+      band: 'high',
+    });
   });
 
   it('is high once a quarter landed, and a flattered "exactly" is not a landing', () => {
-    expect(reactionBand(tally(4, 1, 0))).toBe('high');
-    expect(reactionBand(tally(4, 0, 0, 4))).toBe('mid');
+    expect(bandOf(['landed', 'plain', 'plain', 'plain'])).toEqual({ band: 'high' });
+    expect(bandOf(['flattered', 'flattered', 'flattered', 'flattered'])).toEqual({ band: 'mid' });
   });
 });
 

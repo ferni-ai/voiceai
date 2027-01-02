@@ -13,19 +13,20 @@
  *
  * @module agents/personas/reaction-band
  */
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { MoveLog } from './move-log.js';
 import { tallyReactions, type ReactionTally } from './reply-reactions.js';
 
 const log = createLogger({ module: 'reaction-band' });
 
-export type ReactionBand = 'low' | 'mid' | 'high' | 'none';
+type ReactionBand = 'low' | 'mid' | 'high' | 'none';
 
 const MIN_SCORED = 4;
 const MISSED_LOW = 0.15;
 const LANDED_HIGH = 0.25;
 
-export function reactionBand(t: ReactionTally): ReactionBand {
+function reactionBand(t: ReactionTally): ReactionBand {
   if (t.scored < MIN_SCORED) return 'none';
   if (t.missed / t.scored >= MISSED_LOW) return 'low';
   if (t.landed / t.scored >= LANDED_HIGH) return 'high';
@@ -48,6 +49,6 @@ export function noteReactionBand(moveLog: MoveLog, send: Send = sendToCall): voi
   if (sentBand.get(moveLog) === band) return;
   sentBand.set(moveLog, band);
   send('reaction_band', { band }, moveLog.sessionId).catch((error: unknown) => {
-    log.debug({ error: String(error) }, 'reaction_band send failed (non-critical)');
+    log.debug(errorFields(error), 'reaction_band send failed (non-critical)');
   });
 }
