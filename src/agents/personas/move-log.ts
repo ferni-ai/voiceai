@@ -23,6 +23,8 @@ import {
   type TurnShape,
 } from './turn-shape.js';
 import { TEAM_FIRST_NAMES } from './team-first-names.js';
+import { namesNoAccount } from '../../utils/synthetic-user.js';
+import { noteReactionBand } from './reaction-band.js';
 import { affirmed, agrees, corrected, reactionScoreEnabled } from './reply-reactions.js';
 
 type Env = Record<string, string | undefined>;
@@ -74,6 +76,8 @@ export interface MoveLog {
   current: Set<string>;
   /** Ferni's latest reply, in memory only, for telling a correction of it. */
   lastReply: string;
+  /** REACTION_SCORE on a real account's call: the web app gets the band (reaction-band.ts). */
+  sendsBand?: boolean;
 }
 
 const DISCLOSURE =
@@ -180,6 +184,7 @@ export function noteTurn(session: object, said: string, turn: TurnShape | undefi
   }
   moveLog.last = t;
   moveLog.current = namesIn(t);
+  if (moveLog.sendsBand) noteReactionBand(moveLog);
 }
 
 /** A move outside the turn reminder, added to the latest reply (a backchannel, a thought). */
@@ -214,11 +219,14 @@ export function installMoveLog(
   session: object,
   sessionId: string,
   events: { on: (event: string, handler: Handler) => void },
-  handlers: Array<{ event: string; handler: Handler }>
+  handlers: Array<{ event: string; handler: Handler }>,
+  userId?: string
 ): void {
   // REACTION_SCORE=on needs the log too, and saves none of it (reply-reactions.ts).
-  if (!moveOutcomesEnabled() && !reactionScoreEnabled()) return;
-  startMoveLog(session, sessionId);
+  const scored = reactionScoreEnabled();
+  if (!moveOutcomesEnabled() && !scored) return;
+  const moveLog = startMoveLog(session, sessionId);
+  moveLog.sendsBand = scored && !namesNoAccount(userId);
   const onItem = (event: unknown): void => {
     const item = (
       event as {

@@ -154,7 +154,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
   }
 
   // MOVE_OUTCOMES=on: which moves each reply made, for the after-call record (move-log.ts).
-  installMoveLog(session, sessionId, sessionWithEvents, sessionEventHandlers);
+  installMoveLog(session, sessionId, sessionWithEvents, sessionEventHandlers, userId);
 
   // callUser rings the caller's verified phone through outreach (call-user-port.ts).
   installCallUserPort();
